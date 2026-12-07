@@ -1,0 +1,33 @@
+# systemd unit — River worker SaaS Undangan (mode worker).
+# Pasang: cp infra/systemd/saas-worker.service /etc/systemd/system/
+#         systemctl daemon-reload && systemctl enable --now saas-worker
+# Worker mengeksekusi job River: rekonsiliasi Duitku, wa_send, media_sweep.
+# WAJIB jalan agar blast & rekonsiliasi pembayaran diproses.
+[Unit]
+Description=SaaS Undangan River Worker
+After=network-online.target postgresql.service saas-api.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=saas
+Group=saas
+WorkingDirectory=/opt/saas-undangan
+EnvironmentFile=/etc/saas-undangan/api.env
+# APP_MODE=worker dibaca dari api.env (override di bawah bila file env
+# dipakai bersama API — pastikan APP_MODE=worker untuk unit ini).
+Environment=APP_MODE=worker
+ExecStart=/opt/saas-undangan/bin/server
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+CPUQuota=100%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/saas-undangan/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

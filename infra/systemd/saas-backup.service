@@ -1,0 +1,15 @@
+# systemd unit — backup harian PostgreSQL (satu jalan; dijadwalkan timer).
+# Pasang bersama saas-backup.timer. Skrip: infra/scripts/backup-postgres.sh
+[Unit]
+Description=Backup harian PostgreSQL SaaS Undangan
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=saas
+Group=saas
+EnvironmentFile=/etc/saas-undangan/backup.env
+ExecStart=/opt/saas-undangan/scripts/backup-postgres.sh
+# Backup TIDAK boleh membocorkan kredensial ke log: skrip hanya mencatat
+# nama file & ukuran, bukan DSN.

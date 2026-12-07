@@ -1,0 +1,56 @@
+# Caddyfile — SaaS Undangan di VPS (satu origin untuk dashboard + API).
+#
+# Arsitektur v2: landing (SvelteKit) di Cloudflare Pages — BUKAN di Caddy
+# ini. Caddy melayani:
+#   app.<domain>  -> dashboard SPA (file statis) + API Go (satu origin,
+#                    tanpa CORS) + halaman undangan publik /i/ + media.
+# Ganti <domain> dengan domain platform final (keputusan owner — saat ini
+# masih placeholder `platform.id` di dokumen).
+#
+# TLS otomatis via Let's Encrypt (Caddy). Port 80/443 harus terbuka di
+# firewall VPS; HTTP dialihkan otomatis ke HTTPS oleh Caddy.
+#
+# Pola routing: blok `handle` saling eksklusif dan dievaluasi berurutan —
+# API/undangan/media diproksi dulu, sisanya baru jatuh ke SPA. (Jangan
+# memakai try_files + handle_path berdampingan: try_files dievaluasi lebih
+# dulu dan akan menulis ulang /v1/* menjadi /index.html sebelum proxy.)
+
+app.platform.id {
+	encode gzip
+
+	# Header keamanan lapis tepi (API juga memasang header sendiri).
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# API + halaman undangan publik + media -> proses Go :8080.
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /i/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /media/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Dashboard SPA (build Vite): file statis; SPA fallback ke index.html.
+	handle {
+		root * /opt/saas-undangan/dashboard
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Log akses ringkas (tanpa body — jangan catat token/cookie).
+	log {
+		output file /var/log/caddy/app-access.log
+		format json
+	}
+}
+
+# Apex (platform.id) dialihkan ke landing di Cloudflare Pages — aktifkan
+# blok ini setelah domain final + Pages ter-deploy.
+# platform.id {
+# 	redir https://undangan.platform.id{uri} permanent
+# }

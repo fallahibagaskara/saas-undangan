@@ -1,0 +1,30 @@
+# Dev stack lokal — HANYA PostgreSQL 16.
+# Redis tidak perlu (antrean River hidup di PostgreSQL) dan MinIO tidak perlu
+# (media produksi di Cloudflare R2) — sesuai arsitektur v2.
+#
+# Pakai:  docker compose -f infra/docker-compose.yml up -d
+# Lalu:   make migrate && make dev   (dari root repo app/)
+services:
+  postgres:
+    image: postgres:16
+    container_name: saas-undangan-pg
+    environment:
+      POSTGRES_USER: saas_migrate
+      POSTGRES_PASSWORD: dev-migrate-pass
+      POSTGRES_DB: saas_undangan
+      # Password peran runtime dibaca init script dari variabel ini:
+      SAAS_API_PASSWORD: dev-api-pass
+      SAAS_WORKER_PASSWORD: dev-worker-pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saas_migrate -d saas_undangan"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

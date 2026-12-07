@@ -1,0 +1,218 @@
+# Panduan Deploy — SaaS Undangan Digital (VPS)
+
+Deploy staging/production dari nol. **Tidak ada deploy yang dilakukan dari
+dokumen ini** — dokumen ini adalah resep; eksekusi dilakukan saat VPS &
+domain tersedia. Semua kredensial ASLI hanya lewat Secure Vault / env server,
+tidak pernah ditulis di repo.
+
+## 0. Input yang menunggu owner (blocker deploy)
+
+| # | Input | Keterangan |
+|---|-------|------------|
+| 1 | **Host VPS + akses SSH** | Alamat IP/hostname, user sudo, dan cara login (key SSH). OS: Ubuntu 24.04 LTS. |
+| 2 | **Domain platform final** | Nama domain (dipakai: `app.<domain>` untuk dashboard+API, apex untuk landing Pages, dan sebagai display name WhatsApp). Saat ini placeholder `platform.id`. |
+| 3 | **Kredensial Duitku** | Sandbox dulu (merchant code + API key via Secure Vault), lalu produksi. Lihat `docs/duitku-activation.md`. |
+| 4 | **Cloudflare R2** | Account ID + access key + secret + bucket; aktivasi R2 mewajibkan payment method di akun Cloudflare (keputusan billing owner). Lihat `docs/r2-activation.md`. |
+| 5 | **Provider WhatsApp BSP** | Pilihan + kredensial setelah riset Raka (`research/wa-provider.md`); template Meta harus disetujui dulu. Lihat `docs/wa-blast-activation.md`. |
+| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset (stub log dilarang di production — config menolak start). |
+| 7 | **ADMIN_TOTP_KEY** | Kunci enkripsi secret TOTP admin: `openssl rand -base64 32`. Tanpa ini server production menolak start. |
+
+Tanpa butir 1–2 deploy tidak bisa dimulai; butir 3–6 bisa menyusul (fitur
+terkait fail-closed sampai kredensial diisi — pembayaran 503, media local,
+blast stub ditolak di production).
+
+## 1. Siapkan VPS (Ubuntu 24.04)
+
+```bash
+# Sebagai root / sudo:
+apt update && apt upgrade -y
+apt install -y postgresql-16 curl git ufw fail2ban
+timedatectl set-timezone Asia/Jakarta
+useradd -m -s /bin/bash saas
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+mkdir -p /opt/saas-undangan/bin /opt/saas-undangan/data /opt/saas-undangan/scripts \
+  /opt/saas-undangan/dashboard /etc/saas-undangan /var/backups/saas-undangan
+chown -R saas:saas /opt/saas-undangan /var/backups/saas-undangan
+chmod 700 /etc/saas-undangan
+```
+
+## 2. PostgreSQL 16 + tiga peran
+
+```sql
+-- Sebagai postgres (sudo -u postgres psql):
+CREATE DATABASE saas_undangan;
+CREATE ROLE saas_migrate LOGIN PASSWORD '<acak-kuat>';
+CREATE ROLE saas_api LOGIN PASSWORD '<acak-kuat>';
+CREATE ROLE saas_worker LOGIN PASSWORD '<acak-kuat>';
+-- Peran backup (hanya SELECT semua tabel — untuk pg_dump harian):
+CREATE ROLE saas_backup LOGIN PASSWORD '<acak-kuat>';
+-- saas_migrate adalah pemilik skema (menjalankan migrasi goose).
+-- Password JANGAN ditulis di dokumen — simpan di password manager owner.
+```
+
+Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
+`saas_backup` diberi SELECT setelah migrasi pertama jalan (lihat §8).
+
+## 3. Build
+
+```bash
+# Go (di VPS atau di mesin build lalu salin binary):
+cd app/services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
+# Dashboard (Vite):
+cd app/apps/dashboard && npm ci && npm run build
+cp -r dist/* /opt/saas-undangan/dashboard/
+# Landing (SvelteKit) TIDAK dibangun di VPS — deploy ke Cloudflare Pages
+# (lihat apps/landing/README.md). Apex domain diarahkan ke Pages.
+chown -R saas:saas /opt/saas-undangan
+```
+
+## 4. File env — `/etc/saas-undangan/api.env` (0600, root:saas)
+
+Salin dari `services/api/.env.example` lalu isi. Yang wajib di production:
+
+```
+APP_MODE=api
+APP_ENV=production
+HTTP_ADDR=:8080
+DATABASE_URL_API=postgres://saas_api:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
+DATABASE_URL_WORKER=postgres://saas_worker:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
+DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
+OTP_PEPPER=<acak-min-32-karakter>
+ADMIN_TOTP_KEY=<base64-32-byte>     # openssl rand -base64 32
+ADMIN_SESSION_TTL=8h
+WA_PROVIDER=stub                    # GANTI ke BSP setelah aktivasi; stub DITOLAK di production
+MAIL_PROVIDER=stub                  # GANTI ke provider nyata; stub DITOLAK di production
+STORAGE_DRIVER=r2                   # local hanya untuk dev
+R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=...
+CF_API_TOKEN=... CF_ZONE_ID=...     # purge cache Cloudflare
+PUBLIC_BASE_URL=https://app.<domain>
+DUITKU_MERCHANT_CODE=... DUITKU_API_KEY=...   # sandbox dulu
+DUITKU_CALLBACK_URL=https://app.<domain>/v1/payments/callback
+DUITKU_RETURN_URL=https://app.<domain>/dashboard/transaksi
+```
+
+Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
+`ADMIN_TOTP_KEY` kosong/tidak valid, `WA_PROVIDER=stub`, `MAIL_PROVIDER=stub`,
+atau pool sistem memakai peran yang sama dengan pool API.
+
+## 5. Migrasi
+
+```bash
+# Sekali saja (dan setiap rilis yang membawa migrasi baru):
+APP_MODE=migrate APP_ENV=production \
+  DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable \
+  /opt/saas-undangan/bin/server
+# Lalu beri SELECT ke peran backup (sekali setelah migrasi pertama):
+sudo -u postgres psql -d saas_undangan -c \
+  "GRANT SELECT ON ALL TABLES IN SCHEMA public TO saas_backup;"
+```
+
+## 6. systemd — API + worker
+
+```bash
+cp app/infra/systemd/saas-api.service app/infra/systemd/saas-worker.service /etc/systemd/system/
+cp app/infra/scripts/backup-postgres.sh /opt/saas-undangan/scripts/
+chmod +x /opt/saas-undangan/scripts/backup-postgres.sh
+systemctl daemon-reload
+systemctl enable --now saas-api saas-worker
+systemctl status saas-api saas-worker
+```
+
+Catatan: `saas-worker.service` meng-override `APP_MODE=worker` lewat
+`Environment=` (file env dipakai bersama API). Worker WAJIB jalan — tanpa
+worker, job River (rekonsiliasi Duitku, wa_send, media_sweep) tidak diproses.
+
+## 7. Caddy (TLS otomatis)
+
+```bash
+apt install -y debian-keyring debian-archive-keyring apt-transport-https
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
+apt update && apt install -y caddy
+cp app/infra/caddy/Caddyfile /etc/caddy/Caddyfile
+# Ganti app.platform.id dengan app.<domain> final, lalu:
+caddy validate --config /etc/caddy/Caddyfile
+systemctl reload caddy
+```
+
+## 8. Backup
+
+```bash
+# /etc/saas-undangan/backup.env (0600):
+#   BACKUP_DATABASE_URL=postgres://saas_backup:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
+#   BACKUP_DIR=/var/backups/saas-undangan
+#   BACKUP_RETENTION_DAYS=7
+cp app/infra/systemd/saas-backup.service app/infra/systemd/saas-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now saas-backup.timer
+systemctl start saas-backup.service   # uji satu jalan; cek /var/log via journalctl
+journalctl -u saas-backup.service -n 20
+```
+
+**Salinan keluar (off-site) wajib diatur terpisah** — backup yang hanya ada
+di VPS bukan backup. Opsi: `rsync` berkala ke mesin owner / rclone ke R2
+bucket terpisah. Belum otomatis di repo ini (keputusan owner).
+
+## 9. Akun admin pertama + 2FA
+
+Promosi dilakukan langsung di DB oleh owner/ops (tidak ada endpoint promosi
+— sengaja, agar tidak ada jalur self-promotion):
+
+```sql
+-- Sebagai saas_migrate (psql):
+UPDATE users SET role = 'admin' WHERE email = 'admin@<domain>';
+```
+
+Lalu admin mengaktifkan TOTP lewat API (belum ada UI admin/TOTP di
+dashboard — endpoint-nya lengkap; begitu UI admin dibangun, langkah ini
+pindah ke Pengaturan/Keamanan di dashboard):
+
+```bash
+# Login dulu (simpan cookie sesi):
+curl -s -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"email":"admin@<domain>","password":"<password>"}' \
+  https://app.<domain>/v1/auth/login
+# Setup: respons berisi secret + otpauth_url (scan QR di aplikasi
+# authenticator, mis. Google Authenticator / Aegis):
+curl -s -b cookies.txt -H 'Content-Type: application/json' -d '{}' \
+  https://app.<domain>/v1/auth/totp/setup
+# Verifikasi setup dengan kode 6 digit dari aplikasi (respons berisi
+# 10 kode pemulihan — SIMPAN di tempat aman, sekali pakai):
+curl -s -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"code":"123456"}' https://app.<domain>/v1/auth/totp/verify-setup
+# Login berikutnya: setelah login password, verifikasi kode TOTP:
+curl -s -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"code":"123456"}' https://app.<domain>/v1/auth/totp/verify
+```
+
+Tanpa 2FA, route `/v1/admin/*` menolak dengan 403. Sesi admin hanya 8 jam
+(`ADMIN_SESSION_TTL`).
+
+## 10. Smoke test pasca-deploy
+
+```bash
+curl -s https://app.<domain>/healthz            # {"status":"ok"}
+curl -s https://app.<domain>/readyz             # {"status":"ready"}
+curl -s https://app.<domain>/v1/packages | head -c 200   # 3 paket
+curl -s https://app.<domain>/v1/admin/stats -o /dev/null -w "%{http_code}\n"  # 401 tanpa sesi
+# Alur penuh: daftar -> beli paket (sandbox Duitku) -> undangan terbit -> /i/<slug> 200
+```
+
+## 11. Rollback rilis
+
+- **Kode:** hentikan unit, kembalikan binary sebelumnya, start ulang.
+  Migrasi goose bersifat maju-mundur per file (`goose down-to <n>`), tapi
+  penurunan versi hanya dilakukan bila migrasi terkait belum membawa data
+  yang tidak bisa kembali (mis. CHECK yang menyempit) — baca bagian Down
+  tiap migrasi sebelum menurunkan.
+- **Data:** restore dari dump terbaru: `pg_restore -d saas_undangan -c <file.dump>`
+  (uji restore berkala di staging — backup yang belum pernah di-restore
+  dianggap tidak ada).
+
+## 12. Yang belum ada di repo ini (dicatat, bukan dikerjakan diam-diam)
+
+- CI/CD otomatis (deploy masih manual mengikuti langkah di atas).
+- Salinan backup off-site otomatis (§8).
+- Pemantauan/alerting (log JSONL systemd + Caddy; alerting menyusul).
+- Turnstile sebelum OTP pertama (backlog B-2) — wajib sebelum provider WA
+  nyata dipasang.

@@ -1,0 +1,384 @@
+{{define "page"}}<!DOCTYPE html>
+<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.CoupleNames}} — Undangan Pernikahan</title>
+<meta name="description" content="Undangan pernikahan {{.CoupleNames}}{{with .PrimaryEvent}} — {{.Venue}}, {{dateLong .Date}}{{end}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{.CoupleNames}} — Undangan Pernikahan">
+<meta property="og:description" content="Undangan pernikahan {{.CoupleNames}}{{with .PrimaryEvent}} — {{.Venue}}, {{dateLong .Date}}{{end}}">
+<meta property="og:url" content="{{.PageURL}}">
+<meta property="og:image" content="{{.OGImageURL}}">
+<meta name="twitter:card" content="summary_large_image">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+{{$c := .EffectiveColors}}
+:root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--c-bg);color:var(--c-text);font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;line-height:1.6;-webkit-text-size-adjust:100%}
+img,video{max-width:100%;display:block}
+a{color:var(--c-accent)}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.25}
+.script{font-family:"Great Vibes",cursive;font-weight:400}
+.wrap{max-width:560px;margin:0 auto;padding:0 20px}
+section{padding:56px 0;text-align:center}
+.eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--c-muted)}
+h2{font-size:30px;margin:10px 0 6px}
+.divider{width:64px;height:2px;background:var(--c-accent);margin:18px auto;opacity:.8}
+.divider.orn{height:12px;background:none;border-top:2px solid var(--c-accent);border-bottom:2px solid var(--c-accent);opacity:.5}
+.btn{display:inline-block;background:var(--c-accent);color:var(--c-accent-text);border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;min-height:44px}
+.btn.ghost{background:transparent;color:var(--c-accent);border:1.5px solid var(--c-accent)}
+.muted{color:var(--c-muted);font-size:14px}
+/* Cover */
+.cover{min-height:100svh;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;padding:32px 20px}
+.cover .frame{position:absolute;inset:14px;border:1.5px solid var(--c-accent);border-radius:18px;opacity:.55;pointer-events:none}
+.cover h1{font-size:44px;margin:8px 0}
+.cover h1 .script{font-size:52px;display:block}
+.cover .date{font-size:18px;letter-spacing:.12em;margin-top:10px}
+.cover .guest{margin-top:22px;font-size:14px;color:var(--c-muted)}
+.cover .guest b{display:block;font-size:17px;color:var(--c-text);margin-top:4px}
+.cover video.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.cover .scrim{position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.45));z-index:-1}
+.cover .open{margin-top:28px}
+.cover.closed .after{display:none}
+.cover .after{margin-top:16px}
+/* Kartu */
+.card{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:16px;padding:22px;margin:14px 0;text-align:left}
+.card h3{font-size:21px;margin-bottom:4px}
+.card .when{font-weight:600;color:var(--c-accent)}
+.card .actions{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
+/* Galeri */
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.gallery img,.gallery .gitem{border-radius:12px;aspect-ratio:4/5;object-fit:cover;width:100%}
+.gitem{position:relative;overflow:hidden;background:#000}
+.gitem .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.gitem .play span{width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
+/* Story */
+.story{text-align:left}
+.story .entry{border-left:2px solid var(--c-accent);padding:0 0 20px 18px;margin-left:8px;position:relative}
+.story .entry:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--c-accent)}
+.story .year{font-size:12px;letter-spacing:.15em;color:var(--c-muted);text-transform:uppercase}
+/* Form */
+form.rsvp,form.wishes{text-align:left;max-width:420px;margin:18px auto 0}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=tel],select,textarea{width:100%;padding:12px 14px;border:1.5px solid var(--c-muted);border-radius:12px;font:inherit;font-size:15px;background:var(--c-surface);color:var(--c-text);min-height:44px}
+textarea{min-height:96px;resize:vertical}
+.choices{display:flex;gap:10px}
+.choice{flex:1;border:1.5px solid var(--c-muted);border-radius:12px;padding:14px;cursor:pointer;text-align:center;font-weight:600}
+.choice input{position:absolute;opacity:0}
+.choice:has(input:checked){border-color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 12%,transparent)}
+.note{font-size:13px;color:var(--c-muted);margin-top:10px}
+/* Ucapan */
+.wish{background:var(--c-surface);border-radius:12px;padding:14px 16px;margin:10px 0;text-align:left}
+.wish .who{font-weight:700}
+.wish .when{font-size:12px;color:var(--c-muted)}
+/* Amplop */
+.acct{background:var(--c-surface);border:1px dashed var(--c-accent);border-radius:12px;padding:14px;margin:10px 0}
+.acct .num{font-size:20px;font-weight:700;letter-spacing:.04em}
+/* Karakter */
+.char-wrap{display:flex;justify-content:center;margin:10px 0}
+.char .arm{transform-box:fill-box;transform-origin:50% 0%}
+.char-palms,.char-envelope{display:none}
+.char[data-pose="sembah"] .char-palms{display:block}
+.char[data-pose="sembah"] .groom .arm-r{transform:rotate(-115deg)}
+.char[data-pose="sembah"] .bride .arm-l{transform:rotate(115deg)}
+.char[data-pose="sembah"] .head{transform:translateY(4px)}
+.char[data-pose="sapa"] .groom .arm-r{transform:rotate(-140deg);animation:wave 2.4s var(--ease-enter) infinite}
+.char[data-pose="dadah"] .groom .arm-r{transform:rotate(-140deg);animation:wave 2.4s var(--ease-enter) infinite}
+.char[data-pose="dadah"] .bride .arm-r{transform:rotate(140deg);animation:wave 2.4s var(--ease-enter) infinite .3s}
+.char[data-pose="tunjuk"] .groom .arm-r{transform:rotate(-80deg)}
+.char[data-pose="beri"] .char-envelope{display:block}
+.char[data-pose="beri"] .groom .arm-r{transform:rotate(-70deg)}
+.char[data-pose="beri"] .bride .arm-l{transform:rotate(70deg)}
+.char[data-pose="senyum"] .head{animation:nod 3s ease-in-out infinite}
+.char[data-pose="berjalan"] .arm{animation:swing 2.8s ease-in-out infinite alternate}
+.char[data-pose="berjalan"] .bride .arm{animation-delay:.4s}
+.char .char-goyang{animation:goyang 3s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes wave{0%,100%{transform:rotate(-140deg)}50%{transform:rotate(-115deg)}}
+@keyframes swing{from{transform:rotate(-10deg)}to{transform:rotate(10deg)}}
+@keyframes nod{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+@keyframes goyang{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+/* Motion system */
+html[data-motion="hening"] .char *,html[data-motion="hening"] .reveal{animation:none!important}
+.js .reveal{opacity:0;transform:translateY(16px)}
+.js .reveal.in{opacity:1;transform:none;transition:opacity var(--dur-section) var(--ease-enter),transform var(--dur-section) var(--ease-enter)}
+html[data-motion="hening"] .js .reveal{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .reveal{opacity:1;transform:none}}
+footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-muted)}
+.music-fab{position:fixed;right:16px;bottom:16px;z-index:50;width:48px;height:48px;border-radius:50%;border:0;background:var(--c-accent);color:var(--c-accent-text);font-size:20px;cursor:pointer}
+</style>
+</head>
+<body>
+{{range .Sections}}{{if .Enabled}}
+{{$cfg := .Config}}
+{{if eq .Type "cover"}}
+<section class="cover" id="cover">
+  {{if eq (cfgStr $cfg "latar") "video"}}{{with $v := assetURL $ (cfgStr $cfg "videoAssetId")}}{{if $v}}<video class="bg" autoplay muted loop playsinline preload="metadata" poster=""><source src="{{$v}}" type="video/mp4"></video><div class="scrim"></div>{{end}}{{end}}
+  {{else if eq (cfgStr $cfg "latar") "foto"}}{{with $p := assetURL $ (cfgStr $cfg "bgAssetId")}}{{if $p}}<img class="bg" src="{{$p}}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2"><div class="scrim"></div>{{end}}{{end}}{{end}}
+  <div class="frame"></div>
+  <div class="wrap">
+    <p class="eyebrow">Undangan Pernikahan</p>
+    <h1><span class="script">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</span></h1>
+    {{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}
+    {{with $pose := cfgStr $cfg "characterPose"}}{{if $pose}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) "sedang"}}</div>{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
+    <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
+    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
+  </div>
+</section>
+{{else if eq .Type "couple"}}
+<section class="reveal" id="mempelai">
+  <div class="wrap">
+    <p class="eyebrow">Mempelai</p>
+    <h2>Dua Hati, Satu Tujuan</h2>
+    <div class="divider"></div>
+    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai wanita" style="border-radius:16px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
+    <h3 class="script" style="font-size:34px">{{$.Data.BrideFullName}}</h3>
+    {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.BrideParents}}</p>{{end}}
+    <p style="font-size:26px;color:var(--c-accent)">&amp;</p>
+    {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai pria" style="border-radius:16px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
+    <h3 class="script" style="font-size:34px">{{$.Data.GroomFullName}}</h3>
+    {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}
+    {{if and (eq (cfgStr $cfg "bridePhotoAssetId") "") (eq (cfgStr $cfg "groomPhotoAssetId") "")}}<div class="char-wrap">{{char "berdua" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
+    {{if $.Data.Quote}}<blockquote style="margin-top:22px;font-style:italic">“{{$.Data.Quote}}”{{if $.Data.QuoteSource}}<footer style="padding:8px 0 0">— {{$.Data.QuoteSource}}</footer>{{end}}</blockquote>{{end}}
+  </div>
+</section>
+{{else if eq .Type "events"}}
+<section class="reveal" id="acara">
+  <div class="wrap">
+    <p class="eyebrow">Rangkaian Acara</p>
+    <h2>Save the Date</h2>
+    <div class="divider"></div>
+    {{$kinds := cfgList $cfg "kinds"}}
+    {{range $.Data.Events}}{{if or (not $kinds) (inList $kinds .Kind)}}
+    <article class="card">
+      <p class="when">{{if eq .Kind "akad"}}Akad Nikah{{else if eq .Kind "resepsi"}}Resepsi{{else if eq .Kind "ngunduh"}}Ngunduh Mantu{{else}}{{.Kind}}{{end}}</p>
+      <h3>{{dateLong .Date}}{{if .Time}} · {{.Time}} WIB{{end}}</h3>
+      <p>{{.Venue}}</p>
+      {{if .Address}}<p class="muted">{{.Address}}</p>{{end}}
+      <div class="actions">
+        {{if and (cfgBool $cfg "showMaps") .MapsURL}}<a class="btn ghost" href="{{.MapsURL}}" target="_blank" rel="noopener">Lihat Lokasi</a>{{end}}
+        {{if cfgBool $cfg "showCalendar"}}<a class="btn ghost" href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Undangan+Pernikahan+{{$.Data.BrideName}}+{{$.Data.GroomName}}&amp;dates={{calDate .Date}}T000000/{{calDate .Date}}T235959&amp;details=Undangan+pernikahan&amp;location={{.Venue}}" target="_blank" rel="noopener">Simpan Tanggal</a>{{end}}
+      </div>
+    </article>
+    {{end}}{{end}}
+    {{with $.EventDateISO}}<p class="muted">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}
+  </div>
+</section>
+{{else if eq .Type "gallery"}}
+<section class="reveal" id="galeri">
+  <div class="wrap">
+    <p class="eyebrow">Galeri</p>
+    <h2>Momen Bahagia</h2>
+    <div class="divider"></div>
+    <div class="gallery">
+      {{range $id := cfgList $cfg "assetIds"}}{{with $u := assetURL $ (printf "%v" $id)}}{{if $u}}<img src="{{$u}}" alt="Foto galeri" loading="lazy">{{end}}{{end}}{{end}}
+    </div>
+  </div>
+</section>
+{{else if eq .Type "story"}}
+<section class="reveal" id="cerita">
+  <div class="wrap">
+    <p class="eyebrow">Love Story</p>
+    <h2>Kisah Kami</h2>
+    <div class="divider"></div>
+    <div class="story">
+      {{range $e := cfgList $cfg "entries"}}<div class="entry"><p class="year">{{index $e "year"}}</p><h3>{{index $e "title"}}</h3><p>{{index $e "text"}}</p></div>{{end}}
+    </div>
+    <div class="char-wrap">{{char "berjalan" (charAttire $.ThemeSlug) "kecil"}}</div>
+  </div>
+</section>
+{{else if eq .Type "video"}}
+<section class="reveal" id="video-{{cfgStr $cfg "peran"}}">
+  <div class="wrap">
+    {{with $u := assetURL $ (cfgStr $cfg "assetId")}}{{if $u}}
+    <h2>{{cfgStr $cfg "title"}}</h2>
+    <div class="divider"></div>
+    <div class="gitem" style="aspect-ratio:16/9">
+      {{with $p := assetURL $ (cfgStr $cfg "posterAssetId")}}{{if $p}}<img src="{{$p}}" alt="Poster video" style="width:100%;height:100%;object-fit:cover">{{end}}{{end}}
+      <button class="play" type="button" data-video-src="{{$u}}" aria-label="Putar video"><span>▶</span></button>
+    </div>
+    {{if cfgStr $cfg "storyText"}}<p style="margin-top:12px">{{cfgStr $cfg "storyText"}}</p>{{end}}
+    {{end}}{{end}}
+  </div>
+</section>
+{{else if eq .Type "mixed-gallery"}}
+<section class="reveal" id="galeri-campuran">
+  <div class="wrap">
+    <p class="eyebrow">Galeri</p>
+    <h2>Momen Bahagia</h2>
+    <div class="divider"></div>
+    <div class="gallery">
+      {{range $it := cfgList $cfg "items"}}{{with $u := assetURL $ (printf "%v" (index $it "assetId"))}}{{if $u}}
+      {{if eq (index $it "kind") "video"}}
+      <div class="gitem"><img src="{{$u}}" alt="Poster video" style="width:100%;height:100%;object-fit:cover" data-video-poster><button class="play" type="button" data-video-src="{{$u}}" aria-label="Putar video"><span>▶</span></button></div>
+      {{else}}<img src="{{$u}}" alt="{{index $it "caption"}}" loading="lazy">{{end}}
+      {{end}}{{end}}{{end}}
+    </div>
+  </div>
+</section>
+{{else if eq .Type "rsvp"}}
+<section class="reveal" id="rsvp">
+  <div class="wrap">
+    <p class="eyebrow">RSVP</p>
+    <h2>{{if eq $.Lang "en"}}Will You Attend?{{else}}Konfirmasi Kehadiran{{end}}</h2>
+    <div class="divider"></div>
+    {{if cfgStr $cfg "note"}}<p class="muted">{{cfgStr $cfg "note"}}</p>{{end}}
+    <form class="rsvp" id="rsvp-form" data-slug="{{$.Slug}}">
+      <label for="rsvp-name">Nama</label>
+      <input type="text" id="rsvp-name" name="name" data-rsvp-name value="" maxlength="120" required autocomplete="name">
+      <label>Kehadiran</label>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="attendance" value="attending" data-rsvp-attending checked> Hadir</label>
+        <label class="choice"><input type="radio" name="attendance" value="declined" data-rsvp-declined> Berhalangan</label>
+      </div>
+      {{if cfgBool $cfg "showGuestCount"}}<label for="rsvp-count">Jumlah Tamu</label>
+      <select id="rsvp-count" name="guest_count"><option value="1">1 orang</option><option value="2" selected>2 orang</option><option value="3">3 orang</option><option value="4">4 orang</option><option value="5">5 orang</option></select>{{end}}
+      <p style="margin-top:18px"><button class="btn" type="submit">Kirim Konfirmasi</button></p>
+      <p class="note" id="rsvp-status" role="status"></p>
+    </form>
+  </div>
+</section>
+{{else if eq .Type "wishes"}}
+<section class="reveal" id="ucapan">
+  <div class="wrap">
+    <p class="eyebrow">Ucapan</p>
+    <h2>{{if eq $.Lang "en"}}Wishes{{else}}Kirim Ucapan{{end}}</h2>
+    <div class="divider"></div>
+    <form class="wishes" id="wishes-form" data-slug="{{$.Slug}}">
+      <label for="wish-name">Nama</label>
+      <input type="text" id="wish-name" name="name" maxlength="120" required autocomplete="name">
+      <label for="wish-message">Ucapan</label>
+      <textarea id="wish-message" name="message" maxlength="1000" required></textarea>
+      <p style="margin-top:18px"><button class="btn" type="submit">Kirim Ucapan</button></p>
+      <p class="note">Ucapan ditampilkan setelah ditinjau mempelai.</p>
+      <p class="note" id="wish-status" role="status"></p>
+    </form>
+    <div id="wishes-list" style="margin-top:22px"></div>
+  </div>
+</section>
+{{else if eq .Type "gift"}}
+<section class="reveal" id="amplop">
+  <div class="wrap">
+    <p class="eyebrow">Amplop Digital</p>
+    <h2>Tanda Kasih</h2>
+    <div class="divider"></div>
+    <div class="char-wrap">{{char "beri" (charAttire $.ThemeSlug) "kecil"}}</div>
+    {{if cfgStr $cfg "note"}}<p class="muted">{{cfgStr $cfg "note"}}</p>{{end}}
+    {{if cfgBool $cfg "showAccounts"}}{{range $.Data.Accounts}}
+    <div class="acct">
+      <p class="muted">{{.Bank}} — {{.Holder}}</p>
+      <p class="num" data-account="{{.Number}}">{{.Number}}</p>
+      <p style="margin-top:8px"><button class="btn ghost" type="button" data-copy="{{.Number}}">Salin Nomor</button></p>
+    </div>
+    {{end}}{{end}}
+  </div>
+</section>
+{{else if eq .Type "livestream"}}
+<section class="reveal" id="live">
+  <div class="wrap">
+    <p class="eyebrow">Live Streaming</p>
+    <h2>{{if cfgStr $cfg "title"}}{{cfgStr $cfg "title"}}{{else}}Saksikan Secara Langsung{{end}}</h2>
+    <div class="divider"></div>
+    {{with $e := youtubeEmbed (cfgStr $cfg "url")}}{{if $e}}<div style="position:relative;padding-top:56.25%"><iframe src="{{$e}}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Live streaming pernikahan"></iframe></div>{{end}}{{end}}
+    {{with $f := cfgStr $cfg "fallbackUrl"}}{{if $f}}<p style="margin-top:12px"><a class="btn ghost" href="{{$f}}" target="_blank" rel="noopener">Buka di YouTube</a></p>{{end}}{{end}}
+  </div>
+</section>
+{{else if eq .Type "closing"}}
+<section class="reveal" id="penutup">
+  <div class="wrap">
+    {{if cfgBool $cfg "showCharacter"}}<div class="char-wrap">{{char (cfgStr $cfg "characterPose") (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
+    <p>{{if cfgStr $cfg "text"}}{{cfgStr $cfg "text"}}{{else}}{{$.Data.ClosingText}}{{end}}</p>
+    <p class="script" style="font-size:32px;margin-top:14px">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</p>
+  </div>
+</section>
+{{end}}{{end}}{{end}}
+<footer>
+  <p>Undangan digital oleh {{.CoupleNames}}</p>
+</footer>
+{{if .Data.MusicURL}}<audio id="bg-music" src="{{.Data.MusicURL}}" loop preload="none"></audio>
+<button class="music-fab" id="music-toggle" type="button" aria-label="Putar / hentikan musik">♪</button>{{end}}
+<script>
+(function(){
+"use strict";
+var slug=document.querySelector('[data-slug]')?document.querySelector('[data-slug]').dataset.slug:null;
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Buka undangan: kunci gulir dibuka, musik mulai (hanya setelah interaksi). */
+var openBtn=document.getElementById('open-invitation');
+if(openBtn){openBtn.addEventListener('click',function(){
+  document.getElementById('cover').classList.add('closed');
+  document.getElementById('cover').scrollIntoView();
+  var m=document.getElementById('bg-music'); if(m&&!reduce){m.play().catch(function(){});}
+});}
+/* Countdown */
+function tick(){
+  document.querySelectorAll('[data-countdown]').forEach(function(el){
+    var target=new Date(el.dataset.countdown).getTime(); if(isNaN(target))return;
+    var d=Math.max(0,target-Date.now());
+    var days=Math.floor(d/86400000),h=Math.floor(d%86400000/3600000),m=Math.floor(d%3600000/60000);
+    el.textContent=days+' hari '+h+' jam '+m+' mnt';
+  });
+}
+tick(); setInterval(tick,60000);
+/* Reveal sekali jalan + jeda karakter off-screen */
+var io=('IntersectionObserver' in window)?new IntersectionObserver(function(es){
+  es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target);} });
+},{threshold:.2}):null;
+document.querySelectorAll('.reveal').forEach(function(el){ if(io)io.observe(el); else el.classList.add('in'); });
+var charIO=('IntersectionObserver' in window)?new IntersectionObserver(function(es){
+  es.forEach(function(e){ e.target.style.animationPlayState=e.isIntersecting?'running':'paused'; });
+},{threshold:.25}):null;
+document.querySelectorAll('.char').forEach(function(el){ if(charIO)charIO.observe(el); });
+document.addEventListener('visibilitychange',function(){ if(document.hidden){ var m=document.getElementById('bg-music'); if(m)m.pause(); }});
+/* Musik toggle */
+var mt=document.getElementById('music-toggle');
+if(mt){mt.addEventListener('click',function(){ var m=document.getElementById('bg-music'); if(!m)return; if(m.paused){m.play().catch(function(){});}else{m.pause();} });}
+/* Salin nomor rekening */
+document.querySelectorAll('[data-copy]').forEach(function(b){ b.addEventListener('click',function(){
+  var t=b.dataset.copy;
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){b.textContent='Tersalin ✓';});}
+  else{var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');b.textContent='Tersalin ✓';}catch(e){}document.body.removeChild(ta);}
+});});
+/* Video: ketuk poster -> putar inline (hentikan musik). */
+document.querySelectorAll('[data-video-src]').forEach(function(btn){ btn.addEventListener('click',function(){
+  var wrap=btn.closest('.gitem'); var src=btn.dataset.videoSrc;
+  var v=document.createElement('video'); v.src=src; v.controls=true; v.autoplay=true; v.playsInline=true;
+  v.style.cssText='width:100%;height:100%;object-fit:cover';
+  var m=document.getElementById('bg-music'); if(m)m.pause();
+  wrap.innerHTML=''; wrap.appendChild(v);
+});});
+/* RSVP */
+var rf=document.getElementById('rsvp-form');
+if(rf){rf.addEventListener('submit',function(ev){ ev.preventDefault();
+  var st=document.getElementById('rsvp-status'); st.textContent='Mengirim…';
+  var body={name:rf.name.value,attendance:(rf.querySelector('input[name=attendance]:checked')||{}).value||'attending',guest_count:parseInt((rf.guest_count||{}).value||'1',10)};
+  var q=new URLSearchParams(location.search); var rsvpUrl='/v1/public/'+rf.dataset.slug+'/rsvp'; if(q.get('t'))rsvpUrl+='?t='+encodeURIComponent(q.get('t'));
+  fetch(rsvpUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+    .then(function(res){ st.textContent=res.ok?'Terima kasih! Konfirmasi Anda tercatat.':(res.j.error||'Gagal mengirim. Coba lagi.'); })
+    .catch(function(){ st.textContent='Gagal mengirim. Periksa koneksi Anda.'; });
+});}
+/* Ucapan: kirim + muat daftar terpublish */
+var wf=document.getElementById('wishes-form');
+if(wf){wf.addEventListener('submit',function(ev){ ev.preventDefault();
+  var st=document.getElementById('wish-status'); st.textContent='Mengirim…';
+  var wq=new URLSearchParams(location.search); var wishUrl='/v1/public/'+wf.dataset.slug+'/wishes'; if(wq.get('t'))wishUrl+='?t='+encodeURIComponent(wq.get('t'));
+  fetch(wishUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:wf.name.value,message:wf.message.value})})
+    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+    .then(function(res){ if(res.ok){st.textContent='Terima kasih! Ucapan Anda menunggu ditinjau mempelai.'; wf.reset();} else st.textContent=res.j.error||'Gagal mengirim. Coba lagi.'; })
+    .catch(function(){ st.textContent='Gagal mengirim. Periksa koneksi Anda.'; });
+});}
+var wl=document.getElementById('wishes-list');
+if(wl&&slug){fetch('/v1/public/'+slug+'/wishes?limit=20').then(function(r){return r.json();}).then(function(j){
+  (j.wishes||[]).forEach(function(w){ var d=document.createElement('div'); d.className='wish';
+    var who=document.createElement('div'); who.className='who'; who.textContent=w.name; d.appendChild(who);
+    var msg=document.createElement('div'); msg.textContent=w.message; d.appendChild(msg);
+    wl.appendChild(d); });
+}).catch(function(){});}
+})();
+</script>
+</body>
+</html>
+{{end}}

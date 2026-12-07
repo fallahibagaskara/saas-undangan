@@ -1,0 +1,22 @@
+# Secret & env lokal — JANGAN PERNAH commit
+.env
+*.env
+!.env.example
+cookies.txt
+
+# Data runtime lokal (storage driver "local": media, snapshot, OG)
+services/api/data/
+
+# Dump backup database
+*.dump
+
+# Artefak build Go
+*.exe
+*.test
+*.out
+
+# Dependensi & artefak build front-end
+node_modules/
+dist/
+build/
+.svelte-kit/

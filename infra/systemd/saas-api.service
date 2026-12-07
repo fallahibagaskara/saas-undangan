@@ -1,0 +1,33 @@
+# systemd unit — API SaaS Undangan (mode api).
+# Pasang: cp infra/systemd/saas-api.service /etc/systemd/system/
+#         systemctl daemon-reload && systemctl enable --now saas-api
+# Binary dibangun di VPS (lihat docs/deployment.md) atau disalin dari CI.
+# JANGAN jalankan sebagai root — user saas khusus aplikasi.
+[Unit]
+Description=SaaS Undangan API
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=saas
+Group=saas
+WorkingDirectory=/opt/saas-undangan
+EnvironmentFile=/etc/saas-undangan/api.env
+ExecStart=/opt/saas-undangan/bin/server
+# APP_MODE=api, APP_ENV=production, HTTP_ADDR=:8080 dibaca dari api.env.
+Restart=on-failure
+RestartSec=5
+# Batas sumber daya: API tidak boleh memakan seluruh VPS bila ada lonjakan.
+MemoryMax=512M
+CPUQuota=100%
+# Pengerasan dasar (systemd): tanpa tulis ke /home, tanpa hak baru.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/saas-undangan/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

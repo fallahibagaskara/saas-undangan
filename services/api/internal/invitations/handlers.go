@@ -1,0 +1,1171 @@
+package invitations
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/auth"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db/sqlc"
+)
+
+// RegisterRoutes mendaftarkan endpoint invitations di huma API.
+func RegisterRoutes(api huma.API, svc *Service) {
+	h := &handlers{svc: svc}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "createInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations",
+		Summary:     "Buat undangan dari order yang sudah dibayar",
+		Tags:        []string{"invitations"},
+	}, h.create)
+	huma.Register(api, huma.Operation{
+		OperationID: "listInvitations",
+		Method:      "GET",
+		Path:        "/v1/invitations",
+		Summary:     "Daftar undangan milik user",
+		Tags:        []string{"invitations"},
+	}, h.list)
+	huma.Register(api, huma.Operation{
+		OperationID: "getInvitation",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}",
+		Summary:     "Detail undangan",
+		Tags:        []string{"invitations"},
+	}, h.get)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationMeta",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}",
+		Summary:     "Ubah judul/slug undangan",
+		Tags:        []string{"invitations"},
+	}, h.updateMeta)
+	huma.Register(api, huma.Operation{
+		OperationID: "patchInvitationMeta",
+		Method:      "PATCH",
+		Path:        "/v1/invitations/{id}",
+		Summary:     "Ubah sebagian judul/slug undangan (hanya field yang dikirim)",
+		Tags:        []string{"invitations"},
+	}, h.patchMeta)
+	huma.Register(api, huma.Operation{
+		OperationID: "getInvitationData",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/data",
+		Summary:     "Ambil data undangan (nama, acara, rekening, ...)",
+		Tags:        []string{"invitations"},
+	}, h.getData)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationData",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/data",
+		Summary:     "Simpan data undangan (validasi JSON Schema)",
+		Tags:        []string{"invitations"},
+	}, h.updateData)
+	huma.Register(api, huma.Operation{
+		OperationID: "getInvitationSections",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/sections",
+		Summary:     "Daftar section undangan",
+		Tags:        []string{"invitations"},
+	}, h.getSections)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationSections",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/sections",
+		Summary:     "Ganti seluruh section (validasi skema + kuota paket)",
+		Tags:        []string{"invitations"},
+	}, h.updateSections)
+	huma.Register(api, huma.Operation{
+		OperationID: "publishInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/publish",
+		Summary:     "Publish: render snapshot + simpan + purge cache",
+		Tags:        []string{"invitations"},
+	}, h.publish)
+	huma.Register(api, huma.Operation{
+		OperationID: "suspendInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/suspend",
+		Summary:     "Suspend undangan terpublish",
+		Tags:        []string{"invitations"},
+	}, h.suspend)
+	huma.Register(api, huma.Operation{
+		OperationID: "unpublishInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/unpublish",
+		Summary:     "Kembalikan undangan terpublish ke draft",
+		Tags:        []string{"invitations"},
+	}, h.unpublish)
+	huma.Register(api, huma.Operation{
+		OperationID: "resumeInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/resume",
+		Summary:     "Aktifkan kembali undangan yang di-suspend",
+		Tags:        []string{"invitations"},
+	}, h.resume)
+	huma.Register(api, huma.Operation{
+		OperationID: "previewInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/preview",
+		Summary:     "Render pratinjau draft (tanpa menyimpan versi)",
+		Tags:        []string{"invitations"},
+	}, h.preview)
+	huma.Register(api, huma.Operation{
+		OperationID: "listInvitationVersions",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/versions",
+		Summary:     "Riwayat versi publish",
+		Tags:        []string{"invitations"},
+	}, h.listVersions)
+	huma.Register(api, huma.Operation{
+		OperationID: "rollbackInvitation",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/versions/{version}/rollback",
+		Summary:     "Pulihkan versi lama sebagai publish baru",
+		Tags:        []string{"invitations"},
+	}, h.rollback)
+	huma.Register(api, huma.Operation{
+		OperationID: "createGuest",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/guests",
+		Summary:     "Tambah tamu + token undangan (token hanya ditampilkan sekali)",
+		Tags:        []string{"invitations"},
+	}, h.createGuest)
+	huma.Register(api, huma.Operation{
+		OperationID: "listGuests",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/guests",
+		Summary:     "Daftar tamu undangan",
+		Tags:        []string{"invitations"},
+	}, h.listGuests)
+	huma.Register(api, huma.Operation{
+		OperationID: "listRSVPs",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/rsvps",
+		Summary:     "Daftar RSVP undangan",
+		Tags:        []string{"invitations"},
+	}, h.listRSVPs)
+	huma.Register(api, huma.Operation{
+		OperationID: "listWishes",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/wishes",
+		Summary:     "Daftar ucapan (termasuk antrean review)",
+		Tags:        []string{"invitations"},
+	}, h.listWishes)
+	huma.Register(api, huma.Operation{
+		OperationID: "moderateWish",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/wishes/{wishId}/moderate",
+		Summary:     "Terbitkan/sembunyikan ucapan",
+		Tags:        []string{"invitations"},
+	}, h.moderateWish)
+	huma.Register(api, huma.Operation{
+		OperationID: "listThemes",
+		Method:      "GET",
+		Path:        "/v1/themes",
+		Summary:     "Daftar tema aktif dari katalog DB (QA-EDT-02)",
+		Tags:        []string{"invitations"},
+	}, h.listThemes)
+	huma.Register(api, huma.Operation{
+		OperationID: "listInvitationMedia",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/media",
+		Summary:     "Daftar aset media milik undangan (QA-EDT-03)",
+		Tags:        []string{"invitations"},
+	}, h.listMedia)
+	huma.Register(api, huma.Operation{
+		OperationID: "reissueGuestToken",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/guests/{guestId}/reissue",
+		Summary:     "Ambil-ulang tautan tamu: token baru, token lama dicabut (QA-EDT-04)",
+		Tags:        []string{"invitations"},
+	}, h.reissueGuest)
+	huma.Register(api, huma.Operation{
+		OperationID: "generateGuestQR",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/guests/{guestId}/qr",
+		Summary:     "Buat/ganti token QR check-in tamu (token mentah hanya sekali; butuh paket QR check-in)",
+		Tags:        []string{"invitations"},
+	}, h.generateQR)
+	huma.Register(api, huma.Operation{
+		OperationID: "getGuestQR",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/guests/{guestId}/qr",
+		Summary:     "Status token QR tamu (tanpa token mentah)",
+		Tags:        []string{"invitations"},
+	}, h.getQR)
+	huma.Register(api, huma.Operation{
+		OperationID: "checkinGuest",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/checkin",
+		Summary:     "Check-in tamu dari token QR pindaian (sesi owner; idempoten)",
+		Tags:        []string{"invitations"},
+	}, h.checkin)
+	huma.Register(api, huma.Operation{
+		OperationID: "listCheckins",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/checkins",
+		Summary:     "Daftar kehadiran (tamu yang sudah check-in) + hitungan",
+		Tags:        []string{"invitations"},
+	}, h.listCheckins)
+}
+
+type handlers struct {
+	svc *Service
+}
+
+func actor(ctx context.Context) (uuid.UUID, error) {
+	info, ok := auth.InfoFrom(ctx)
+	if !ok {
+		return uuid.Nil, huma.Error401Unauthorized("sesi tidak ditemukan")
+	}
+	return info.UserID, nil
+}
+
+func (h *handlers) errStatus(err error) error {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "tidak ditemukan"), strings.Contains(msg, "tidak tersedia"):
+		return huma.Error404NotFound(msg)
+	case strings.Contains(msg, "kuota"), strings.Contains(msg, "sudah dipakai"), strings.Contains(msg, "melebihi"),
+		strings.Contains(msg, "tidak mendukung"), strings.Contains(msg, "ditangguhkan"):
+		return huma.Error403Forbidden(msg)
+	case strings.Contains(msg, "belum lunas"), strings.Contains(msg, "tidak bisa"), strings.Contains(msg, "hanya undangan"):
+		return huma.Error409Conflict(msg)
+	default:
+		return huma.Error400BadRequest(msg)
+	}
+}
+
+// --- DTO ---
+
+type invitationDTO struct {
+	ID             string  `json:"id"`
+	OwnerID        string  `json:"owner_id"`
+	PackageID      string  `json:"package_id,omitempty"`
+	OrderID        string  `json:"order_id,omitempty"`
+	Slug           string  `json:"slug"`
+	Title          string  `json:"title"`
+	Status         string  `json:"status"`
+	CurrentVersion int     `json:"current_version"`
+	PublishedAt    *string `json:"published_at,omitempty"`
+	ExpiresAt      *string `json:"expires_at,omitempty"`
+	CreatedAt      string  `json:"created_at"`
+	UpdatedAt      string  `json:"updated_at"`
+}
+
+func toDTO(inv sqlc.Invitation) invitationDTO {
+	d := invitationDTO{
+		ID: inv.ID.String(), OwnerID: inv.OwnerID.String(),
+		Slug: inv.Slug, Title: inv.Title, Status: inv.Status,
+		CurrentVersion: int(inv.CurrentVersion),
+		CreatedAt:      inv.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:      inv.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+	if inv.PackageID.Valid {
+		d.PackageID = uuid.UUID(inv.PackageID.Bytes).String()
+	}
+	if inv.OrderID.Valid {
+		d.OrderID = uuid.UUID(inv.OrderID.Bytes).String()
+	}
+	if inv.PublishedAt != nil {
+		s := inv.PublishedAt.Format("2006-01-02T15:04:05Z07:00")
+		d.PublishedAt = &s
+	}
+	if inv.ExpiresAt != nil {
+		s := inv.ExpiresAt.Format("2006-01-02T15:04:05Z07:00")
+		d.ExpiresAt = &s
+	}
+	return d
+}
+
+type sectionDTO struct {
+	ID       string          `json:"id"`
+	Type     string          `json:"type"`
+	Variant  string          `json:"variant"`
+	Position int             `json:"position"`
+	Enabled  bool            `json:"enabled"`
+	Config   json.RawMessage `json:"config"`
+}
+
+func toSectionDTO(s sqlc.InvitationSection) sectionDTO {
+	return sectionDTO{
+		ID: s.ID.String(), Type: s.Type, Variant: s.Variant,
+		Position: int(s.Position), Enabled: s.IsEnabled, Config: s.Config,
+	}
+}
+
+// --- handlers ---
+
+type createInput struct {
+	OrderID string `json:"order_id" required:"true" format:"uuid"`
+	Slug    string `json:"slug,omitempty"`
+	Title   string `json:"title,omitempty"`
+}
+
+type createOutput struct {
+	Body invitationDTO `json:"body"`
+}
+
+func (h *handlers) create(ctx context.Context, in *struct {
+	Body createInput
+}) (*createOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orderID, err := uuid.Parse(in.Body.OrderID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("order_id tidak valid")
+	}
+	inv, err := h.svc.CreateFromOrder(ctx, userID, orderID, in.Body.Slug, in.Body.Title)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &createOutput{Body: toDTO(inv)}, nil
+}
+
+type listInput struct {
+	Limit  int `query:"limit" default:"20" maximum:"100"`
+	Offset int `query:"offset" default:"0"`
+}
+
+type listOutput struct {
+	Body struct {
+		Items []invitationDTO `json:"items"`
+		Total int64           `json:"total"`
+	} `json:"body"`
+}
+
+func (h *handlers) list(ctx context.Context, in *listInput) (*listOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, total, err := h.svc.List(ctx, userID, in.Limit, in.Offset)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &listOutput{}
+	out.Body.Items = make([]invitationDTO, 0, len(items))
+	for _, it := range items {
+		out.Body.Items = append(out.Body.Items, toDTO(it))
+	}
+	out.Body.Total = total
+	return out, nil
+}
+
+type idInput struct {
+	ID string `path:"id" format:"uuid"`
+}
+
+type getOutput struct {
+	Body invitationDTO `json:"body"`
+}
+
+func (h *handlers) get(ctx context.Context, in *idInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.Get(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+type updateMetaInput struct {
+	ID   string `path:"id" format:"uuid"`
+	Body struct {
+		Title string `json:"title" required:"true"`
+		Slug  string `json:"slug" required:"true"`
+	} `json:"body"`
+}
+
+func (h *handlers) updateMeta(ctx context.Context, in *updateMetaInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.UpdateMeta(ctx, userID, id, in.Body.Title, in.Body.Slug)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+type patchMetaInput struct {
+	ID   string `path:"id" format:"uuid"`
+	Body struct {
+		Title *string `json:"title,omitempty" minLength:"1"`
+		Slug  *string `json:"slug,omitempty"`
+	} `json:"body"`
+}
+
+func (h *handlers) patchMeta(ctx context.Context, in *patchMetaInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.PatchMeta(ctx, userID, id, in.Body.Title, in.Body.Slug)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+type dataOutput struct {
+	Body json.RawMessage `json:"body"`
+}
+
+func (h *handlers) getData(ctx context.Context, in *idInput) (*dataOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	raw, err := h.svc.GetData(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &dataOutput{Body: raw}, nil
+}
+
+type updateDataInput struct {
+	ID   string          `path:"id"`
+	Body json.RawMessage `json:"body"`
+}
+
+func (h *handlers) updateData(ctx context.Context, in *updateDataInput) (*dataOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	raw, err := h.svc.UpdateData(ctx, userID, id, in.Body)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &dataOutput{Body: raw}, nil
+}
+
+type sectionsOutput struct {
+	Body struct {
+		Items []sectionDTO `json:"items"`
+	} `json:"body"`
+}
+
+func (h *handlers) getSections(ctx context.Context, in *idInput) (*sectionsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.GetSections(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &sectionsOutput{}
+	out.Body.Items = make([]sectionDTO, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, toSectionDTO(r))
+	}
+	return out, nil
+}
+
+type updateSectionsInput struct {
+	ID   string `path:"id"`
+	Body struct {
+		Sections []SectionInput `json:"sections" required:"true"`
+	} `json:"body"`
+}
+
+func (h *handlers) updateSections(ctx context.Context, in *updateSectionsInput) (*sectionsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ReplaceSections(ctx, userID, id, in.Body.Sections)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &sectionsOutput{}
+	out.Body.Items = make([]sectionDTO, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, toSectionDTO(r))
+	}
+	return out, nil
+}
+
+type publishOutput struct {
+	Body PublishResult `json:"body"`
+}
+
+func (h *handlers) publish(ctx context.Context, in *idInput) (*publishOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	res, err := h.svc.Publish(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &publishOutput{Body: *res}, nil
+}
+
+func (h *handlers) suspend(ctx context.Context, in *idInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.Suspend(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+func (h *handlers) unpublish(ctx context.Context, in *idInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.Unpublish(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+func (h *handlers) resume(ctx context.Context, in *idInput) (*getOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	inv, err := h.svc.Resume(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &getOutput{Body: toDTO(inv)}, nil
+}
+
+type previewOutput struct {
+	Body struct {
+		HTML     string `json:"html"`
+		HTMLSize int    `json:"html_size"`
+	} `json:"body"`
+}
+
+func (h *handlers) preview(ctx context.Context, in *idInput) (*previewOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	html, size, err := h.svc.Preview(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &previewOutput{}
+	out.Body.HTML = html
+	out.Body.HTMLSize = size
+	return out, nil
+}
+
+type versionsOutput struct {
+	Body struct {
+		Items []struct {
+			Version   int    `json:"version"`
+			CreatedAt string `json:"created_at"`
+		} `json:"items"`
+	} `json:"body"`
+}
+
+func (h *handlers) listVersions(ctx context.Context, in *idInput) (*versionsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ListVersions(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &versionsOutput{}
+	out.Body.Items = make([]struct {
+		Version   int    `json:"version"`
+		CreatedAt string `json:"created_at"`
+	}, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, struct {
+			Version   int    `json:"version"`
+			CreatedAt string `json:"created_at"`
+		}{Version: int(r.Version), CreatedAt: r.CreatedAt.Format("2006-01-02T15:04:05Z07:00")})
+	}
+	return out, nil
+}
+
+type rollbackInput struct {
+	ID      string `path:"id" format:"uuid"`
+	Version int    `path:"version"`
+}
+
+func (h *handlers) rollback(ctx context.Context, in *rollbackInput) (*publishOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	res, err := h.svc.Rollback(ctx, userID, id, in.Version)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &publishOutput{Body: *res}, nil
+}
+
+type createGuestInput struct {
+	ID   string `path:"id" format:"uuid"`
+	Body struct {
+		Name  string `json:"name" required:"true" maxLength:"120"`
+		Phone string `json:"phone,omitempty" maxLength:"30"`
+		Group string `json:"group,omitempty" maxLength:"60"`
+	} `json:"body"`
+}
+
+type createGuestOutput struct {
+	Body struct {
+		GuestID   string `json:"guest_id"`
+		Name      string `json:"name"`
+		Token     string `json:"token"`
+		InviteURL string `json:"invite_url"`
+	} `json:"body"`
+}
+
+func (h *handlers) createGuest(ctx context.Context, in *createGuestInput) (*createGuestOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	g, err := h.svc.CreateGuest(ctx, userID, id, in.Body.Name, in.Body.Phone, in.Body.Group)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &createGuestOutput{}
+	out.Body.GuestID = g.Guest.ID.String()
+	out.Body.Name = g.Guest.Name
+	out.Body.Token = g.Token
+	out.Body.InviteURL = g.InviteURL
+	return out, nil
+}
+
+type guestsOutput struct {
+	Body struct {
+		Items []struct {
+			ID        string `json:"id"`
+			Name      string `json:"name"`
+			Phone     string `json:"phone,omitempty"`
+			Group     string `json:"group,omitempty"`
+			CreatedAt string `json:"created_at"`
+		} `json:"items"`
+		Total int `json:"total"`
+	} `json:"body"`
+}
+
+func (h *handlers) listGuests(ctx context.Context, in *idInput) (*guestsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ListGuests(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &guestsOutput{}
+	out.Body.Items = make([]struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		Phone     string `json:"phone,omitempty"`
+		Group     string `json:"group,omitempty"`
+		CreatedAt string `json:"created_at"`
+	}, 0, len(rows))
+	for _, g := range rows {
+		item := struct {
+			ID        string `json:"id"`
+			Name      string `json:"name"`
+			Phone     string `json:"phone,omitempty"`
+			Group     string `json:"group,omitempty"`
+			CreatedAt string `json:"created_at"`
+		}{ID: g.ID.String(), Name: g.Name, CreatedAt: g.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
+		if g.PhoneE164 != nil {
+			item.Phone = *g.PhoneE164
+		}
+		if g.GroupLabel != "" {
+			item.Group = g.GroupLabel
+		}
+		out.Body.Items = append(out.Body.Items, item)
+	}
+	out.Body.Total = len(rows)
+	return out, nil
+}
+
+type rsvpsOutput struct {
+	Body struct {
+		Items []struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			Attendance string `json:"attendance"`
+			GuestCount int    `json:"guest_count"`
+			CreatedAt  string `json:"created_at"`
+		} `json:"items"`
+		Total int `json:"total"`
+	} `json:"body"`
+}
+
+func (h *handlers) listRSVPs(ctx context.Context, in *idInput) (*rsvpsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ListRSVPs(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &rsvpsOutput{}
+	out.Body.Items = make([]struct {
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Attendance string `json:"attendance"`
+		GuestCount int    `json:"guest_count"`
+		CreatedAt  string `json:"created_at"`
+	}, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			Attendance string `json:"attendance"`
+			GuestCount int    `json:"guest_count"`
+			CreatedAt  string `json:"created_at"`
+		}{ID: r.ID.String(), Name: r.Name, Attendance: r.Attendance, GuestCount: int(r.GuestCount), CreatedAt: r.CreatedAt.Format("2006-01-02T15:04:05Z07:00")})
+	}
+	out.Body.Total = len(rows)
+	return out, nil
+}
+
+type wishesOutput struct {
+	Body struct {
+		Items []struct {
+			ID        string `json:"id"`
+			Name      string `json:"name"`
+			Message   string `json:"message"`
+			IsHidden  bool   `json:"is_hidden"`
+			HasLink   bool   `json:"has_link"`
+			CreatedAt string `json:"created_at"`
+		} `json:"items"`
+		Total int `json:"total"`
+	} `json:"body"`
+}
+
+func (h *handlers) listWishes(ctx context.Context, in *idInput) (*wishesOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ListWishesOwner(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &wishesOutput{}
+	out.Body.Items = make([]struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		Message   string `json:"message"`
+		IsHidden  bool   `json:"is_hidden"`
+		HasLink   bool   `json:"has_link"`
+		CreatedAt string `json:"created_at"`
+	}, 0, len(rows))
+	for _, w := range rows {
+		out.Body.Items = append(out.Body.Items, struct {
+			ID        string `json:"id"`
+			Name      string `json:"name"`
+			Message   string `json:"message"`
+			IsHidden  bool   `json:"is_hidden"`
+			HasLink   bool   `json:"has_link"`
+			CreatedAt string `json:"created_at"`
+		}{ID: w.ID.String(), Name: w.Name, Message: w.Message, IsHidden: w.IsHidden, HasLink: w.HasLink, CreatedAt: w.CreatedAt.Format("2006-01-02T15:04:05Z07:00")})
+	}
+	out.Body.Total = len(rows)
+	return out, nil
+}
+
+type moderateWishInput struct {
+	ID     string `path:"id" format:"uuid"`
+	WishID string `path:"wishId" format:"uuid"`
+	Body   struct {
+		Visible bool `json:"visible"`
+	} `json:"body"`
+}
+
+type moderateWishOutput struct {
+	Body struct {
+		ID       string `json:"id"`
+		IsHidden bool   `json:"is_hidden"`
+	} `json:"body"`
+}
+
+// --- tema & media per undangan (QA-EDT-02/03) ---
+
+type themeDTO struct {
+	ID        string          `json:"id"`
+	Slug      string          `json:"slug"`
+	Name      string          `json:"name"`
+	Category  string          `json:"category"`
+	Tokens    json.RawMessage `json:"tokens"`
+	IsPremium bool            `json:"is_premium"`
+	SortOrder int             `json:"sort_order"`
+}
+
+type themesOutput struct {
+	Body struct {
+		Items []themeDTO `json:"items"`
+	} `json:"body"`
+}
+
+func (h *handlers) listThemes(ctx context.Context, in *struct{}) (*themesOutput, error) {
+	if _, err := actor(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := h.svc.ListThemes(ctx)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &themesOutput{}
+	out.Body.Items = make([]themeDTO, 0, len(rows))
+	for _, t := range rows {
+		out.Body.Items = append(out.Body.Items, themeDTO{
+			ID: t.ID.String(), Slug: t.Slug, Name: t.Name, Category: t.Category,
+			Tokens: json.RawMessage(t.Tokens), IsPremium: t.IsPremium, SortOrder: int(t.SortOrder),
+		})
+	}
+	return out, nil
+}
+
+type mediaAssetDTO struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes"`
+	Status      string `json:"status"`
+	StorageKey  string `json:"storage_key"`
+	CreatedAt   string `json:"created_at"`
+}
+
+type mediaListOutput struct {
+	Body struct {
+		Items []mediaAssetDTO `json:"items"`
+		Total int             `json:"total"`
+	} `json:"body"`
+}
+
+func (h *handlers) listMedia(ctx context.Context, in *struct {
+	ID     string `path:"id" format:"uuid"`
+	Limit  int    `query:"limit" default:"50" maximum:"100"`
+	Offset int    `query:"offset" default:"0"`
+}) (*mediaListOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, total, err := h.svc.ListMedia(ctx, userID, id, in.Limit, in.Offset)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &mediaListOutput{}
+	out.Body.Items = make([]mediaAssetDTO, 0, len(rows))
+	for _, a := range rows {
+		out.Body.Items = append(out.Body.Items, mediaAssetDTO{
+			ID: a.ID.String(), Kind: a.Kind, ContentType: a.ContentType,
+			SizeBytes: a.SizeBytes, Status: a.Status, StorageKey: a.StorageKey,
+			CreatedAt: a.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		})
+	}
+	out.Body.Total = int(total)
+	return out, nil
+}
+
+// --- ambil-ulang tautan tamu (QA-EDT-04) ---
+
+type reissueGuestInput struct {
+	ID      string `path:"id" format:"uuid"`
+	GuestID string `path:"guestId" format:"uuid"`
+}
+
+func (h *handlers) reissueGuest(ctx context.Context, in *reissueGuestInput) (*createGuestOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	guestID, err := uuid.Parse(in.GuestID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("guestId tidak valid")
+	}
+	g, err := h.svc.ReissueGuestToken(ctx, userID, id, guestID)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &createGuestOutput{}
+	out.Body.GuestID = g.Guest.ID.String()
+	out.Body.Name = g.Guest.Name
+	out.Body.Token = g.Token
+	out.Body.InviteURL = g.InviteURL
+	return out, nil
+}
+
+func (h *handlers) moderateWish(ctx context.Context, in *moderateWishInput) (*moderateWishOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	wishID, err := uuid.Parse(in.WishID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("wishId tidak valid")
+	}
+	w, err := h.svc.SetWishVisible(ctx, userID, id, wishID, in.Body.Visible)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &moderateWishOutput{}
+	out.Body.ID = w.ID.String()
+	out.Body.IsHidden = w.IsHidden
+	return out, nil
+}
+
+// --- QR check-in (PRD-v2 §5.7) ---
+
+type qrOutput struct {
+	Body struct {
+		GuestID string `json:"guest_id"`
+		Token   string `json:"token,omitempty"`
+		Payload string `json:"payload,omitempty"`
+		Issued  bool   `json:"issued"`
+	} `json:"body"`
+}
+
+func (h *handlers) generateQR(ctx context.Context, in *reissueGuestInput) (*qrOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	guestID, err := uuid.Parse(in.GuestID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("guestId tidak valid")
+	}
+	tok, err := h.svc.GenerateQRToken(ctx, userID, id, guestID)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &qrOutput{}
+	out.Body.GuestID = tok.GuestID
+	out.Body.Token = tok.Token
+	out.Body.Payload = tok.Payload
+	out.Body.Issued = true
+	return out, nil
+}
+
+func (h *handlers) getQR(ctx context.Context, in *reissueGuestInput) (*qrOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	guestID, err := uuid.Parse(in.GuestID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("guestId tidak valid")
+	}
+	info, err := h.svc.GetQRInfo(ctx, userID, id, guestID)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &qrOutput{}
+	out.Body.GuestID = info.GuestID
+	out.Body.Issued = info.Issued
+	return out, nil
+}
+
+type checkinInput struct {
+	ID   string `path:"id" format:"uuid"`
+	Body struct {
+		QRToken string `json:"qr_token" required:"true" minLength:"1" maxLength:"512"`
+	} `json:"body"`
+}
+
+type checkinOutput struct {
+	Body struct {
+		GuestID          string `json:"guest_id"`
+		Name             string `json:"name"`
+		CheckedInAt      string `json:"checked_in_at"`
+		AlreadyCheckedIn bool   `json:"already_checked_in"`
+	} `json:"body"`
+}
+
+func (h *handlers) checkin(ctx context.Context, in *checkinInput) (*checkinOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	res, err := h.svc.CheckIn(ctx, userID, id, in.Body.QRToken)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &checkinOutput{}
+	out.Body.GuestID = res.GuestID
+	out.Body.Name = res.Name
+	out.Body.CheckedInAt = res.CheckedInAt
+	out.Body.AlreadyCheckedIn = res.AlreadyCheckedIn
+	return out, nil
+}
+
+type checkinsOutput struct {
+	Body struct {
+		Items []struct {
+			ID          string  `json:"id"`
+			Name        string  `json:"name"`
+			CheckedInAt *string `json:"checked_in_at,omitempty"`
+		} `json:"items"`
+		TotalGuests int64 `json:"total_guests"`
+		CheckedIn   int64 `json:"checked_in"`
+	} `json:"body"`
+}
+
+func (h *handlers) listCheckins(ctx context.Context, in *struct {
+	ID     string `path:"id" format:"uuid"`
+	Limit  int    `query:"limit" default:"200" maximum:"500"`
+	Offset int    `query:"offset" default:"0"`
+}) (*checkinsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	list, err := h.svc.ListCheckins(ctx, userID, id, in.Limit, in.Offset)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &checkinsOutput{}
+	out.Body.Items = make([]struct {
+		ID          string  `json:"id"`
+		Name        string  `json:"name"`
+		CheckedInAt *string `json:"checked_in_at,omitempty"`
+	}, 0, len(list.Items))
+	for _, g := range list.Items {
+		item := struct {
+			ID          string  `json:"id"`
+			Name        string  `json:"name"`
+			CheckedInAt *string `json:"checked_in_at,omitempty"`
+		}{ID: g.ID.String(), Name: g.Name}
+		if g.CheckedInAt != nil {
+			ts := g.CheckedInAt.Format("2006-01-02T15:04:05Z07:00")
+			item.CheckedInAt = &ts
+		}
+		out.Body.Items = append(out.Body.Items, item)
+	}
+	out.Body.TotalGuests = list.Total
+	out.Body.CheckedIn = list.CheckedIn
+	return out, nil
+}

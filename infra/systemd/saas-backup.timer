@@ -1,0 +1,13 @@
+# Timer backup harian — 03:00 WIB (server diset zona Asia/Jakarta).
+# Pasang: cp infra/systemd/saas-backup.timer /etc/systemd/system/
+#         systemctl daemon-reload && systemctl enable --now saas-backup.timer
+[Unit]
+Description=Backup harian PostgreSQL SaaS Undangan (03:00)
+
+[Timer]
+OnCalendar=03:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,106 @@
+# Aktivasi WA Blast — Provider BSP & Persetujuan Template
+
+> Dokumen ini menjelaskan cara mengaktifkan pengiriman WhatsApp nyata pada
+> SaaS Undangan Digital. **Tidak ada kredensial asli di dokumen ini.**
+> Kredensial hanya lewat Secure Vault — jangan pernah ditempel di chat,
+> file repo, screenshot, atau log.
+
+## 0. Status saat ini (2026-12-07)
+
+Backend WA Blast + QR check-in **sudah selesai dan terverifikasi** tanpa
+provider nyata (migrasi 00012, flow test
+`internal/httpapi/blast_flow_test.go` PASS):
+
+- 4 kategori template (invitation, rsvp_reminder, event_reminder, qr_code)
+  × ID/EN, kuota paket ditegakkan atomik (25/100/200), antrean River per
+  pesan, circuit breaker harian, STOP/opt-out, suspensi otomatis tenant.
+- QR check-in dasar: token QR terpisah per tamu, check-in idempoten lewat
+  sesi owner, gate fitur paket (Tingkat 2+).
+
+Yang **belum** ada: provider BSP nyata + persetujuan template Meta.
+Sampai dua hal itu selesai, pengiriman berjalan lewat `wa.LogStub`
+(mencatat template + nomor tujuan saja, tidak mengirim apa pun) dan
+**dilarang naik ke production** — `config.Load` menolak `WA_PROVIDER=stub`
+di production, dan `main.go` menolak nilai `WA_PROVIDER` apa pun selain
+`stub` sampai implementasi BSP ditulis.
+
+## 1. Yang harus diputuskan owner (sebelum aktivasi)
+
+| Item | Keterangan |
+|---|---|
+| Provider BSP | Raka (Researcher) sedang meriset pilihan BSP resmi (biaya per percakapan, proses onboarding, template). Keputusan BSP menentukan biaya per pesan (§8.2 PRD-v2) dan tanggal rilis blast nyata — janji blast tidak dicetak di materi penjualan sebelum template disetujui. |
+| Nomor WhatsApp Business | Nomor pengirim terdaftar di BSP + verifikasi Meta (nama tampilan bisnis). |
+| Template disetujui | 4 nama template yang diajukan (lihat §3) harus disetujui Meta **sebelum** pengiriman nyata pertama. Proses persetujuan di luar kendali kita — mulai paling awal. |
+
+## 2. Nama template yang diajukan
+
+Nama-nama ini sudah dipakai kode (`internal/wa/templates.go`) dan harus
+didaftarkan dengan isi yang sama persis ke Meta:
+
+| Kategori | Nama template | Parameter body (berurutan) |
+|---|---|---|
+| Kirim Undangan | `undangan_invitation` | nama tamu, nama mempelai, tanggal acara, tautan undangan |
+| Pengingat RSVP | `undangan_rsvp_reminder` | sama |
+| Pengingat Acara | `undangan_event_reminder` | sama |
+| Kirim Kode QR | `undangan_qr_code` | sama |
+
+Bahasa: `id` (default) dan `en` (butuh paket dual language, Tingkat 2+).
+Isi lengkap ada di `internal/wa/templates.go` — jangan ubah wording tanpa
+mengajukan ulang template ke Meta.
+
+## 3. Env yang harus diisi (saat provider nyata dipasang)
+
+```bash
+WA_PROVIDER=<nama-bsp>   # nilai baru — implementasi provider ditulis saat BSP dipilih
+# Kredensial BSP (nama env final mengikuti provider yang dipilih):
+# WA_BSP_API_KEY=<rahasia — hanya via Secure Vault>
+# WA_BSP_PHONE_ID=<id nomor pengirim>
+WA_BLAST_DAILY_TENANT_CAP=0    # 0 = jumlah kuota paket semua undangan owner
+WA_BLAST_DAILY_GLOBAL_CAP=5000 # batas kirim harian global (pembatas biaya)
+```
+
+Catatan:
+
+- `DATABASE_URL_WORKER` **wajib** di proses `api` agar pembuatan blast
+  yang gagal enqueue tetap bisa difinalisasi; worker River sendiri
+  memakai pool `saas_worker` sebagai pool sistem.
+- Batas harian tenant default = jumlah kuota paket owner — tenant tidak
+  bisa mengirim lebih dalam sehari daripada total kuotanya. Batas global
+  default 5000/hari melindungi dari tagihan tak terduga bila banyak tenant
+  aktif bersamaan.
+- Suspensi otomatis (≥5 gagal dan tingkat gagal >50% dalam satu blast)
+  hanya bisa dibuka lewat panel admin (sprint Admin) — bukan lewat API
+  customer. Sampai panel admin ada, buka suspensi lewat DB oleh operator.
+
+## 4. Batasan yang disengaja di rilis awal (baca sebelum demo ke customer)
+
+1. **Tautan di pesan adalah URL publik undangan (`/i/<slug>`), BUKAN
+   tautan personal bertoken.** Token mentah tamu hanya ada saat dibuat /
+   di-reissue dan tidak pernah disimpan (hanya hash SHA-256), sehingga
+   worker tidak bisa merekonstruksi tautan personal. RSVP tetap anti-ganda
+   lewat nama ternormalisasi. Tautan personal per tamu = perbaikan
+   gelombang 1.5 (butuh desain token sekali pakai yang aman).
+2. **STOP masuk lewat `wa_opt_outs`** — endpoint owner
+   `POST /v1/wa/opt-out` dan (nanti) webhook inbound provider BSP.
+   Webhook inbound belum dibangun; begitu BSP dipilih, webhook itu yang
+   mencatat STOP otomatis dari balasan tamu.
+3. **Check-in hanya lewat sesi owner** (dashboard scanner). PIN acara
+   khusus usher (penerima tamu bukan owner) = gelombang 2 bersama Usher App.
+4. **Tidak ada pengiriman ulang otomatis** di luar retry River
+   (maks 3 percobaan per pesan). Pesan yang gagal final tercatat di detail
+   blast; owner bisa membuat blast baru untuk penerima yang gagal (kuota
+   tetap dihitung dari recipient yang dibuat).
+
+## 5. Checklist pra-launch blast nyata
+
+- [ ] BSP dipilih + akun + nomor terverifikasi
+- [ ] 4 template disetujui Meta (ID + EN bila dual language dijual)
+- [ ] Implementasi `wa.Provider` untuk BSP ditulis + `WA_PROVIDER` baru
+      diterima `main.go` (bukan stub)
+- [ ] Uji sandbox: blast ke nomor uji sendiri, semua kategori, STOP
+      dibalas -> tidak menerima blast berikutnya
+- [ ] Webhook inbound STOP terpasang + terverifikasi
+- [ ] Batas harian tenant/global disetujui owner (biaya)
+- [ ] Panel admin bisa membuka suspensi tenant
+- [ ] Turnstile di form publik (gerbang B-2) selesai — sebelum provider
+      nyata dipasang

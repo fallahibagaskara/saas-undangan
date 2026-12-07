@@ -1,0 +1,1078 @@
+<!-- Editor undangan — halaman Design per undangan.
+     Tab: Data (isi undangan) | Section (block) | Tamu | Media | Terbitkan.
+     Pratinjau = render sungguhan renderer Go (POST /v1/invitations/{id}/preview)
+     di dalam iframe srcdoc — BUKAN renderer kedua di Svelte. -->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { link } from 'svelte-spa-router';
+	import { api, ApiError } from '../lib/api';
+	import { MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, eventKindLabel, sectionLabel } from '../lib/sections';
+	import { formatDateTime } from '../lib/format';
+	import SectionForm from '../lib/components/SectionForm.svelte';
+	import GuestManager from '../lib/components/GuestManager.svelte';
+	import AssetThumb from '../lib/components/AssetThumb.svelte';
+	import {
+		ACCEPT_ATTR,
+		collectSectionAssetIds,
+		countQuotaUsage,
+		formatBytes,
+		loadLibrary,
+		saveLibrary,
+		uploadMedia,
+		validateFile,
+		type LibraryAsset
+	} from '../lib/media';
+	import type {
+		InvitationData,
+		InvitationDTO,
+		InvitationEvent,
+		InvitationAccount,
+		InvitationVersion,
+		PackageDTO,
+		SectionDTO
+	} from '../lib/types';
+
+	interface Props {
+		id: string;
+	}
+	let { id }: Props = $props();
+
+	type Tab = 'data' | 'sections' | 'guests' | 'media' | 'publish';
+	let tab = $state<Tab>('data');
+
+	let loading = $state(true);
+	let error = $state('');
+	let invitation = $state<InvitationDTO | null>(null);
+	let data = $state<InvitationData>({});
+	let sections = $state<SectionDTO[]>([]);
+	let packages = $state<PackageDTO[]>([]);
+	let versions = $state<InvitationVersion[]>([]);
+	let library = $state<LibraryAsset[]>([]);
+	let libLoaded = $state(false);
+	$effect.pre(() => {
+		if (!libLoaded) {
+			library = loadLibrary(id);
+			libLoaded = true;
+		}
+	});
+
+	let dataDirty = $state(false);
+	let sectionsDirty = $state(false);
+	let saving = $state(false);
+	let saveMsg = $state('');
+	let saveErr = $state('');
+
+	// Pratinjau
+	let previewHtml = $state('');
+	let previewSize = $state(0);
+	let previewLoading = $state(false);
+	let previewErr = $state('');
+	let device = $state<'phone' | 'desktop'>('phone');
+
+	// Terbitkan / slug
+	let metaTitle = $state('');
+	let metaSlug = $state('');
+	let publishBusy = $state(false);
+	let publishMsg = $state('');
+
+	// Media tab
+	let uploadErr = $state('');
+	let uploadProgress = $state('');
+	let uploading = $state(false);
+
+	// Kuota paket diambil dari order lunas user (PackageDTO tidak membawa id,
+	// jadi pencocokan lewat package_code order) — lihat loadQuota.
+	let quotaPkg = $state<PackageDTO | null>(null);
+	const galleryQuota = $derived(quotaPkg?.limits.gallery_assets ?? null);
+	const videoQuota = $derived(
+		quotaPkg?.limits.video_assets ?? quotaPkg?.limits.gallery_videos ?? 0
+	);
+	const dualLanguage = $derived(quotaPkg?.limits.dual_language === true);
+	const sectionAssetIds = $derived(collectSectionAssetIds(sections));
+	const usage = $derived(countQuotaUsage(library, sectionAssetIds));
+
+	async function loadQuota() {
+		try {
+			const ords = await api.listOrders();
+			const paid = ords.orders.find((o) => o.status === 'paid' || o.status === 'fulfilled');
+			if (!paid) return;
+			const pkgs = await api.listPackages();
+			packages = pkgs.packages ?? [];
+			quotaPkg = packages.find((p) => p.code === paid.package_code) ?? null;
+		} catch {
+			/* kuota tetap ditampilkan sebagai tidak diketahui */
+		}
+	}
+
+	async function loadAll() {
+		loading = true;
+		error = '';
+		try {
+			const [inv, d, s, v] = await Promise.all([
+				api.getInvitation(id),
+				api.getInvitationData(id),
+				api.getSections(id),
+				api.listVersions(id)
+			]);
+			invitation = inv;
+			data = d ?? {};
+			sections = (s.items ?? []).sort((a, b) => a.position - b.position);
+			versions = v.items ?? [];
+			metaTitle = inv.title;
+			metaSlug = inv.slug;
+			await loadQuota();
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Gagal memuat undangan.';
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function refreshPreview() {
+		if (!invitation) return;
+		previewLoading = true;
+		previewErr = '';
+		try {
+			const out = await api.previewInvitation(id);
+			previewHtml = out.html;
+			previewSize = out.html_size;
+		} catch (err) {
+			previewErr = err instanceof ApiError ? err.message : 'Pratinjau gagal dimuat.';
+		} finally {
+			previewLoading = false;
+		}
+	}
+
+	async function saveData() {
+		saving = true;
+		saveErr = '';
+		saveMsg = '';
+		try {
+			const cleaned = cleanData(data);
+			data = await api.updateInvitationData(id, cleaned);
+			dataDirty = false;
+			saveMsg = 'Data undangan tersimpan (draf).';
+			await refreshPreview();
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Gagal menyimpan data.';
+		} finally {
+			saving = false;
+		}
+	}
+
+	/** Buang string kosong & kunci tak dikenal agar lolos skema server. */
+	function cleanData(d: InvitationData): InvitationData {
+		const out: InvitationData = {};
+		const str = (v: unknown): string | undefined =>
+			typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+		for (const k of ['brideName', 'brideFullName', 'brideParents', 'groomName', 'groomFullName', 'groomParents', 'quote', 'quoteSource', 'closingText', 'themeSlug', 'motionPreset', 'musicUrl'] as const) {
+			const v = str(d[k]);
+			if (v !== undefined) (out as Record<string, unknown>)[k] = v;
+		}
+		if (Array.isArray(d.events)) {
+			const evs = d.events
+				.filter((e) => e && typeof e.venue === 'string' && e.venue.trim() !== '')
+				.map((e) => {
+					const ev: InvitationEvent = { kind: e.kind, venue: e.venue.trim() };
+					if (str(e.date)) ev.date = str(e.date);
+					if (str(e.time)) ev.time = str(e.time);
+					if (str(e.address)) ev.address = str(e.address);
+					if (str(e.mapsUrl)) ev.mapsUrl = str(e.mapsUrl);
+					return ev;
+				});
+			if (evs.length > 0) out.events = evs;
+		}
+		if (Array.isArray(d.accounts)) {
+			const accs = d.accounts
+				.filter((a) => a && a.bank?.trim() && a.holder?.trim() && a.number?.trim())
+				.slice(0, 4)
+				.map((a) => ({ bank: a.bank.trim(), holder: a.holder.trim(), number: a.number.trim() }));
+			if (accs.length > 0) out.accounts = accs;
+		}
+		if (dualLanguage && d.en) {
+			const en: { quote?: string; closingText?: string } = {};
+			if (str(d.en.quote)) en.quote = str(d.en.quote);
+			if (str(d.en.closingText)) en.closingText = str(d.en.closingText);
+			if (Object.keys(en).length > 0) out.en = en;
+		}
+		return out;
+	}
+
+	function dataSet<K extends keyof InvitationData>(k: K, v: InvitationData[K]) {
+		data = { ...data, [k]: v };
+		dataDirty = true;
+	}
+
+	// --- events editor ---
+	function setEvent(i: number, patch: Partial<InvitationEvent>) {
+		const evs = [...(data.events ?? [])];
+		evs[i] = { ...evs[i], ...patch };
+		dataSet('events', evs);
+	}
+	function addEvent() {
+		if ((data.events ?? []).length >= 8) return;
+		dataSet('events', [...(data.events ?? []), { kind: 'akad', venue: '' }]);
+	}
+	function removeEvent(i: number) {
+		dataSet(
+			'events',
+			(data.events ?? []).filter((_, j) => j !== i)
+		);
+	}
+
+	// --- accounts editor ---
+	function setAccount(i: number, patch: Partial<InvitationAccount>) {
+		const accs = [...(data.accounts ?? [])];
+		accs[i] = { ...accs[i], ...patch };
+		dataSet('accounts', accs);
+	}
+	function addAccount() {
+		if ((data.accounts ?? []).length >= 4) return;
+		dataSet('accounts', [...(data.accounts ?? []), { bank: '', holder: '', number: '' }]);
+	}
+	function removeAccount(i: number) {
+		dataSet(
+			'accounts',
+			(data.accounts ?? []).filter((_, j) => j !== i)
+		);
+	}
+
+	// --- sections editor ---
+	function updateSectionConfig(i: number, cfg: Record<string, unknown>) {
+		sections = sections.map((s, j) => (j === i ? { ...s, config: cfg } : s));
+		sectionsDirty = true;
+	}
+	function moveSection(i: number, dir: -1 | 1) {
+		const j = i + dir;
+		if (j < 0 || j >= sections.length) return;
+		const next = [...sections];
+		[next[i], next[j]] = [next[j], next[i]];
+		sections = next;
+		sectionsDirty = true;
+	}
+	function toggleSection(i: number) {
+		sections = sections.map((s, j) => (j === i ? { ...s, enabled: !s.enabled } : s));
+		sectionsDirty = true;
+	}
+	function removeSection(i: number) {
+		sections = sections.filter((_, j) => j !== i);
+		sectionsDirty = true;
+	}
+	let addType = $state('');
+	function addSection() {
+		const def = SECTION_TYPE_MAP[addType];
+		if (!def) return;
+		sections = [
+			...sections,
+			{
+				id: 'baru-' + Math.random().toString(36).slice(2, 8),
+				type: def.type,
+				variant: 'default',
+				position: sections.length,
+				enabled: true,
+				config: { ...def.defaultConfig }
+			}
+		];
+		sectionsDirty = true;
+		addType = '';
+	}
+	async function saveSections() {
+		saving = true;
+		saveErr = '';
+		saveMsg = '';
+		try {
+			const payload = sections.map((s) => ({
+				type: s.type,
+				variant: s.variant || 'default',
+				enabled: s.enabled,
+				config: s.config
+			}));
+			const out = await api.updateSections(id, payload);
+			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
+			sectionsDirty = false;
+			saveMsg = 'Section tersimpan (draf).';
+			await refreshPreview();
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Gagal menyimpan section.';
+		} finally {
+			saving = false;
+		}
+	}
+
+	// --- publish ---
+	const publicUrl = $derived(
+		invitation ? `${window.location.origin}/i/${invitation.slug}` : ''
+	);
+	async function doPublish() {
+		publishBusy = true;
+		publishMsg = '';
+		saveErr = '';
+		try {
+			const res = await api.publishInvitation(id);
+			invitation = res.invitation;
+			versions = (await api.listVersions(id)).items ?? [];
+			publishMsg = `Terbit! Versi ${res.version} (${(res.html_bytes / 1024).toFixed(1)} KB, render ${res.render_ms} ms).`;
+			await refreshPreview();
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Publish gagal.';
+		} finally {
+			publishBusy = false;
+		}
+	}
+	async function doSuspend() {
+		publishBusy = true;
+		try {
+			invitation = await api.suspendInvitation(id);
+			publishMsg = 'Undangan di-suspend — tautan publik tidak lagi tersaji.';
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Suspend gagal.';
+		} finally {
+			publishBusy = false;
+		}
+	}
+	async function doResume() {
+		publishBusy = true;
+		try {
+			invitation = await api.resumeInvitation(id);
+			publishMsg = 'Undangan aktif kembali.';
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Resume gagal.';
+		} finally {
+			publishBusy = false;
+		}
+	}
+	async function doUnpublish() {
+		publishBusy = true;
+		try {
+			invitation = await api.unpublishInvitation(id);
+			publishMsg = 'Undangan dikembalikan ke draf.';
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Unpublish gagal.';
+		} finally {
+			publishBusy = false;
+		}
+	}
+	async function saveMeta() {
+		saving = true;
+		saveErr = '';
+		saveMsg = '';
+		try {
+			invitation = await api.updateInvitationMeta(id, metaTitle.trim(), metaSlug.trim());
+			saveMsg = 'Judul & slug tersimpan.';
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Gagal menyimpan judul/slug.';
+		} finally {
+			saving = false;
+		}
+	}
+	async function doRollback(version: number) {
+		publishBusy = true;
+		try {
+			const res = await api.rollbackVersion(id, version);
+			invitation = res.invitation;
+			versions = (await api.listVersions(id)).items ?? [];
+			publishMsg = `Versi ${version} dipulihkan sebagai versi ${res.version}.`;
+			await loadAll();
+			await refreshPreview();
+		} catch (err) {
+			saveErr = err instanceof ApiError ? err.message : 'Rollback gagal.';
+		} finally {
+			publishBusy = false;
+		}
+	}
+
+	// --- media tab ---
+	async function onUploadFile(e: Event) {
+		const input = e.target as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		uploadErr = '';
+		const vErr = validateFile(file);
+		if (vErr) {
+			uploadErr = vErr;
+			return;
+		}
+		uploading = true;
+		uploadProgress = 'Mereservasi…';
+		try {
+			const out = await uploadMedia(id, file, (p) => {
+				uploadProgress =
+					p.phase === 'upload'
+						? `Mengunggah… ${p.percent}%`
+						: p.phase === 'confirm'
+							? 'Memvalidasi berkas…'
+							: 'Mereservasi…';
+			});
+			const asset: LibraryAsset = {
+				asset_id: out.asset_id,
+				storage_key: out.storage_key,
+				content_type: out.content_type,
+				size_bytes: out.size_bytes,
+				kind: out.content_type.startsWith('video/') ? 'video' : out.content_type.startsWith('audio/') ? 'audio' : 'image',
+				created_at: new Date().toISOString()
+			};
+			library = [asset, ...library];
+			saveLibrary(id, library);
+			uploadProgress = '';
+		} catch (err) {
+			uploadErr = err instanceof ApiError ? err.message : 'Unggah gagal. Coba lagi.';
+			uploadProgress = '';
+		} finally {
+			uploading = false;
+		}
+	}
+	function removeFromLibrary(assetId: string) {
+		library = library.filter((a) => a.asset_id !== assetId);
+		saveLibrary(id, library);
+	}
+
+	const statusChip = $derived(
+		invitation?.status === 'published'
+			? 'chip-green'
+			: invitation?.status === 'suspended'
+				? 'chip-red'
+				: 'chip-grey'
+	);
+	const statusLabel = $derived(
+		invitation?.status === 'published'
+			? 'Terbit'
+			: invitation?.status === 'suspended'
+				? 'Suspend'
+				: invitation?.status === 'expired'
+					? 'Kedaluwarsa'
+					: 'Draf'
+	);
+
+	onMount(async () => {
+		await loadAll();
+		await refreshPreview();
+	});
+</script>
+
+<div class="page editor-page">
+	<div class="page-head">
+		<a href="/design" use:link class="small">← Semua undangan</a>
+		{#if loading}
+			<p class="muted" role="status">Memuat editor…</p>
+		{:else if error}
+			<div class="alert alert-error" role="alert">{error}</div>
+		{:else if invitation}
+			<h1>{invitation.title || 'Undangan'}</h1>
+			<p class="muted small">
+				<span class="chip {statusChip}">{statusLabel}</span>
+				slug <code>{invitation.slug}</code> · versi {invitation.current_version}
+				{#if invitation.published_at} · terbit {formatDateTime(invitation.published_at)}{/if}
+				{#if quotaPkg} · paket {quotaPkg.name}{/if}
+			</p>
+		{/if}
+	</div>
+
+	{#if invitation}
+		<!-- Tab -->
+		<div class="tabs" role="tablist" aria-label="Bagian editor">
+			<button role="tab" aria-selected={tab === 'data'} class:active={tab === 'data'} onclick={() => (tab = 'data')}>Data</button>
+			<button role="tab" aria-selected={tab === 'sections'} class:active={tab === 'sections'} onclick={() => (tab = 'sections')}>Section</button>
+			<button role="tab" aria-selected={tab === 'guests'} class:active={tab === 'guests'} onclick={() => (tab = 'guests')}>Tamu</button>
+			<button role="tab" aria-selected={tab === 'media'} class:active={tab === 'media'} onclick={() => (tab = 'media')}>Media</button>
+			<button role="tab" aria-selected={tab === 'publish'} class:active={tab === 'publish'} onclick={() => (tab = 'publish')}>Terbitkan</button>
+		</div>
+
+		{#if saveMsg}<div class="alert alert-ok" role="status">{saveMsg}</div>{/if}
+		{#if saveErr}<div class="alert alert-error" role="alert">{saveErr}</div>{/if}
+
+		<div class="editor-grid">
+			<div class="editor-main">
+				{#if tab === 'data'}
+					<section class="card" aria-label="Data undangan">
+						<h2>Mempelai</h2>
+						<div class="form-row">
+							<div class="field">
+								<label for="brideName">Nama panggilan mempelai wanita</label>
+								<input id="brideName" type="text" value={data.brideName ?? ''} maxlength={60} oninput={(e) => dataSet('brideName', (e.target as HTMLInputElement).value)} />
+							</div>
+							<div class="field">
+								<label for="groomName">Nama panggilan mempelai pria</label>
+								<input id="groomName" type="text" value={data.groomName ?? ''} maxlength={60} oninput={(e) => dataSet('groomName', (e.target as HTMLInputElement).value)} />
+							</div>
+						</div>
+						<div class="form-row">
+							<div class="field">
+								<label for="brideFullName">Nama lengkap mempelai wanita</label>
+								<input id="brideFullName" type="text" value={data.brideFullName ?? ''} maxlength={120} oninput={(e) => dataSet('brideFullName', (e.target as HTMLInputElement).value)} />
+							</div>
+							<div class="field">
+								<label for="groomFullName">Nama lengkap mempelai pria</label>
+								<input id="groomFullName" type="text" value={data.groomFullName ?? ''} maxlength={120} oninput={(e) => dataSet('groomFullName', (e.target as HTMLInputElement).value)} />
+							</div>
+						</div>
+						<div class="form-row">
+							<div class="field">
+								<label for="brideParents">Orang tua mempelai wanita</label>
+								<input id="brideParents" type="text" value={data.brideParents ?? ''} maxlength={160} placeholder="cth. Bapak Hartono & Ibu Hartini" oninput={(e) => dataSet('brideParents', (e.target as HTMLInputElement).value)} />
+							</div>
+							<div class="field">
+								<label for="groomParents">Orang tua mempelai pria</label>
+								<input id="groomParents" type="text" value={data.groomParents ?? ''} maxlength={160} placeholder="cth. Bapak Wijaya & Ibu Wijayanti" oninput={(e) => dataSet('groomParents', (e.target as HTMLInputElement).value)} />
+							</div>
+						</div>
+
+						<h2>Kata-kata</h2>
+						<div class="field">
+							<label for="quote">Kutipan / ayat</label>
+							<textarea id="quote" rows="2" value={data.quote ?? ''} maxlength={500} oninput={(e) => dataSet('quote', (e.target as HTMLTextAreaElement).value)}></textarea>
+						</div>
+						<div class="field">
+							<label for="quoteSource">Sumber kutipan</label>
+							<input id="quoteSource" type="text" value={data.quoteSource ?? ''} maxlength={120} oninput={(e) => dataSet('quoteSource', (e.target as HTMLInputElement).value)} />
+						</div>
+						<div class="field">
+							<label for="closingText">Teks penutup</label>
+							<textarea id="closingText" rows="2" value={data.closingText ?? ''} maxlength={500} oninput={(e) => dataSet('closingText', (e.target as HTMLTextAreaElement).value)}></textarea>
+						</div>
+
+						<h2>Acara</h2>
+						{#each data.events ?? [] as ev, i (i)}
+							<fieldset class="entry">
+								<legend>{eventKindLabel(ev.kind)} {i + 1}</legend>
+								<div class="form-row">
+									<div class="field">
+										<label for="ev-{i}-kind">Jenis acara</label>
+										<select id="ev-{i}-kind" value={ev.kind} onchange={(e) => setEvent(i, { kind: (e.target as HTMLSelectElement).value as InvitationEvent['kind'] })}>
+											<option value="akad">Akad</option>
+											<option value="resepsi">Resepsi</option>
+											<option value="ngunduh">Ngunduh Mantu</option>
+											<option value="lainnya">Lainnya</option>
+										</select>
+									</div>
+									<div class="field">
+										<label for="ev-{i}-venue">Tempat</label>
+										<input id="ev-{i}-venue" type="text" value={ev.venue} maxlength={160} oninput={(e) => setEvent(i, { venue: (e.target as HTMLInputElement).value })} />
+									</div>
+								</div>
+								<div class="form-row">
+									<div class="field">
+										<label for="ev-{i}-date">Tanggal</label>
+										<input id="ev-{i}-date" type="date" value={ev.date ?? ''} oninput={(e) => setEvent(i, { date: (e.target as HTMLInputElement).value })} />
+									</div>
+									<div class="field">
+										<label for="ev-{i}-time">Jam</label>
+										<input id="ev-{i}-time" type="time" value={ev.time ?? ''} oninput={(e) => setEvent(i, { time: (e.target as HTMLInputElement).value })} />
+									</div>
+								</div>
+								<div class="field">
+									<label for="ev-{i}-addr">Alamat</label>
+									<input id="ev-{i}-addr" type="text" value={ev.address ?? ''} maxlength={300} oninput={(e) => setEvent(i, { address: (e.target as HTMLInputElement).value })} />
+								</div>
+								<div class="field">
+									<label for="ev-{i}-maps">Tautan Google Maps (https)</label>
+									<input id="ev-{i}-maps" type="url" value={ev.mapsUrl ?? ''} maxlength={500} placeholder="https://maps.google.com/?q=…" oninput={(e) => setEvent(i, { mapsUrl: (e.target as HTMLInputElement).value })} />
+								</div>
+								<button class="btn btn-danger-ghost btn-sm" type="button" onclick={() => removeEvent(i)}>Hapus acara ini</button>
+							</fieldset>
+						{/each}
+						<button class="btn btn-ghost btn-sm" type="button" onclick={addEvent} disabled={(data.events ?? []).length >= 8}>
+							+ Tambah acara ({(data.events ?? []).length} / 8)
+						</button>
+
+						<h2>Amplop Digital</h2>
+						<p class="small muted">
+							Rekening ditampilkan publik di undangan. Perubahan rekening akan meminta
+							verifikasi ulang (re-auth) begitu fitur keamanannya rilis — untuk sekarang
+							perubahan langsung tersimpan.
+						</p>
+						{#each data.accounts ?? [] as acc, i (i)}
+							<fieldset class="entry">
+								<legend>Rekening {i + 1}</legend>
+								<div class="form-row">
+									<div class="field">
+										<label for="acc-{i}-bank">Bank / e-wallet</label>
+										<input id="acc-{i}-bank" type="text" value={acc.bank} maxlength={40} oninput={(e) => setAccount(i, { bank: (e.target as HTMLInputElement).value })} />
+									</div>
+									<div class="field">
+										<label for="acc-{i}-holder">Nama pemilik</label>
+										<input id="acc-{i}-holder" type="text" value={acc.holder} maxlength={80} oninput={(e) => setAccount(i, { holder: (e.target as HTMLInputElement).value })} />
+									</div>
+								</div>
+								<div class="field">
+									<label for="acc-{i}-num">Nomor rekening</label>
+									<input id="acc-{i}-num" type="text" value={acc.number} maxlength={40} inputmode="numeric" oninput={(e) => setAccount(i, { number: (e.target as HTMLInputElement).value })} />
+								</div>
+								<button class="btn btn-danger-ghost btn-sm" type="button" onclick={() => removeAccount(i)}>Hapus rekening ini</button>
+							</fieldset>
+						{/each}
+						<button class="btn btn-ghost btn-sm" type="button" onclick={addAccount} disabled={(data.accounts ?? []).length >= 4}>
+							+ Tambah rekening ({(data.accounts ?? []).length} / 4)
+						</button>
+
+						<h2>Tampilan</h2>
+						<div class="field">
+							<label for="themeSlug">Tema</label>
+							<select id="themeSlug" value={data.themeSlug ?? 'arunika'} onchange={(e) => dataSet('themeSlug', (e.target as HTMLSelectElement).value)}>
+								{#each THEMES as t (t.slug)}
+									<option value={t.slug}>{t.name} — {t.desc}</option>
+								{/each}
+							</select>
+							<p class="hint">Daftar tema dari seed server (belum ada endpoint daftar tema).</p>
+						</div>
+						<div class="field">
+							<label for="motionPreset">Preset gerak</label>
+							<select id="motionPreset" value={data.motionPreset ?? 'lembut'} onchange={(e) => dataSet('motionPreset', (e.target as HTMLSelectElement).value as InvitationData['motionPreset'])}>
+								{#each MOTION_PRESETS as m (m.value)}
+									<option value={m.value}>{m.label} — {m.desc}</option>
+								{/each}
+							</select>
+						</div>
+						<div class="field">
+							<label for="musicUrl">Musik latar (URL MP3, https)</label>
+							<input id="musicUrl" type="url" value={data.musicUrl ?? ''} maxlength={500} placeholder="https://…" oninput={(e) => dataSet('musicUrl', (e.target as HTMLInputElement).value)} />
+							<p class="hint">Musik tidak diputar otomatis dengan suara; tamu menekan tombol putar.</p>
+						</div>
+
+						{#if dualLanguage}
+							<h2>Bahasa Inggris (paketmu mendukung dual language)</h2>
+							<div class="field">
+								<label for="en-quote">Kutipan (EN)</label>
+								<textarea id="en-quote" rows="2" value={data.en?.quote ?? ''} maxlength={500} oninput={(e) => dataSet('en', { ...(data.en ?? {}), quote: (e.target as HTMLTextAreaElement).value })}></textarea>
+							</div>
+							<div class="field">
+								<label for="en-closing">Teks penutup (EN)</label>
+								<textarea id="en-closing" rows="2" value={data.en?.closingText ?? ''} maxlength={500} oninput={(e) => dataSet('en', { ...(data.en ?? {}), closingText: (e.target as HTMLTextAreaElement).value })}></textarea>
+							</div>
+						{/if}
+
+						<button class="btn btn-primary" type="button" onclick={saveData} disabled={saving || !dataDirty}>
+							{saving ? 'Menyimpan…' : 'Simpan data (draf)'}
+						</button>
+						{#if dataDirty}<span class="small muted"> Ada perubahan belum tersimpan.</span>{/if}
+					</section>
+				{:else if tab === 'sections'}
+					<section class="card" aria-label="Editor section">
+						<h2>Section Undangan ({sections.length})</h2>
+						<p class="small muted">
+							Urutkan dengan tombol naik/turun (aman di HP), matikan section yang tidak
+							diperlukan, atau tambah block baru. Perubahan tersimpan sebagai draf —
+							tamu hanya melihat hasil setelah Publish.
+						</p>
+						{#each sections as sec, i (sec.id)}
+							<details class="section-item" open={i === 0}>
+								<summary>
+									<span class="sec-title">{i + 1}. {sectionLabel(sec.type)}</span>
+									{#if !sec.enabled}<span class="chip chip-grey">Nonaktif</span>{/if}
+								</summary>
+								<div class="sec-actions">
+									<button class="btn btn-ghost btn-sm" type="button" onclick={() => moveSection(i, -1)} disabled={i === 0}>↑ Naik</button>
+									<button class="btn btn-ghost btn-sm" type="button" onclick={() => moveSection(i, 1)} disabled={i === sections.length - 1}>↓ Turun</button>
+									<button class="btn btn-ghost btn-sm" type="button" onclick={() => toggleSection(i)}>
+										{sec.enabled ? 'Nonaktifkan' : 'Aktifkan'}
+									</button>
+									<button class="btn btn-danger-ghost btn-sm" type="button" onclick={() => removeSection(i)}>Hapus</button>
+								</div>
+								{#if SECTION_TYPE_MAP[sec.type]}
+									<SectionForm
+										def={SECTION_TYPE_MAP[sec.type]}
+										config={sec.config}
+										invitationId={id}
+										{galleryQuota}
+										{videoQuota}
+										{sectionAssetIds}
+										onChange={(cfg) => updateSectionConfig(i, cfg)}
+									/>
+								{:else}
+									<p class="small muted">Tipe section “{sec.type}” tidak dikenal editor ini.</p>
+								{/if}
+							</details>
+						{/each}
+
+						<div class="add-section">
+							<label for="add-type">Tambah block</label>
+							<div class="add-row">
+								<select id="add-type" bind:value={addType}>
+									<option value="">— pilih tipe block —</option>
+									{#each SECTION_TYPES.filter((t) => !sections.some((s) => s.type === t.type) || ['character', 'video', 'mixed-gallery', 'story'].includes(t.type)) as t (t.type)}
+										<option value={t.type}>{t.label} — {t.desc}</option>
+									{/each}
+								</select>
+								<button class="btn btn-ghost" type="button" onclick={addSection} disabled={!addType}>+ Tambah</button>
+							</div>
+							<p class="hint">Karakter animasi maksimal 3 per undangan; video mengikuti kuota paket ({videoQuota}); live streaming butuh paket Tingkat 2+.</p>
+						</div>
+
+						<button class="btn btn-primary" type="button" onclick={saveSections} disabled={saving || !sectionsDirty}>
+							{saving ? 'Menyimpan…' : 'Simpan section (draf)'}
+						</button>
+						{#if sectionsDirty}<span class="small muted"> Ada perubahan belum tersimpan.</span>{/if}
+					</section>
+				{:else if tab === 'guests'}
+					<GuestManager invitationId={id} />
+				{:else if tab === 'media'}
+					<section class="card" aria-label="Pustaka media">
+						<h2>Pustaka Media</h2>
+						<p class="small muted">
+							Galeri: {galleryQuota === null ? 'tanpa batas' : `${usage.images} / ${galleryQuota} foto terpakai`} ·
+							Video: {usage.videos} / {videoQuota} terpakai.
+							Hitungan dari perangkat ini + aset yang dirujuk section; kuota final
+							ditegakkan server saat unggah. SVG ditolak; foto maks 10 MB, video maks
+							100 MB, audio maks 10 MB.
+						</p>
+						{#if uploadErr}<div class="alert alert-error" role="alert">{uploadErr}</div>{/if}
+						<div class="upload-row">
+							<input type="file" accept={ACCEPT_ATTR} onchange={onUploadFile} disabled={uploading} aria-label="Unggah berkas media" />
+							{#if uploading}<span class="small muted" role="status">{uploadProgress}</span>{/if}
+						</div>
+						{#if library.length === 0}
+							<p class="empty-note">Belum ada aset di pustaka perangkat ini. Unggah foto/video di atas, lalu pilih dari form section.</p>
+						{:else}
+							<div class="media-grid">
+								{#each library as a (a.asset_id)}
+									<div class="media-cell">
+										<span class="media-thumb"><AssetThumb assetId={a.asset_id} storageKey={a.storage_key} contentType={a.content_type} /></span>
+										<span class="media-meta">{a.kind === 'video' ? 'Video' : a.kind === 'audio' ? 'Audio' : 'Foto'} · {formatBytes(a.size_bytes)}</span>
+										<button class="btn btn-ghost btn-sm" type="button" onclick={() => removeFromLibrary(a.asset_id)}>
+											Hapus dari pustaka
+										</button>
+									</div>
+								{/each}
+							</div>
+							<p class="small muted">
+								“Hapus dari pustaka” hanya menghapus catatan di perangkat ini — aset di
+								server tetap ada (dan tetap bisa dirujuk lewat ID-nya) sampai dibersihkan
+								otomatis bila tidak tervalidasi.
+							</p>
+						{/if}
+					</section>
+				{:else if tab === 'publish'}
+					<section class="card" aria-label="Terbitkan">
+						<h2>Terbitkan Undangan</h2>
+						<p>
+							Status saat ini: <span class="chip {statusChip}">{statusLabel}</span>
+							{#if invitation.current_version > 0} · versi terbit {invitation.current_version}{/if}
+						</p>
+						{#if invitation.status === 'published'}
+							<p>
+								Tautan publik:
+								<a href={publicUrl} target="_blank" rel="noopener">{publicUrl}</a>
+							</p>
+							<p class="small muted">
+								OG image: <a href="{publicUrl}/og.png" target="_blank" rel="noopener">{publicUrl}/og.png</a>
+							</p>
+						{/if}
+						{#if publishMsg}<div class="alert alert-ok" role="status">{publishMsg}</div>{/if}
+						<div class="publish-actions">
+							<button class="btn btn-primary" type="button" onclick={doPublish} disabled={publishBusy}>
+								{publishBusy ? 'Menerbitkan…' : invitation.status === 'published' ? 'Terbitkan ulang (versi baru)' : 'Publish'}
+							</button>
+							{#if invitation.status === 'published'}
+								<button class="btn btn-ghost" type="button" onclick={doSuspend} disabled={publishBusy}>Suspend</button>
+								<button class="btn btn-ghost" type="button" onclick={doUnpublish} disabled={publishBusy}>Kembalikan ke draf</button>
+							{/if}
+							{#if invitation.status === 'suspended'}
+								<button class="btn btn-ghost" type="button" onclick={doResume} disabled={publishBusy}>Aktifkan kembali</button>
+							{/if}
+						</div>
+						<p class="small muted">
+							Publish merender ulang snapshot dari draf terbaru, menyimpan versi baru,
+							dan membersihkan cache. Suspend menonaktifkan tautan publik tanpa
+							menghapus draf.
+						</p>
+					</section>
+
+					<section class="card" aria-label="Judul dan slug" style="margin-top: 1rem">
+						<h2>Judul & Slug</h2>
+						<div class="field">
+							<label for="meta-title">Judul undangan</label>
+							<input id="meta-title" type="text" bind:value={metaTitle} maxlength={160} />
+						</div>
+						<div class="field">
+							<label for="meta-slug">Slug (alamat publik)</label>
+							<input id="meta-slug" type="text" bind:value={metaSlug} maxlength={40} />
+							<p class="hint">Huruf kecil, angka, dan strip (3–40 karakter). Beberapa slug dicadangkan sistem dan akan ditolak server. Mengganti slug membersihkan cache alamat lama.</p>
+						</div>
+						<button class="btn btn-ghost" type="button" onclick={saveMeta} disabled={saving}>Simpan judul & slug</button>
+					</section>
+
+					<section class="card" aria-label="Riwayat versi" style="margin-top: 1rem">
+						<h2>Riwayat Versi ({versions.length})</h2>
+						{#if versions.length === 0}
+							<p class="empty-note">Belum ada versi terbit.</p>
+						{:else}
+							<ul class="version-list">
+								{#each versions as v (v.version)}
+									<li>
+										<span>Versi {v.version} · {formatDateTime(v.created_at)}</span>
+										{#if v.version !== invitation.current_version}
+											<button class="btn btn-ghost btn-sm" type="button" onclick={() => doRollback(v.version)} disabled={publishBusy}>
+												Pulihkan versi ini
+											</button>
+										{:else}
+											<span class="chip chip-green">Aktif</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+				{/if}
+			</div>
+
+			<!-- Pratinjau -->
+			<aside class="preview-pane" aria-label="Pratinjau undangan">
+				<div class="preview-head">
+					<h2>Pratinjau</h2>
+					<div class="preview-controls">
+						<button
+							class="btn btn-ghost btn-sm"
+							class:active={device === 'phone'}
+							type="button"
+							onclick={() => (device = 'phone')}
+							aria-pressed={device === 'phone'}
+						>HP</button>
+						<button
+							class="btn btn-ghost btn-sm"
+							class:active={device === 'desktop'}
+							type="button"
+							onclick={() => (device = 'desktop')}
+							aria-pressed={device === 'desktop'}
+						>Desktop</button>
+						<button class="btn btn-ghost btn-sm" type="button" onclick={refreshPreview} disabled={previewLoading}>
+							{previewLoading ? 'Memuat…' : '↻ Segarkan'}
+						</button>
+					</div>
+				</div>
+				<p class="small muted">
+					Render sungguhan dari renderer Go (sama dengan yang diterbitkan).
+					{previewSize > 0 ? `Ukuran HTML: ${(previewSize / 1024).toFixed(1)} KB.` : ''}
+				</p>
+				{#if previewErr}
+					<div class="alert alert-error" role="alert">{previewErr}</div>
+				{:else if previewHtml}
+					<div class="preview-frame" class:phone={device === 'phone'}>
+						<iframe title="Pratinjau undangan" srcdoc={previewHtml}></iframe>
+					</div>
+				{:else}
+					<p class="muted" role="status">Memuat pratinjau…</p>
+				{/if}
+			</aside>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.editor-page {
+		max-width: 1280px;
+	}
+	.tabs {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+		margin-bottom: 1rem;
+	}
+	.tabs button {
+		min-height: 44px;
+		padding: 0.5rem 1rem;
+		border-radius: var(--radius-chip);
+		border: 1.5px solid var(--border);
+		background: var(--surface);
+		color: var(--ink-muted);
+		font-weight: 700;
+	}
+	.tabs button.active {
+		background: var(--pinus);
+		border-color: var(--pinus);
+		color: #fff;
+	}
+	.editor-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 420px;
+		gap: 1.25rem;
+		align-items: start;
+	}
+	@media (max-width: 1020px) {
+		.editor-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+	.editor-main {
+		min-width: 0;
+	}
+	.form-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0 1rem;
+	}
+	@media (max-width: 640px) {
+		.form-row {
+			grid-template-columns: 1fr;
+		}
+	}
+	.card h2 {
+		margin-top: 1.4rem;
+	}
+	.card h2:first-child {
+		margin-top: 0;
+	}
+	.card select,
+	.card textarea {
+		width: 100%;
+		min-height: 48px;
+		padding: 0.65rem 0.85rem;
+		border: 1.5px solid var(--border);
+		border-radius: var(--radius-btn);
+		background: #fff;
+	}
+	.card textarea {
+		resize: vertical;
+	}
+	.entry {
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: 0.8rem;
+		margin: 0 0 0.8rem;
+	}
+	.entry legend {
+		font-weight: 700;
+		font-size: 0.9rem;
+		color: var(--pinus);
+		padding: 0 0.4rem;
+	}
+	.section-item {
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: 0.7rem 0.9rem;
+		margin-bottom: 0.7rem;
+		background: var(--surface);
+	}
+	.section-item summary {
+		cursor: pointer;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		font-weight: 700;
+		color: var(--pinus);
+	}
+	.sec-title {
+		flex: 1;
+	}
+	.sec-actions {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+		margin: 0.6rem 0 0.9rem;
+	}
+	.add-section {
+		margin: 1rem 0;
+	}
+	.add-row {
+		display: flex;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+	.add-row select {
+		flex: 1;
+		min-width: 220px;
+	}
+	.preview-pane {
+		position: sticky;
+		top: 1rem;
+	}
+	@media (max-width: 1020px) {
+		.preview-pane {
+			position: static;
+		}
+	}
+	.preview-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.8rem;
+		flex-wrap: wrap;
+	}
+	.preview-head h2 {
+		margin: 0;
+	}
+	.preview-controls {
+		display: flex;
+		gap: 0.4rem;
+	}
+	.preview-controls .btn.active {
+		background: var(--pinus);
+		color: #fff;
+		border-color: var(--pinus);
+	}
+	.preview-frame {
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+		background: #fff;
+		box-shadow: var(--shadow-card);
+		margin: 0 auto;
+		width: 100%;
+	}
+	.preview-frame.phone {
+		max-width: 390px;
+	}
+	.preview-frame iframe {
+		display: block;
+		width: 100%;
+		height: 72svh;
+		border: 0;
+	}
+	.upload-row {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		margin: 0.8rem 0 1rem;
+	}
+	.upload-row input[type='file'] {
+		min-height: 44px;
+	}
+	.media-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 0.9rem;
+	}
+	.media-cell {
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		overflow: hidden;
+		background: var(--surface);
+		padding-bottom: 0.6rem;
+	}
+	.media-thumb {
+		display: block;
+		aspect-ratio: 1;
+		overflow: hidden;
+	}
+	.media-meta {
+		display: block;
+		font-size: 0.82rem;
+		color: var(--ink-muted);
+		padding: 0.5rem 0.6rem 0.4rem;
+	}
+	.media-cell .btn {
+		margin: 0 0.6rem;
+	}
+	.publish-actions {
+		display: flex;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+		margin: 0.8rem 0;
+	}
+	.version-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.version-list li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.8rem;
+		padding: 0.6rem 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.version-list li:last-child {
+		border-bottom: none;
+	}
+</style>

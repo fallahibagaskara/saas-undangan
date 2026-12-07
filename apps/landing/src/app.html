@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
+		<!-- Font kritis di-preload: Plus Jakarta Sans 400/700 + Fraunces 600/700.
+		     Semua font self-host (static/fonts), subset latin, font-display: swap.
+		     Tanpa font dari CDN saat runtime. -->
+		<link rel="preload" href="%sveltekit.assets%/fonts/pjs-400.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="%sveltekit.assets%/fonts/pjs-700.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="%sveltekit.assets%/fonts/fraunces-600.woff2" as="font" type="font/woff2" crossorigin />
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

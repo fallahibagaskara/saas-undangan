@@ -1,0 +1,309 @@
+/* Design token platform — dari design-direction.md §1.2 & §4.1.
+   Palet: Hijau Pinus #1E4D3B, Emas Sampanye #C6A15B (aksen grafis/teks besar
+   saja — kontras rendah untuk teks kecil), Sogan #7A4A2B, Krem Gading #FAF6EF.
+   Font: Plus Jakarta Sans (UI) + Fraunces (display). Semua OFL.
+   Aturan: teks normal kontras >= 4,5:1; tap target >= 44px; radius kartu 16px,
+   tombol 12px, chip 999px; animasi mati bila prefers-reduced-motion. */
+
+:root {
+	--pinus: #1e4d3b;
+	--pinus-dark: #143627;
+	--pinus-soft: #e7efe9;
+	--emas: #c6a15b;
+	--emas-dark: #8a6d33; /* emas untuk teks — kontras >= 4,5:1 di atas krem */
+	--sogan: #7a4a2b;
+	--krem: #faf6ef;
+	--krem-soft: #f3ecdf;
+	--surface: #fffdf8;
+	--ink: #26221c;
+	--ink-muted: #5f574a;
+	--ink-faint: #8a8172;
+	--border: #e3dac7;
+	--danger: #a83226;
+	--danger-soft: #fbeae7;
+	--ok: #1e4d3b;
+	--ok-soft: #e7efe9;
+	--warn: #7a4a2b;
+	--warn-soft: #f6ece2;
+
+	--radius-card: 16px;
+	--radius-btn: 12px;
+	--radius-chip: 999px;
+
+	--font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+
+	--shadow-card: 0 1px 2px rgba(38, 34, 28, 0.06), 0 4px 16px rgba(38, 34, 28, 0.05);
+	--shadow-pop: 0 8px 32px rgba(38, 34, 28, 0.16);
+
+	--sidebar-w: 248px;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	font-family: var(--font-ui);
+	font-size: 16px;
+	line-height: 1.55;
+	color: var(--ink);
+	background: var(--krem);
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--font-display);
+	color: var(--pinus);
+	line-height: 1.2;
+	margin: 0 0 0.5rem;
+}
+
+h1 {
+	font-size: 1.75rem;
+}
+h2 {
+	font-size: 1.35rem;
+}
+h3 {
+	font-size: 1.1rem;
+}
+
+p {
+	margin: 0 0 0.75rem;
+}
+
+a {
+	color: var(--pinus);
+}
+
+button {
+	font-family: inherit;
+	font-size: 1rem;
+	cursor: pointer;
+}
+
+input,
+select,
+textarea {
+	font-family: inherit;
+	font-size: 1rem;
+	color: var(--ink);
+}
+
+:focus-visible {
+	outline: 3px solid var(--emas);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* ---- tombol ---- */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 44px;
+	padding: 0.6rem 1.15rem;
+	border-radius: var(--radius-btn);
+	border: 1px solid transparent;
+	font-weight: 700;
+	font-size: 0.95rem;
+	text-decoration: none;
+	line-height: 1.2;
+	transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+}
+.btn:active {
+	transform: translateY(1px);
+}
+.btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.btn-primary {
+	background: var(--pinus);
+	color: #fff;
+}
+.btn-primary:hover {
+	background: var(--pinus-dark);
+}
+.btn-ghost {
+	background: var(--surface);
+	border-color: var(--border);
+	color: var(--pinus);
+}
+.btn-ghost:hover {
+	border-color: var(--pinus);
+}
+.btn-danger-ghost {
+	background: var(--surface);
+	border-color: var(--border);
+	color: var(--danger);
+}
+.btn-block {
+	width: 100%;
+}
+.btn-sm {
+	min-height: 40px;
+	padding: 0.45rem 0.9rem;
+	font-size: 0.9rem;
+}
+
+/* ---- kartu & chip ---- */
+.card {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-card);
+	padding: 1.1rem 1.2rem;
+}
+.card + .card {
+	margin-top: 1rem;
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	min-height: 26px;
+	padding: 0.15rem 0.7rem;
+	border-radius: var(--radius-chip);
+	font-size: 0.8rem;
+	font-weight: 700;
+	line-height: 1.3;
+}
+.chip-green {
+	background: var(--ok-soft);
+	color: var(--pinus);
+}
+.chip-gold {
+	background: #f6ecd7;
+	color: var(--emas-dark);
+}
+.chip-grey {
+	background: var(--krem-soft);
+	color: var(--ink-muted);
+}
+.chip-red {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+.chip-brown {
+	background: var(--warn-soft);
+	color: var(--sogan);
+}
+
+/* ---- form ---- */
+.field {
+	margin-bottom: 1rem;
+}
+.field label {
+	display: block;
+	font-weight: 700;
+	font-size: 0.92rem;
+	margin-bottom: 0.35rem;
+	color: var(--ink);
+}
+.field input {
+	width: 100%;
+	min-height: 48px;
+	padding: 0.65rem 0.85rem;
+	border: 1.5px solid var(--border);
+	border-radius: var(--radius-btn);
+	background: #fff;
+}
+.field input:focus {
+	border-color: var(--pinus);
+	outline: none;
+	box-shadow: 0 0 0 3px rgba(30, 77, 59, 0.15);
+}
+.field input[aria-invalid='true'] {
+	border-color: var(--danger);
+}
+.field .hint {
+	font-size: 0.85rem;
+	color: var(--ink-muted);
+	margin-top: 0.3rem;
+}
+.field .error {
+	font-size: 0.88rem;
+	color: var(--danger);
+	font-weight: 600;
+	margin-top: 0.3rem;
+}
+.alert {
+	border-radius: var(--radius-btn);
+	padding: 0.8rem 1rem;
+	margin-bottom: 1rem;
+	font-size: 0.95rem;
+}
+.alert-error {
+	background: var(--danger-soft);
+	color: var(--danger);
+	border: 1px solid #eec5bf;
+}
+.alert-ok {
+	background: var(--ok-soft);
+	color: var(--pinus);
+	border: 1px solid #bcd4c2;
+}
+.alert-info {
+	background: var(--warn-soft);
+	color: var(--sogan);
+	border: 1px solid #e8d3bd;
+}
+
+/* ---- util ---- */
+.muted {
+	color: var(--ink-muted);
+}
+.small {
+	font-size: 0.88rem;
+}
+.num {
+	font-variant-numeric: tabular-nums;
+}
+.page {
+	max-width: 880px;
+	margin: 0 auto;
+	padding: 1.25rem 1rem 6.5rem;
+}
+.page-head {
+	margin-bottom: 1.25rem;
+}
+.page-head p {
+	color: var(--ink-muted);
+	margin-bottom: 0;
+}
+.grid-stats {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0.75rem;
+}
+@media (max-width: 640px) {
+	.grid-stats {
+		grid-template-columns: 1fr;
+	}
+}
+.empty-note {
+	color: var(--ink-muted);
+	font-size: 0.92rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
