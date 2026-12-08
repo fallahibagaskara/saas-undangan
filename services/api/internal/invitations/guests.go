@@ -120,6 +120,13 @@ func (s *Service) ReissueGuestToken(ctx context.Context, userID, invitationID, g
 		if n != 1 {
 			return fmt.Errorf("tamu tidak ditemukan")
 		}
+		// Rotasi tautan mematikan SEMUA tautan personal tamu yang beredar:
+		// token tautan WA Blast tamu ini ikut dicabut (migrasi 00016).
+		// Tanpa ini, tautan blast lama tetap membuka undangan atas nama
+		// tamu walau owner sudah mengganti tautan resminya.
+		if _, err := q.RevokeGuestLinkTokens(ctx, guestID); err != nil {
+			return fmt.Errorf("cabut token tautan lama: %w", err)
+		}
 		g.TokenHash = &tokenHash
 		guest = g
 		return nil
@@ -161,7 +168,15 @@ func (s *Service) ListGuests(ctx context.Context, userID, invitationID uuid.UUID
 }
 
 // ResolveGuestToken menukar token mentah menjadi tamu (hash SHA-256 dicari
-// di DB). Dipakai penyaji publik untuk personalisasi.
+// di DB). Dipakai penyaji publik untuk personalisasi. Dua jenis kredensial
+// diterima, urutan tetap:
+//  1. Token undangan utama tamu (guests.token_hash) — tautan yang
+//     dibagikan owner secara manual.
+//  2. Token tautan WA Blast (guest_link_tokens, migrasi 00016) — token
+//     terpisah per blast; yang dicabut/kedaluwarsa tidak resolusi.
+//
+// Keduanya menghasilkan tamu yang sama; pemanggil tidak perlu tahu
+// jenisnya. Kegagalan keduanya = satu pesan seragam (tanpa oracle jenis).
 func (s *Service) ResolveGuestToken(ctx context.Context, token string) (sqlc.Guest, error) {
 	if s.SystemPool == nil {
 		return sqlc.Guest{}, fmt.Errorf("pool sistem tidak dikonfigurasi")
@@ -173,6 +188,13 @@ func (s *Service) ResolveGuestToken(ctx context.Context, token string) (sqlc.Gue
 	hash := hex.EncodeToString(sum[:])
 	q := sqlc.New(s.SystemPool)
 	g, err := q.GetGuestByTokenHash(ctx, &hash)
+	if err == nil {
+		return g, nil
+	}
+	if err != pgx.ErrNoRows {
+		return g, err
+	}
+	g, err = q.GetGuestByLinkTokenHash(ctx, hash)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return g, fmt.Errorf("token tamu tidak ditemukan")

@@ -467,3 +467,52 @@ CREATE TABLE gift_registry_items (
 );
 CREATE INDEX gift_registry_items_inv_idx ON gift_registry_items (invitation_id, position, created_at);
 
+
+ALTER TABLE wa_blast_recipients ADD COLUMN IF NOT EXISTS link_token_enc text;
+
+CREATE TABLE guest_link_tokens (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    guest_id      uuid NOT NULL REFERENCES guests (id) ON DELETE CASCADE,
+    invitation_id uuid NOT NULL REFERENCES invitations (id) ON DELETE CASCADE,
+    blast_id      uuid REFERENCES wa_blasts (id) ON DELETE CASCADE,
+    purpose       text NOT NULL DEFAULT 'blast' CHECK (purpose IN ('blast')),
+    token_hash    text NOT NULL UNIQUE, -- SHA-256 hex; token mentah tidak pernah disimpan di tabel ini
+    expires_at    timestamptz NOT NULL,
+    revoked_at    timestamptz,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX guest_link_tokens_guest_idx ON guest_link_tokens (guest_id, created_at DESC);
+CREATE INDEX guest_link_tokens_inv_idx ON guest_link_tokens (invitation_id, created_at DESC);
+
+CREATE TABLE invitation_variants (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    invitation_id uuid NOT NULL REFERENCES invitations (id) ON DELETE CASCADE,
+    key           text NOT NULL, -- kunci segmen: ^[a-z0-9-]{2,30}$ (divalidasi aplikasi)
+    name          text NOT NULL, -- label tampil, mis. "Keluarga", "Teman Kantor"
+    is_default    boolean NOT NULL DEFAULT false,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (invitation_id, key)
+);
+CREATE UNIQUE INDEX invitation_variants_one_default_uidx
+    ON invitation_variants (invitation_id) WHERE is_default;
+CREATE INDEX invitation_variants_inv_idx ON invitation_variants (invitation_id, created_at);
+
+CREATE TABLE invitation_variant_sections (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    variant_id    uuid NOT NULL REFERENCES invitation_variants (id) ON DELETE CASCADE,
+    invitation_id uuid NOT NULL REFERENCES invitations (id) ON DELETE CASCADE,
+    type          text NOT NULL,
+    variant       text NOT NULL DEFAULT 'default',
+    position      int NOT NULL,
+    is_enabled    boolean NOT NULL DEFAULT true,
+    config        jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (variant_id, position)
+);
+CREATE INDEX invitation_variant_sections_var_idx ON invitation_variant_sections (variant_id, position);
+
+ALTER TABLE guests ADD COLUMN IF NOT EXISTS variant_id uuid REFERENCES invitation_variants (id) ON DELETE SET NULL;
+CREATE INDEX guests_variant_idx ON guests (variant_id) WHERE variant_id IS NOT NULL;
+

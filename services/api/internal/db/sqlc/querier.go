@@ -23,6 +23,10 @@ type Querier interface {
 	CancelStaleDrafts(ctx context.Context) error
 	// Klaim publik: hanya berhasil bila item belum diklaim siapa pun.
 	ClaimGiftRegistryItem(ctx context.Context, arg ClaimGiftRegistryItemParams) (int64, error)
+	// Lepas penanda default dari semua varian lain satu undangan (dipakai
+	// dalam transaksi yang sama sebelum menetapkan default baru — partial
+	// unique index invitation_variants_one_default_uidx menegakkan sisanya).
+	ClearDefaultVariant(ctx context.Context, arg ClearDefaultVariantParams) (int64, error)
 	// Owner melepas klaim tamu (barang kembali tersedia untuk tamu lain).
 	ClearGiftRegistryClaim(ctx context.Context, arg ClearGiftRegistryClaimParams) (int64, error)
 	// Hapus penanda 2FA sesi (dipakai saat TOTP dinonaktifkan: sesi yang
@@ -54,6 +58,7 @@ type Querier interface {
 	// untuk mereka.
 	CountConsumedQuotaByInvitation(ctx context.Context, invitationID uuid.UUID) (int64, error)
 	CountGuestsByInvitation(ctx context.Context, invitationID uuid.UUID) (int64, error)
+	CountGuestsByVariant(ctx context.Context, variantID pgtype.UUID) (int64, error)
 	CountInvitationsByOwner(ctx context.Context, ownerID uuid.UUID) (int64, error)
 	// Total keseluruhan aset satu undangan (dipakai paginasi daftar media;
 	// QA-BLAST-01: pola yang sama dengan daftar blast — total harus jumlah
@@ -96,12 +101,24 @@ type Querier interface {
 	// Ucapan baru SELALU masuk Review (is_hidden=true); owner mempublish.
 	// ---------- Tamu ----------
 	CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest, error)
+	// Query token tautan personal (migrasi 00016, WA Blast gelombang 1.5).
+	// Tabel guest_link_tokens menyimpan HANYA hash SHA-256 token tautan
+	// terpisah per tamu (bukan token undangan utama). Token mentah hidup
+	// terenkripsi di wa_blast_recipients.link_token_enc dan di pesan WA yang
+	// terkirim — tidak pernah di tabel ini.
+	// Catat hash token tautan baru untuk satu tamu (dibuat saat blast dibuat).
+	CreateGuestLinkToken(ctx context.Context, arg CreateGuestLinkTokenParams) (GuestLinkToken, error)
 	// Query undangan, data, section, versi (sprint Invitations, PRD-v2 §5.5–§5.6).
 	// Semua akses tenant berjalan lewat db.WithTenantTx / WithTenantRead (konteks
 	// RLS app.user_id); query bernama *System dipakai jalur sistem (fulfillment
 	// Duitku, pool saas_worker) yang punya policy worker sendiri (00008).
 	// ---------- Undangan ----------
 	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (Invitation, error)
+	// Query varian segmen undangan / Split Invitation (migrasi 00017).
+	// Varian menyimpan salinan section penuh (invitation_variant_sections);
+	// section basis (invitation_sections) tidak pernah disentuh query di sini.
+	// ---------- Varian ----------
+	CreateInvitationVariant(ctx context.Context, arg CreateInvitationVariantParams) (InvitationVariant, error)
 	// Query media & tema (sprint Invitations, PRD-v2 §5.5–§5.6).
 	// Kuota ditegakkan aplikasi dalam transaksi reservasi (bukan query ini).
 	// ---------- Media ----------
@@ -124,10 +141,13 @@ type Querier interface {
 	// ---------- Ucapan ----------
 	CreateWish(ctx context.Context, arg CreateWishParams) (Wish, error)
 	DeleteGiftRegistryItem(ctx context.Context, arg DeleteGiftRegistryItemParams) (int64, error)
+	// Tamu yang menunjuk varian ini kembali ke basis lewat FK ON DELETE SET NULL.
+	DeleteInvitationVariant(ctx context.Context, arg DeleteInvitationVariantParams) (int64, error)
 	DeleteMediaAsset(ctx context.Context, arg DeleteMediaAssetParams) (int64, error)
 	DeleteSectionsByInvitation(ctx context.Context, invitationID uuid.UUID) error
 	// Hanguskan semua kode lama (setup ulang / disable TOTP).
 	DeleteUserRecoveryCodes(ctx context.Context, userID uuid.UUID) error
+	DeleteVariantSections(ctx context.Context, variantID uuid.UUID) (int64, error)
 	// pending_payment -> expired (melewati batas bayar 24 jam).
 	ExpireOrder(ctx context.Context, id uuid.UUID) (int64, error)
 	// Tandai blast selesai (done / partially_failed / failed) + waktu selesai.
@@ -151,6 +171,10 @@ type Querier interface {
 	GetBlastRecipient(ctx context.Context, id uuid.UUID) (WaBlastRecipient, error)
 	GetGiftRegistryItem(ctx context.Context, id uuid.UUID) (GiftRegistryItem, error)
 	GetGuestByID(ctx context.Context, id uuid.UUID) (Guest, error)
+	// Resolusi publik (pool sistem): token tautan -> tamu. Token yang sudah
+	// dicabut / kedaluwarsa TIDAK resolusi (pemanggil memperlakukannya sama
+	// seperti token tidak dikenal — tamu umum, tanpa oracle).
+	GetGuestByLinkTokenHash(ctx context.Context, tokenHash string) (Guest, error)
 	// Resolusi token QR mentah -> tamu (hash SHA-256 dicari di DB). Unik global
 	// via guests_qr_token_uidx.
 	GetGuestByQRTokenHash(ctx context.Context, qrTokenHash *string) (Guest, error)
@@ -162,6 +186,8 @@ type Querier interface {
 	// aplikasi (hanya published yang tayang).
 	GetInvitationBySlug(ctx context.Context, slug string) (Invitation, error)
 	GetInvitationData(ctx context.Context, invitationID uuid.UUID) (InvitationDatum, error)
+	GetInvitationVariant(ctx context.Context, id uuid.UUID) (InvitationVariant, error)
+	GetInvitationVariantByKey(ctx context.Context, arg GetInvitationVariantByKeyParams) (InvitationVariant, error)
 	GetLatestOTPCode(ctx context.Context, arg GetLatestOTPCodeParams) (OtpCode, error)
 	GetLatestPaymentByOrder(ctx context.Context, orderID uuid.UUID) (Payment, error)
 	GetLatestVersion(ctx context.Context, invitationID uuid.UUID) (InvitationVersion, error)
@@ -209,6 +235,7 @@ type Querier interface {
 	// ---------- Kode pemulihan TOTP sekali pakai ----------
 	InsertRecoveryCode(ctx context.Context, arg InsertRecoveryCodeParams) (AdminRecoveryCode, error)
 	InsertSection(ctx context.Context, arg InsertSectionParams) (InvitationSection, error)
+	InsertVariantSection(ctx context.Context, arg InsertVariantSectionParams) (InvitationVariantSection, error)
 	// ---------- Ledger webhook (idempotensi callback) ----------
 	// ON CONFLICT DO NOTHING: event duplikat mengembalikan ErrNoRows (sqlc :one)
 	// sehingga pemanggil tahu ini duplikat TANPA memproses ulang.
@@ -236,6 +263,7 @@ type Querier interface {
 	// Kunci anti-duplikat untuk impor CSV: nama ternormalisasi yang sudah ada.
 	ListGuestNormalizedNames(ctx context.Context, invitationID uuid.UUID) ([]string, error)
 	ListGuestsByInvitation(ctx context.Context, arg ListGuestsByInvitationParams) ([]Guest, error)
+	ListInvitationVariants(ctx context.Context, invitationID uuid.UUID) ([]InvitationVariant, error)
 	ListInvitationsByOwner(ctx context.Context, arg ListInvitationsByOwnerParams) ([]Invitation, error)
 	// Dipakai validasi referensi aset di section (harus ready + milik undangan).
 	ListMediaAssetsByIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MediaAsset, error)
@@ -264,6 +292,8 @@ type Querier interface {
 	// saas_api tetap tanpa SELECT (append-only, QA-06).
 	// ---------- Daftar & detail user ----------
 	ListUsersAdmin(ctx context.Context, arg ListUsersAdminParams) ([]ListUsersAdminRow, error)
+	// ---------- Section varian ----------
+	ListVariantSections(ctx context.Context, variantID uuid.UUID) ([]InvitationVariantSection, error)
 	ListVersionsByInvitation(ctx context.Context, arg ListVersionsByInvitationParams) ([]InvitationVersion, error)
 	// Semua ucapan incl. antrean Review — untuk owner.
 	ListWishesByInvitation(ctx context.Context, arg ListWishesByInvitationParams) ([]Wish, error)
@@ -311,11 +341,19 @@ type Querier interface {
 	// Kebijakan sesi bersamaan (QA-08): pertahankan N sesi aktif terbaru per user,
 	// cabut sisanya. Dijalankan setiap sesi baru diterbitkan.
 	RevokeExcessSessions(ctx context.Context, arg RevokeExcessSessionsParams) error
+	// Cabut semua token tautan aktif seorang tamu (dipakai saat owner
+	// me-reissue token undangan utama tamu: merotasi tautan tamu harus
+	// mematikan SEMUA tautan personal yang beredar untuk tamu itu).
+	RevokeGuestLinkTokens(ctx context.Context, guestID uuid.UUID) (int64, error)
 	// Cabut semua sesi user KECUALI sesi ini (dipakai ganti password).
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
 	// Ubah status blast (queued -> sending saat pesan pertama diproses).
 	SetBlastStatus(ctx context.Context, arg SetBlastStatusParams) (int64, error)
+	// ---------- Penetapan tamu ----------
+	// Tetapkan (atau kosongkan, variant_id NULL) varian seorang tamu; guard
+	// invitation_id mencegah penetapan lintas undangan.
+	SetGuestVariant(ctx context.Context, arg SetGuestVariantParams) (int64, error)
 	SetInvitationCurrentVersion(ctx context.Context, arg SetInvitationCurrentVersionParams) (int64, error)
 	// Transisi status dengan guard status-lama di WHERE: tidak ada lompatan
 	// status liar (draft->published, published->suspended, suspended->published,
@@ -330,6 +368,10 @@ type Querier interface {
 	// Dipadukan dengan index unik parsial payments_success_per_order_uidx
 	// (migrasi 00005) + kunci baris order: tiga lapis penegak satu-fulfillment.
 	SetPaymentSuccess(ctx context.Context, arg SetPaymentSuccessParams) (int64, error)
+	// Simpan token tautan personal TERENKRIPSI (AES-256-GCM, migrasi 00016)
+	// pada recipient. Dipanggil di transaksi pembuatan blast yang sama,
+	// sebelum job kirim diantrekan; worker mendekripsinya saat menyusun pesan.
+	SetRecipientLinkToken(ctx context.Context, arg SetRecipientLinkTokenParams) (int64, error)
 	// Hanya bila belum tersuspensi (idempoten; kembalikan 1 bila baru diset).
 	SetUserWASuspended(ctx context.Context, id uuid.UUID) (int64, error)
 	SetWishHidden(ctx context.Context, arg SetWishHiddenParams) (int64, error)
@@ -360,6 +402,7 @@ type Querier interface {
 	// Judul + slug (slug unik; pelanggaran unik -> 409 di handler). Status tidak
 	// diubah di sini (transisi status punya query sendiri dengan guard).
 	UpdateInvitationMeta(ctx context.Context, arg UpdateInvitationMetaParams) (Invitation, error)
+	UpdateInvitationVariant(ctx context.Context, arg UpdateInvitationVariantParams) (InvitationVariant, error)
 	// Hanya pending yang boleh dieksekusi (idempotensi persetujuan ganda).
 	UpdateOrderActionExecuted(ctx context.Context, arg UpdateOrderActionExecutedParams) (int64, error)
 	UpdateOrderActionRejected(ctx context.Context, arg UpdateOrderActionRejectedParams) (int64, error)

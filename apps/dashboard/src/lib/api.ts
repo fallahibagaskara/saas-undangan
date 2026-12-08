@@ -24,6 +24,7 @@ import type {
 	GuestDTO,
 	GuestImportResult,
 	InvitationData,
+	InvitationVariantDTO,
 	InvitationDTO,
 	InvitationVersion,
 	MediaConfirmOutput,
@@ -148,6 +149,41 @@ export const api = {
 			method: 'PUT',
 			body: JSON.stringify({ sections })
 		}),
+	// ---- Split Invitation: varian segmen (migrasi 00017) ----
+	listVariants: (id: string) =>
+		request<{ items: InvitationVariantDTO[]; total: number }>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants`
+		),
+	createVariant: (id: string, key: string, name: string) =>
+		post<InvitationVariantDTO>(`/v1/invitations/${encodeURIComponent(id)}/variants`, { key, name }),
+	deleteVariant: (id: string, variantId: string) =>
+		request<{ deleted: boolean }>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}`,
+			{ method: 'DELETE' }
+		),
+	getVariantSections: (id: string, variantId: string) =>
+		request<{ items: SectionDTO[] }>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/sections`
+		),
+	updateVariantSections: (
+		id: string,
+		variantId: string,
+		sections: { type: string; variant: string; enabled: boolean; config: Record<string, unknown> }[]
+	) =>
+		request<{ items: SectionDTO[] }>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/sections`,
+			{ method: 'PUT', body: JSON.stringify({ sections }) }
+		),
+	previewVariant: (id: string, variantId: string) =>
+		post<PreviewOutput>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/preview`,
+			{}
+		),
+	assignGuestVariant: (id: string, guestId: string, variantId: string | null) =>
+		post<{ guest_id: string; variant_id?: string }>(
+			`/v1/invitations/${encodeURIComponent(id)}/guests/${encodeURIComponent(guestId)}/variant`,
+			{ variant_id: variantId }
+		),
 	publishInvitation: (id: string) =>
 		post<PublishResult>(`/v1/invitations/${encodeURIComponent(id)}/publish`, {}),
 	suspendInvitation: (id: string) =>

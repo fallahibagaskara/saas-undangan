@@ -169,10 +169,15 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if ierr != nil {
 		return fmt.Errorf("river insert client: %w", ierr)
 	}
+	linkKey, lerr := cfg.WALinkKeyBytes()
+	if lerr != nil {
+		return fmt.Errorf("kunci token tautan WA: %w", lerr)
+	}
 	deps.Blast = &blast.Service{
 		Pool: pool, SystemPool: systemPool,
 		Provider: wa.LogStub{Logger: logger},
 		Logger:   logger, Audit: auditW, BaseURL: cfg.PublicBaseURL,
+		LinkKey:                linkKey,
 		DailyTenantCapOverride: cfg.WABlastDailyTenantCap,
 		DailyGlobalCap:         cfg.WABlastDailyGlobalCap,
 		Enqueue: func(ctx context.Context, recipientID uuid.UUID) error {
@@ -243,10 +248,15 @@ func runWorker(ctx context.Context, cfg config.Config, logger *slog.Logger) erro
 	if cfg.WAProvider != "stub" {
 		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
 	}
+	linkKey, lerr := cfg.WALinkKeyBytes()
+	if lerr != nil {
+		return fmt.Errorf("kunci token tautan WA: %w", lerr)
+	}
 	blastSvc := &blast.Service{
 		Pool: pool, SystemPool: pool,
 		Provider: wa.LogStub{Logger: logger},
 		Logger:   logger, Audit: auditW, BaseURL: cfg.PublicBaseURL,
+		LinkKey:                linkKey,
 		DailyTenantCapOverride: cfg.WABlastDailyTenantCap,
 		DailyGlobalCap:         cfg.WABlastDailyGlobalCap,
 	}

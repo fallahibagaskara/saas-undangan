@@ -101,17 +101,30 @@ type GiftRegistryItem struct {
 }
 
 type Guest struct {
-	ID             uuid.UUID  `json:"id"`
-	InvitationID   uuid.UUID  `json:"invitation_id"`
-	Name           string     `json:"name"`
-	NormalizedName string     `json:"normalized_name"`
-	PhoneE164      *string    `json:"phone_e164"`
-	GroupLabel     string     `json:"group_label"`
-	TokenHash      *string    `json:"token_hash"`
-	CheckedInAt    *time.Time `json:"checked_in_at"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	QrTokenHash    *string    `json:"qr_token_hash"`
+	ID             uuid.UUID   `json:"id"`
+	InvitationID   uuid.UUID   `json:"invitation_id"`
+	Name           string      `json:"name"`
+	NormalizedName string      `json:"normalized_name"`
+	PhoneE164      *string     `json:"phone_e164"`
+	GroupLabel     string      `json:"group_label"`
+	TokenHash      *string     `json:"token_hash"`
+	CheckedInAt    *time.Time  `json:"checked_in_at"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	QrTokenHash    *string     `json:"qr_token_hash"`
+	VariantID      pgtype.UUID `json:"variant_id"`
+}
+
+type GuestLinkToken struct {
+	ID           uuid.UUID   `json:"id"`
+	GuestID      uuid.UUID   `json:"guest_id"`
+	InvitationID uuid.UUID   `json:"invitation_id"`
+	BlastID      pgtype.UUID `json:"blast_id"`
+	Purpose      string      `json:"purpose"`
+	TokenHash    string      `json:"token_hash"`
+	ExpiresAt    time.Time   `json:"expires_at"`
+	RevokedAt    *time.Time  `json:"revoked_at"`
+	CreatedAt    time.Time   `json:"created_at"`
 }
 
 type Invitation struct {
@@ -138,6 +151,29 @@ type InvitationDatum struct {
 
 type InvitationSection struct {
 	ID           uuid.UUID `json:"id"`
+	InvitationID uuid.UUID `json:"invitation_id"`
+	Type         string    `json:"type"`
+	Variant      string    `json:"variant"`
+	Position     int32     `json:"position"`
+	IsEnabled    bool      `json:"is_enabled"`
+	Config       []byte    `json:"config"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type InvitationVariant struct {
+	ID           uuid.UUID `json:"id"`
+	InvitationID uuid.UUID `json:"invitation_id"`
+	Key          string    `json:"key"`
+	Name         string    `json:"name"`
+	IsDefault    bool      `json:"is_default"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type InvitationVariantSection struct {
+	ID           uuid.UUID `json:"id"`
+	VariantID    uuid.UUID `json:"variant_id"`
 	InvitationID uuid.UUID `json:"invitation_id"`
 	Type         string    `json:"type"`
 	Variant      string    `json:"variant"`
@@ -335,6 +371,7 @@ type WaBlastRecipient struct {
 	SentAt        *time.Time  `json:"sent_at"`
 	CreatedAt     time.Time   `json:"created_at"`
 	Attempts      int32       `json:"attempts"`
+	LinkTokenEnc  *string     `json:"link_token_enc"`
 }
 
 type WaOptOut struct {

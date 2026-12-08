@@ -24,7 +24,7 @@ func (q *Queries) CountCheckedInByInvitation(ctx context.Context, invitationID u
 }
 
 const getGuestByQRTokenHash = `-- name: GetGuestByQRTokenHash :one
-SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests WHERE qr_token_hash = $1
+SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id FROM guests WHERE qr_token_hash = $1
 `
 
 // Resolusi token QR mentah -> tamu (hash SHA-256 dicari di DB). Unik global
@@ -44,12 +44,13 @@ func (q *Queries) GetGuestByQRTokenHash(ctx context.Context, qrTokenHash *string
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.QrTokenHash,
+		&i.VariantID,
 	)
 	return i, err
 }
 
 const listCheckedInGuests = `-- name: ListCheckedInGuests :many
-SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests
+SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id FROM guests
 WHERE invitation_id = $1 AND checked_in_at IS NOT NULL
 ORDER BY checked_in_at DESC LIMIT $2 OFFSET $3
 `
@@ -81,6 +82,7 @@ func (q *Queries) ListCheckedInGuests(ctx context.Context, arg ListCheckedInGues
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.QrTokenHash,
+			&i.VariantID,
 		); err != nil {
 			return nil, err
 		}
@@ -95,7 +97,7 @@ func (q *Queries) ListCheckedInGuests(ctx context.Context, arg ListCheckedInGues
 const markGuestCheckedIn = `-- name: MarkGuestCheckedIn :one
 UPDATE guests SET checked_in_at = now(), updated_at = now()
 WHERE id = $1 AND checked_in_at IS NULL
-RETURNING id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash
+RETURNING id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id
 `
 
 // Tandai hadir: hanya bila belum check-in (guard checked_in_at IS NULL).
@@ -116,6 +118,7 @@ func (q *Queries) MarkGuestCheckedIn(ctx context.Context, id uuid.UUID) (Guest, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.QrTokenHash,
+		&i.VariantID,
 	)
 	return i, err
 }

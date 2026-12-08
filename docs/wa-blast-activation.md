@@ -74,12 +74,19 @@ Catatan:
 
 ## 4. Batasan yang disengaja di rilis awal (baca sebelum demo ke customer)
 
-1. **Tautan di pesan adalah URL publik undangan (`/i/<slug>`), BUKAN
-   tautan personal bertoken.** Token mentah tamu hanya ada saat dibuat /
-   di-reissue dan tidak pernah disimpan (hanya hash SHA-256), sehingga
-   worker tidak bisa merekonstruksi tautan personal. RSVP tetap anti-ganda
-   lewat nama ternormalisasi. Tautan personal per tamu = perbaikan
-   gelombang 1.5 (butuh desain token sekali pakai yang aman).
+1. **Tautan di pesan adalah tautan PERSONAL per tamu** (`/i/<slug>?t=…`,
+   gelombang 1.5, migrasi 00016). Skemanya TIDAK melemahkan model token
+   utama: saat blast dibuat, server menerbitkan **token tautan terpisah**
+   per penerima (128-bit acak, format sama seperti token tamu) —
+   hash SHA-256-nya disimpan di `guest_link_tokens` untuk resolusi,
+   mentahnya disimpan **terenkripsi AES-256-GCM** di
+   `wa_blast_recipients.link_token_enc` (kunci env `WA_LINK_ENC_KEY`,
+   wajib di production) dan hanya dibuka worker saat menyusun pesan.
+   Token tautan berlaku paling lama 90 hari atau sampai undangan kedaluwarsa,
+   dan **ikut dicabut bila token utama tamu di-reissue**. Bila dekripsi
+   gagal, worker jatuh ke tautan publik (pengiriman tidak pernah gagal
+   karena tautan). Blast yang dibuat sebelum fitur ini tetap memakai
+   tautan publik.
 2. **STOP masuk lewat `wa_opt_outs`** — endpoint owner
    `POST /v1/wa/opt-out` dan (nanti) webhook inbound provider BSP.
    Webhook inbound belum dibangun; begitu BSP dipilih, webhook itu yang

@@ -88,6 +88,7 @@ func (h *Handler) serveInvitation(w http.ResponseWriter, r *http.Request) {
 	lang := strings.TrimSpace(r.URL.Query().Get("lang"))
 	var guestName string
 	var guestID *uuid.UUID
+	var guestVariantID *uuid.UUID
 	if token != "" {
 		g, err := h.Invitations.ResolveGuestToken(r.Context(), token)
 		if err != nil || g.InvitationID != inv.ID {
@@ -98,11 +99,29 @@ func (h *Handler) serveInvitation(w http.ResponseWriter, r *http.Request) {
 			guestName = g.Name
 			id := g.ID
 			guestID = &id
+			if g.VariantID.Valid {
+				vid := uuid.UUID(g.VariantID.Bytes)
+				guestVariantID = &vid
+			}
 		}
 	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	var htmlStr string
+	// Split Invitation (migrasi 00017): tamu yang ditetapkan ke varian
+	// menerima snapshot varian itu. Snapshot varian hilang di storage
+	// (mis. varian dibuat setelah publish terakhir) -> jatuh ke basis,
+	// tidak pernah 404 selama undangan published.
+	if guestVariantID != nil {
+		if v, err := h.Invitations.GetVariantSystem(r.Context(), *guestVariantID); err == nil && v.InvitationID == inv.ID {
+			if s, err := h.Invitations.LoadVariantSnapshotHTML(r.Context(), inv, v.Key); err == nil {
+				htmlStr = s
+			} else {
+				h.log().DebugContext(r.Context(), "snapshot varian tidak tersedia, pakai basis",
+					slog.String("slug", slug), slog.String("variant", v.Key))
+			}
+		}
+	}
 	if lang == "en" && guestName == "" {
 		// Dual bahasa: render ulang dari snapshot DB dengan Lang=en.
 		// Di-cache privat (konten dinamis per bahasa).

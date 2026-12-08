@@ -27,6 +27,7 @@
 		InvitationDTO,
 		InvitationEvent,
 		InvitationAccount,
+		InvitationVariantDTO,
 		InvitationVersion,
 		PackageDTO,
 		SectionDTO,
@@ -151,6 +152,7 @@
 			data = d ?? {};
 			sections = (s.items ?? []).sort((a, b) => a.position - b.position);
 			versions = v.items ?? [];
+			await loadVariants();
 			metaTitle = inv.title;
 			metaSlug = inv.slug;
 			await loadQuota();
@@ -166,13 +168,97 @@
 		previewLoading = true;
 		previewErr = '';
 		try {
-			const out = await api.previewInvitation(id);
+			// Pratinjau mengikuti konteks yang sedang diedit: varian aktif
+			// dirender dari section varian, basis dari section basis.
+			const out = activeVariantId
+				? await api.previewVariant(id, activeVariantId)
+				: await api.previewInvitation(id);
 			previewHtml = out.html;
 			previewSize = out.html_size;
 		} catch (err) {
 			previewErr = err instanceof ApiError ? err.message : 'Pratinjau gagal dimuat.';
 		} finally {
 			previewLoading = false;
+		}
+	}
+
+	// --- Split Invitation: varian segmen (migrasi 00017) ---
+	// activeVariantId '' = section basis. Berpindah konteks memuat ulang
+	// daftar section dari endpoint yang sesuai; perpindahan diblokir
+	// selama ada perubahan section yang belum disimpan.
+	let variants = $state<InvitationVariantDTO[]>([]);
+	let activeVariantId = $state('');
+	let variantBusy = $state(false);
+	let variantErr = $state('');
+	let newVariantKey = $state('');
+	let newVariantName = $state('');
+
+	async function loadVariants() {
+		try {
+			const out = await api.listVariants(id);
+			variants = out.items ?? [];
+		} catch {
+			/* varian opsional — kegagalan muat tidak menghalangi editor basis */
+		}
+	}
+
+	async function switchVariant(variantId: string) {
+		if (variantId === activeVariantId || sectionsDirty) return;
+		variantBusy = true;
+		variantErr = '';
+		try {
+			const out = variantId
+				? await api.getVariantSections(id, variantId)
+				: await api.getSections(id);
+			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
+			activeVariantId = variantId;
+			await refreshPreview();
+		} catch (err) {
+			variantErr = err instanceof ApiError ? err.message : 'Gagal memuat section varian.';
+		} finally {
+			variantBusy = false;
+		}
+	}
+
+	async function createVariant() {
+		const key = newVariantKey.trim().toLowerCase();
+		const name = newVariantName.trim();
+		if (!key || !name) {
+			variantErr = 'Kunci dan nama varian wajib diisi.';
+			return;
+		}
+		variantBusy = true;
+		variantErr = '';
+		try {
+			const v = await api.createVariant(id, key, name);
+			variants = [...variants, v];
+			newVariantKey = '';
+			newVariantName = '';
+			await switchVariant(v.id);
+		} catch (err) {
+			variantErr = err instanceof ApiError ? err.message : 'Gagal membuat varian.';
+		} finally {
+			variantBusy = false;
+		}
+	}
+
+	async function deleteActiveVariant() {
+		if (!activeVariantId) return;
+		const v = variants.find((x) => x.id === activeVariantId);
+		if (!window.confirm(`Hapus varian "${v?.name ?? ''}"? Tamu yang menetap padanya kembali ke basis.`)) return;
+		variantBusy = true;
+		variantErr = '';
+		try {
+			await api.deleteVariant(id, activeVariantId);
+			variants = variants.filter((x) => x.id !== activeVariantId);
+			activeVariantId = '';
+			const out = await api.getSections(id);
+			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
+			await refreshPreview();
+		} catch (err) {
+			variantErr = err instanceof ApiError ? err.message : 'Gagal menghapus varian.';
+		} finally {
+			variantBusy = false;
 		}
 	}
 
@@ -320,10 +406,12 @@
 				enabled: s.enabled,
 				config: s.config
 			}));
-			const out = await api.updateSections(id, payload);
+			const out = activeVariantId
+				? await api.updateVariantSections(id, activeVariantId, payload)
+				: await api.updateSections(id, payload);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
 			sectionsDirty = false;
-			saveMsg = 'Section tersimpan (draf).';
+			saveMsg = activeVariantId ? 'Section varian tersimpan (draf).' : 'Section tersimpan (draf).';
 			await refreshPreview();
 		} catch (err) {
 			saveErr = err instanceof ApiError ? err.message : 'Gagal menyimpan section.';
@@ -688,6 +776,53 @@
 							diperlukan, atau tambah block baru. Perubahan tersimpan sebagai draf —
 							tamu hanya melihat hasil setelah Publish.
 						</p>
+
+						<!-- Split Invitation: pemilih varian segmen -->
+						<div class="variant-bar">
+							<label for="variant-pick"><strong>Versi untuk segmen:</strong></label>
+							<select
+								id="variant-pick"
+								value={activeVariantId}
+								disabled={variantBusy || sectionsDirty}
+								onchange={(e) => switchVariant((e.currentTarget as HTMLSelectElement).value)}
+							>
+								<option value="">Basis (semua tamu tanpa varian)</option>
+								{#each variants as v (v.id)}
+									<option value={v.id}>{v.name} (/{v.key})</option>
+								{/each}
+							</select>
+							{#if activeVariantId}
+								<button class="btn btn-danger-ghost btn-sm" type="button" onclick={deleteActiveVariant} disabled={variantBusy}>
+									Hapus varian ini
+								</button>
+							{/if}
+							{#if sectionsDirty}<span class="small muted">Simpan section dulu untuk berpindah versi.</span>{/if}
+							<p class="small muted" style="margin: 0.25rem 0 0">
+								Varian = salinan section untuk segmen tamu tertentu (mis. keluarga vs
+								teman). Tetapkan tamu ke varian di tab Tamu; publish merender semua
+								varian sekaligus.
+							</p>
+							<div class="variant-new">
+								<input
+									type="text"
+									placeholder="kunci: keluarga"
+									bind:value={newVariantKey}
+									maxlength="30"
+									aria-label="Kunci varian baru"
+								/>
+								<input
+									type="text"
+									placeholder="Nama: Keluarga Besar"
+									bind:value={newVariantName}
+									maxlength="80"
+									aria-label="Nama varian baru"
+								/>
+								<button class="btn btn-ghost btn-sm" type="button" onclick={createVariant} disabled={variantBusy}>
+									+ Buat varian (salin dari basis)
+								</button>
+							</div>
+							{#if variantErr}<div class="alert alert-error" role="alert">{variantErr}</div>{/if}
+						</div>
 						{#each sections as sec, i (sec.id)}
 							<details class="section-item" open={i === 0}>
 								<summary>
@@ -1032,6 +1167,25 @@
 		gap: 0.4rem;
 		flex-wrap: wrap;
 		margin: 0.6rem 0 0.9rem;
+	}
+	.variant-bar {
+		border: 1px dashed var(--border, #ccc);
+		border-radius: 0.5rem;
+		padding: 0.75rem;
+		margin: 0.75rem 0 1rem;
+	}
+	.variant-bar select {
+		margin: 0 0.5rem;
+	}
+	.variant-new {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		margin-top: 0.5rem;
+	}
+	.variant-new input {
+		flex: 1;
+		min-width: 140px;
 	}
 	.add-section {
 		margin: 1rem 0;

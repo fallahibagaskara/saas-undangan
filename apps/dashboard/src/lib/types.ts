@@ -256,7 +256,20 @@ export interface GuestDTO {
 	name: string;
 	phone?: string;
 	group?: string;
+	/** Split Invitation: varian segmen tamu ini (absen = basis). */
+	variant_id?: string;
 	created_at: string;
+}
+
+/** Varian segmen undangan (Split Invitation, migrasi 00017). */
+export interface InvitationVariantDTO {
+	id: string;
+	key: string;
+	name: string;
+	is_default: boolean;
+	guest_count: number;
+	created_at: string;
+	updated_at: string;
 }
 
 export interface CreatedGuest {

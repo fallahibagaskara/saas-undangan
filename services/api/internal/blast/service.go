@@ -5,12 +5,17 @@
 // Batasan yang disengaja di rilis awal (lihat docs/wa-blast-activation.md):
 //   - Provider nyata (BSP) belum dipilih — pengiriman lewat wa.Provider;
 //     di dev/staging itu LogStub (tidak mengirim apa pun).
-//   - Tautan di pesan adalah URL PUBLIK undangan (/i/<slug>), BUKAN tautan
-//     personal bertoken: token mentah tamu hanya ada saat dibuat/di-reissue
-//     dan tidak pernah disimpan (hanya hash), sehingga worker tidak bisa
-//     merekonstruksi tautan personal. RSVP tetap anti-ganda lewat nama.
 //   - STOP masuk lewat wa_opt_outs (webhook provider saat BSP nyata ada);
 //     sampai saat itu opt-out dicatat owner/support lewat endpoint.
+//
+// Tautan personal per-tamu (gelombang 1.5, migrasi 00016): pesan blast
+// kini memuat tautan personal tamu (/i/<slug>?t=<token tautan>), BUKAN
+// lagi URL publik polos. Token tautan adalah kredensial terpisah dari
+// token undangan utama tamu — lihat linktoken.go untuk desain lengkapnya
+// (hash saja untuk resolusi; mentah terenkripsi AES-256-GCM di recipient;
+// kedaluwarsa <= masa aktif undangan; dicabut saat token utama di-reissue).
+// Recipient lama (dibuat sebelum fitur ini) dan kegagalan dekripsi jatuh
+// kembali ke URL publik — pengiriman tidak pernah gagal karena tautan.
 package blast
 
 import (
@@ -21,6 +26,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,6 +76,11 @@ type Service struct {
 	// harian global (0 = DefaultDailyGlobalCap).
 	DailyTenantCapOverride int64
 	DailyGlobalCap         int64
+	// LinkKey adalah kunci AES-256 (32 byte) token tautan personal
+	// (config.WALinkKeyBytes). Nil = personalisasi tautan nonaktif
+	// (pesan memakai URL publik — perilaku sebelum gelombang 1.5; hanya
+	// untuk test unit yang membangun Service manual).
+	LinkKey []byte
 }
 
 func (s *Service) log() *slog.Logger {
@@ -254,6 +265,20 @@ func (s *Service) CreateBlast(ctx context.Context, userID, invitationID uuid.UUI
 			if err != nil {
 				return err
 			}
+			// Tautan personal (gelombang 1.5): terbitkan token tautan
+			// terpisah untuk tamu ini di transaksi yang sama — hash-nya
+			// dicatat untuk resolusi, mentahnya terenkripsi di recipient
+			// agar worker bisa menyusun tautan saat kirim. Kegagalan di
+			// sini menggagalkan seluruh pembuatan blast (fail-closed):
+			// lebih baik blast tidak jadi daripada pesan terkirim dengan
+			// tautan yang salah/dangkal tanpa sepengetahuan owner.
+			if s.LinkKey != nil {
+				enc, err := s.issueLinkToken(ctx, q, blast.ID, invitationID, g.ID, r.ID, inv.ExpiresAt)
+				if err != nil {
+					return err
+				}
+				r.LinkTokenEnc = &enc
+			}
 			recipients = append(recipients, r)
 			recipientIDs = append(recipientIDs, r.ID)
 		}
@@ -290,6 +315,39 @@ func (s *Service) CreateBlast(ctx context.Context, userID, invitationID uuid.UUI
 		"queued": len(recipientIDs), "skipped": out.Blast.SkippedCount,
 	})
 	return out, nil
+}
+
+// issueLinkToken menerbitkan token tautan personal untuk satu recipient:
+// catat hash di guest_link_tokens (resolusi publik) + simpan mentah
+// terenkripsi di baris recipient (didekripsi worker saat kirim).
+// Mengembalikan ciphertext untuk ditempel ke recipient di memori.
+// Dipanggil di dalam transaksi pembuatan blast — q terikat transaksi itu.
+func (s *Service) issueLinkToken(ctx context.Context, q *sqlc.Queries, blastID, invitationID, guestID, recipientID uuid.UUID, invitationExpiresAt *time.Time) (string, error) {
+	raw, hash, err := newLinkToken()
+	if err != nil {
+		return "", err
+	}
+	if _, err := q.CreateGuestLinkToken(ctx, sqlc.CreateGuestLinkTokenParams{
+		GuestID:      guestID,
+		InvitationID: invitationID,
+		BlastID:      uuidToPgtype(blastID),
+		TokenHash:    hash,
+		ExpiresAt:    linkTokenExpiry(time.Now(), invitationExpiresAt),
+	}); err != nil {
+		return "", fmt.Errorf("catat token tautan: %w", err)
+	}
+	enc, err := sealLinkToken(s.LinkKey, raw)
+	if err != nil {
+		return "", err
+	}
+	if n, err := q.SetRecipientLinkToken(ctx, sqlc.SetRecipientLinkTokenParams{
+		ID: recipientID, LinkTokenEnc: &enc,
+	}); err != nil {
+		return "", fmt.Errorf("simpan token tautan terenkripsi: %w", err)
+	} else if n != 1 {
+		return "", fmt.Errorf("recipient %s tidak ditemukan saat menyimpan token tautan", recipientID)
+	}
+	return enc, nil
 }
 
 // targetGuests mengambil tamu sasaran: semua tamu undangan bila guestIDs
@@ -612,7 +670,8 @@ func (s *Service) failRecipient(ctx context.Context, rec sqlc.WaBlastRecipient, 
 
 // buildTemplateMessage menyusun pesan template untuk satu recipient dari
 // data undangan saat ini (nama mempelai + tanggal acara pertama) dan nama
-// tamu. Tautan = URL publik undangan (lihat catatan paket di atas).
+// tamu. Tautan = tautan personal tamu bila token tautannya tersedia
+// (recipientLink), selain itu URL publik undangan.
 func (s *Service) buildTemplateMessage(ctx context.Context, q *sqlc.Queries, blast sqlc.WaBlast, rec sqlc.WaBlastRecipient) (wa.TemplateMessage, error) {
 	inv, err := q.GetInvitationByID(ctx, blast.InvitationID)
 	if err != nil {
@@ -625,7 +684,7 @@ func (s *Service) buildTemplateMessage(ctx context.Context, q *sqlc.Queries, bla
 		}
 	}
 	couple, eventDate := invitationTitle(inv, q, blast.InvitationID, ctx)
-	link := s.inviteLink(inv.Slug)
+	link := s.recipientLink(ctx, inv.Slug, rec)
 	tpl, params, _, err := wa.Render(wa.Category(blast.Category), blast.Language, wa.Vars{
 		GuestName: guestName, CoupleName: couple, EventDate: eventDate, InviteLink: link,
 	})
@@ -667,12 +726,30 @@ func invitationTitle(inv sqlc.Invitation, q *sqlc.Queries, invitationID uuid.UUI
 	return couple, eventDate
 }
 
-// inviteLink adalah URL publik undangan (tanpa token — lihat catatan paket).
+// inviteLink adalah URL publik undangan (tanpa token).
 func (s *Service) inviteLink(slug string) string {
 	if s.BaseURL != "" {
 		return s.BaseURL + "/i/" + slug
 	}
 	return "/i/" + slug
+}
+
+// recipientLink menyusun tautan untuk satu recipient: tautan PERSONAL
+// tamu (/i/<slug>?t=<token tautan>) bila recipient punya token tautan
+// terenkripsi yang bisa dibuka; selain itu URL publik. Kegagalan dekripsi
+// (kunci berganti, data rusak, recipient lama sebelum migrasi 00016)
+// TIDAK menggagalkan pengiriman — cukup dicatat, tautan publik dipakai.
+func (s *Service) recipientLink(ctx context.Context, slug string, rec sqlc.WaBlastRecipient) string {
+	if s.LinkKey == nil || rec.LinkTokenEnc == nil || *rec.LinkTokenEnc == "" {
+		return s.inviteLink(slug)
+	}
+	raw, err := openLinkToken(s.LinkKey, *rec.LinkTokenEnc)
+	if err != nil {
+		s.log().WarnContext(ctx, "blast: token tautan tidak bisa didekripsi, pakai tautan publik",
+			slog.String("recipient_id", rec.ID.String()), slog.Any("error", err))
+		return s.inviteLink(slug)
+	}
+	return s.inviteLink(slug) + "?t=" + raw
 }
 
 // finalizeTx menyelesaikan blast di dalam transaksi pemanggil bila sudah

@@ -147,7 +147,7 @@ const createBlastRecipient = `-- name: CreateBlastRecipient :one
 
 INSERT INTO wa_blast_recipients (blast_id, guest_id, phone_e164)
 VALUES ($1, $2, $3)
-RETURNING id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts
+RETURNING id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts, link_token_enc
 `
 
 type CreateBlastRecipientParams struct {
@@ -171,6 +171,7 @@ func (q *Queries) CreateBlastRecipient(ctx context.Context, arg CreateBlastRecip
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.Attempts,
+		&i.LinkTokenEnc,
 	)
 	return i, err
 }
@@ -238,7 +239,7 @@ func (q *Queries) GetBlast(ctx context.Context, id uuid.UUID) (WaBlast, error) {
 }
 
 const getBlastRecipient = `-- name: GetBlastRecipient :one
-SELECT id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts FROM wa_blast_recipients WHERE id = $1
+SELECT id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts, link_token_enc FROM wa_blast_recipients WHERE id = $1
 `
 
 func (q *Queries) GetBlastRecipient(ctx context.Context, id uuid.UUID) (WaBlastRecipient, error) {
@@ -255,6 +256,7 @@ func (q *Queries) GetBlastRecipient(ctx context.Context, id uuid.UUID) (WaBlastR
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.Attempts,
+		&i.LinkTokenEnc,
 	)
 	return i, err
 }
@@ -321,7 +323,7 @@ func (q *Queries) IsOptedOut(ctx context.Context, phoneE164 string) (bool, error
 }
 
 const listBlastRecipients = `-- name: ListBlastRecipients :many
-SELECT id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts FROM wa_blast_recipients WHERE blast_id = $1 ORDER BY created_at LIMIT $2 OFFSET $3
+SELECT id, blast_id, guest_id, phone_e164, status, provider_msg_id, error, sent_at, created_at, attempts, link_token_enc FROM wa_blast_recipients WHERE blast_id = $1 ORDER BY created_at LIMIT $2 OFFSET $3
 `
 
 type ListBlastRecipientsParams struct {
@@ -350,6 +352,7 @@ func (q *Queries) ListBlastRecipients(ctx context.Context, arg ListBlastRecipien
 			&i.SentAt,
 			&i.CreatedAt,
 			&i.Attempts,
+			&i.LinkTokenEnc,
 		); err != nil {
 			return nil, err
 		}
@@ -563,6 +566,26 @@ type SetBlastStatusParams struct {
 // Ubah status blast (queued -> sending saat pesan pertama diproses).
 func (q *Queries) SetBlastStatus(ctx context.Context, arg SetBlastStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setBlastStatus, arg.ID, arg.Status)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setRecipientLinkToken = `-- name: SetRecipientLinkToken :execrows
+UPDATE wa_blast_recipients SET link_token_enc = $2 WHERE id = $1
+`
+
+type SetRecipientLinkTokenParams struct {
+	ID           uuid.UUID `json:"id"`
+	LinkTokenEnc *string   `json:"link_token_enc"`
+}
+
+// Simpan token tautan personal TERENKRIPSI (AES-256-GCM, migrasi 00016)
+// pada recipient. Dipanggil di transaksi pembuatan blast yang sama,
+// sebelum job kirim diantrekan; worker mendekripsinya saat menyusun pesan.
+func (q *Queries) SetRecipientLinkToken(ctx context.Context, arg SetRecipientLinkTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRecipientLinkToken, arg.ID, arg.LinkTokenEnc)
 	if err != nil {
 		return 0, err
 	}

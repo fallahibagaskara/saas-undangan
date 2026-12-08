@@ -5,7 +5,7 @@
 	import { api, ApiError } from '../api';
 	import { attendanceLabel } from '../sections';
 	import { formatDateTime } from '../format';
-	import type { CreatedGuest, GuestDTO, GuestImportResult, RSVPDTO, WishDTO } from '../types';
+	import type { CreatedGuest, GuestDTO, GuestImportResult, InvitationVariantDTO, RSVPDTO, WishDTO } from '../types';
 
 	interface Props {
 		invitationId: string;
@@ -15,6 +15,9 @@
 	let loading = $state(true);
 	let error = $state('');
 	let guests = $state<GuestDTO[]>([]);
+	// Split Invitation: daftar varian untuk penetapan per tamu.
+	let variants = $state<InvitationVariantDTO[]>([]);
+	let variantBusy = $state('');
 	let rsvps = $state<RSVPDTO[]>([]);
 	let wishes = $state<WishDTO[]>([]);
 	let newGuest = $state<CreatedGuest | null>(null);
@@ -32,6 +35,23 @@
 	let importBusy = $state(false);
 	let importError = $state('');
 	let importResult = $state<GuestImportResult | null>(null);
+
+	// Tetapkan tamu ke varian segmen (kosong = basis). Gagal -> muat ulang
+	// daftar agar tampilan kembali konsisten dengan server.
+	async function setGuestVariant(g: GuestDTO, variantId: string) {
+		variantBusy = g.id;
+		try {
+			const out = await api.assignGuestVariant(invitationId, g.id, variantId || null);
+			guests = guests.map((x) =>
+				x.id === g.id ? { ...x, variant_id: out.variant_id } : x
+			);
+		} catch (err) {
+			reissueError = err instanceof ApiError ? err.message : 'Gagal menetapkan varian tamu.';
+			await load();
+		} finally {
+			variantBusy = '';
+		}
+	}
 
 	function downloadTemplate() {
 		const csv =
@@ -78,6 +98,12 @@
 			guests = g.items ?? [];
 			rsvps = r.items ?? [];
 			wishes = w.items ?? [];
+			try {
+				const vs = await api.listVariants(invitationId);
+				variants = vs.items ?? [];
+			} catch {
+				/* varian opsional — daftar kosong berarti semua tamu basis */
+			}
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat data tamu.';
 		} finally {
@@ -272,6 +298,22 @@
 									{g.phone ?? 'Tanpa nomor WA'} · Ditambahkan {formatDateTime(g.created_at)}
 								</p>
 							</div>
+							{#if variants.length > 0}
+								<label class="small muted">
+									Varian
+									<select
+										value={g.variant_id ?? ''}
+										disabled={variantBusy === g.id}
+										onchange={(e) => setGuestVariant(g, (e.currentTarget as HTMLSelectElement).value)}
+										aria-label={`Varian untuk ${g.name}`}
+									>
+										<option value="">Basis</option>
+										{#each variants as v (v.id)}
+											<option value={v.id}>{v.name}</option>
+										{/each}
+									</select>
+								</label>
+							{/if}
 							<button
 								class="btn btn-ghost btn-sm"
 								type="button"

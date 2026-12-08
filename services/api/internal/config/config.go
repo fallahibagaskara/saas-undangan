@@ -4,6 +4,7 @@
 package config
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"strings"
@@ -35,10 +36,16 @@ type Config struct {
 	// Circuit breaker biaya WA Blast (PRD-v2 §5.8): batas kirim harian.
 	// TenantCap 0 = jumlah kuota paket semua undangan owner; GlobalCap
 	// 0 = 5000 (default di service blast).
-	WABlastDailyTenantCap int64  // WA_BLAST_DAILY_TENANT_CAP
-	WABlastDailyGlobalCap int64  // WA_BLAST_DAILY_GLOBAL_CAP
-	MailProvider          string // stub | (provider email, sprint berikutnya)
-	LogLevel              string // debug | info | warn | error
+	WABlastDailyTenantCap int64 // WA_BLAST_DAILY_TENANT_CAP
+	WABlastDailyGlobalCap int64 // WA_BLAST_DAILY_GLOBAL_CAP
+	// WALinkEncKey: base64 32 byte, kunci AES-256-GCM untuk token tautan
+	// personal WA Blast yang disimpan terenkripsi di wa_blast_recipients
+	// (migrasi 00016). WAJIB di production; di env lain yang kosong
+	// diturunkan dari konstanta dev (agar proses API & worker lokal
+	// memakai kunci yang sama — pola dev fallback OTP_PEPPER).
+	WALinkEncKey string // WA_LINK_ENC_KEY
+	MailProvider string // stub | (provider email, sprint berikutnya)
+	LogLevel     string // debug | info | warn | error
 
 	// Duitku (sprint pembayaran). Kredensial HANYA via env; tidak ada nilai
 	// default berisi rahasia. Kosong = pembayaran nonaktif (fail-closed 503).
@@ -87,6 +94,7 @@ func Load() (Config, error) {
 		WAProvider:            envOr("WA_PROVIDER", "stub"),
 		WABlastDailyTenantCap: int64(envIntOr("WA_BLAST_DAILY_TENANT_CAP", 0)),
 		WABlastDailyGlobalCap: int64(envIntOr("WA_BLAST_DAILY_GLOBAL_CAP", 0)),
+		WALinkEncKey:          os.Getenv("WA_LINK_ENC_KEY"),
 		MailProvider:          envOr("MAIL_PROVIDER", "stub"),
 		LogLevel:              envOr("LOG_LEVEL", "info"),
 		RateAuthPerSec:        envFloatOr("RATE_LIMIT_AUTH_PER_SEC", 1.0/6),
@@ -158,6 +166,18 @@ func Load() (Config, error) {
 	} else if c.OTPPepper == "" {
 		c.OTPPepper = "dev-only-pepper-jangan-dipakai-di-production"
 	}
+	// Kunci enkripsi token tautan WA Blast (migrasi 00016): pola yang sama
+	// — production wajib eksplisit (token tautan yang terenkripsi kunci
+	// turunan-konstanta bisa didekripsi siapa pun yang membaca repo ini);
+	// env lain divalidasi formatnya bila diisi (WALinkKeyBytes yang
+	// menurunkan kunci final).
+	if c.WALinkEncKey == "" {
+		if c.Env == "production" {
+			return c, fmt.Errorf("WA_LINK_ENC_KEY wajib diisi di production (base64 32 byte; buat dengan: openssl rand -base64 32)")
+		}
+	} else if _, err := totp.ParseKey(c.WALinkEncKey); err != nil {
+		return c, fmt.Errorf("WA_LINK_ENC_KEY tidak valid: %w", err)
+	}
 	return c, nil
 }
 
@@ -177,6 +197,30 @@ func (c Config) SessionCookieSecure() bool {
 // di Load (fail-closed bila tidak ada — tidak pernah mengembalikan nil).
 func (c Config) AdminTOTPKeyBytes() ([]byte, error) {
 	return totp.ParseKey(c.AdminTOTPKey)
+}
+
+// devWALinkKeySeed adalah konstanta penurun kunci enkripsi token tautan
+// WA Blast KHUSUS env non-production (lihat WALinkKeyBytes). Nilainya
+// sengaja terbaca jelas sebagai bukan-rahasia: siapa pun yang bisa
+// membaca string ini bisa mendekripsi token tautan dev — karena itu
+// production menolak start tanpa WA_LINK_ENC_KEY eksplisit.
+const devWALinkKeySeed = "dev-only-wa-link-enc-key-jangan-dipakai-di-production"
+
+// WALinkKeyBytes mengembalikan kunci AES-256 (32 byte) untuk token tautan
+// personal WA Blast. Bila env diisi, formatnya sudah divalidasi di Load.
+// Bila kosong (hanya mungkin di luar production — Load menolak), kunci
+// diturunkan deterministik dari konstanta dev agar proses API (mengenkripsi
+// saat blast dibuat) dan worker (mendekripsi saat kirim) yang berjalan
+// sebagai proses terpisah tetap memakai kunci yang sama.
+func (c Config) WALinkKeyBytes() ([]byte, error) {
+	if c.WALinkEncKey != "" {
+		return totp.ParseKey(c.WALinkEncKey)
+	}
+	if c.Env == "production" {
+		return nil, fmt.Errorf("WA_LINK_ENC_KEY wajib diisi di production")
+	}
+	sum := sha256.Sum256([]byte(devWALinkKeySeed))
+	return sum[:], nil
 }
 
 // SystemDSN mengembalikan DSN peran saas_worker untuk jalur sistem di proses

@@ -59,6 +59,12 @@ RETURNING *;
 -- name: GetBlastRecipient :one
 SELECT * FROM wa_blast_recipients WHERE id = $1;
 
+-- name: SetRecipientLinkToken :execrows
+-- Simpan token tautan personal TERENKRIPSI (AES-256-GCM, migrasi 00016)
+-- pada recipient. Dipanggil di transaksi pembuatan blast yang sama,
+-- sebelum job kirim diantrekan; worker mendekripsinya saat menyusun pesan.
+UPDATE wa_blast_recipients SET link_token_enc = $2 WHERE id = $1;
+
 -- name: ListBlastRecipients :many
 SELECT * FROM wa_blast_recipients WHERE blast_id = $1 ORDER BY created_at LIMIT $2 OFFSET $3;
 

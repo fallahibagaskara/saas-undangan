@@ -55,6 +55,22 @@ func TestLoadNonDevPlainCookieNameRejected(t *testing.T) {
 	}
 }
 
+// Production TANPA WA_LINK_ENC_KEY: DITOLAK (migrasi 00016 — kunci
+// enkripsi token tautan tidak boleh diam-diam turun ke konstanta dev).
+func TestLoadProductionWALinkKeyRequired(t *testing.T) {
+	setBaseEnv(t, "production", "__Host-sid")
+	t.Setenv("ADMIN_TOTP_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
+	t.Setenv("WA_PROVIDER", "bsp-nyata")
+	t.Setenv("MAIL_PROVIDER", "esp-nyata")
+	t.Setenv("WA_LINK_ENC_KEY", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("production tanpa WA_LINK_ENC_KEY harus DITOLAK")
+	} else if !strings.Contains(err.Error(), "WA_LINK_ENC_KEY") {
+		t.Fatalf("error harus menyebut WA_LINK_ENC_KEY, dapat: %v", err)
+	}
+}
+
 // Production dengan konfigurasi lengkap + __Host-sid: diterima, cookie Secure.
 func TestLoadProductionHostPrefixSecure(t *testing.T) {
 	setBaseEnv(t, "production", "__Host-sid")
@@ -62,6 +78,10 @@ func TestLoadProductionHostPrefixSecure(t *testing.T) {
 	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
 	t.Setenv("WA_PROVIDER", "bsp-nyata")
 	t.Setenv("MAIL_PROVIDER", "esp-nyata")
+	// WA_LINK_ENC_KEY wajib di production (migrasi 00016): fixture
+	// production lengkap harus menyertakan kunci uji yang sah (base64
+	// 32 byte) — validasinya sendiri TIDAK dilonggarkan untuk test ini.
+	t.Setenv("WA_LINK_ENC_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("production valid harus diterima: %v", err)

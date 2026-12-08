@@ -39,7 +39,7 @@ const createGuest = `-- name: CreateGuest :one
 
 INSERT INTO guests (invitation_id, name, normalized_name, phone_e164, group_label, token_hash)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash
+RETURNING id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id
 `
 
 type CreateGuestParams struct {
@@ -78,6 +78,7 @@ func (q *Queries) CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.QrTokenHash,
+		&i.VariantID,
 	)
 	return i, err
 }
@@ -121,7 +122,7 @@ func (q *Queries) CreateWish(ctx context.Context, arg CreateWishParams) (Wish, e
 }
 
 const getGuestByID = `-- name: GetGuestByID :one
-SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests WHERE id = $1
+SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id FROM guests WHERE id = $1
 `
 
 func (q *Queries) GetGuestByID(ctx context.Context, id uuid.UUID) (Guest, error) {
@@ -139,12 +140,13 @@ func (q *Queries) GetGuestByID(ctx context.Context, id uuid.UUID) (Guest, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.QrTokenHash,
+		&i.VariantID,
 	)
 	return i, err
 }
 
 const getGuestByTokenHash = `-- name: GetGuestByTokenHash :one
-SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests WHERE token_hash = $1
+SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id FROM guests WHERE token_hash = $1
 `
 
 // Dipakai personalisasi publik (pool sistem): token mentah tidak pernah
@@ -164,6 +166,7 @@ func (q *Queries) GetGuestByTokenHash(ctx context.Context, tokenHash *string) (G
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.QrTokenHash,
+		&i.VariantID,
 	)
 	return i, err
 }
@@ -214,7 +217,7 @@ func (q *Queries) ListGuestNormalizedNames(ctx context.Context, invitationID uui
 }
 
 const listGuestsByInvitation = `-- name: ListGuestsByInvitation :many
-SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests WHERE invitation_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
+SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id FROM guests WHERE invitation_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
 `
 
 type ListGuestsByInvitationParams struct {
@@ -244,6 +247,7 @@ func (q *Queries) ListGuestsByInvitation(ctx context.Context, arg ListGuestsByIn
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.QrTokenHash,
+			&i.VariantID,
 		); err != nil {
 			return nil, err
 		}

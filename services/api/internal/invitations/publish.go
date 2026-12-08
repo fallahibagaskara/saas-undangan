@@ -204,6 +204,9 @@ type PublishResult struct {
 	HTMLURL    string          `json:"html_url"`
 	OGBytes    int             `json:"og_bytes"`
 	RenderMs   int64           `json:"render_ms"`
+	// Variants adalah kunci varian segmen yang ikut dirender pada publish
+	// ini (Split Invitation, migrasi 00017); kosong bila tidak ada varian.
+	Variants []string `json:"variants,omitempty"`
 }
 
 // Publish merender snapshot, menyimpan HTML+OG ke storage, mencatat versi,
@@ -262,6 +265,18 @@ func (s *Service) Publish(ctx context.Context, userID, id uuid.UUID) (*PublishRe
 	if err := s.Storage.Put(ctx, ogKey(inv.ID, version), bytes.NewReader(ogBytes), "image/png"); err != nil {
 		return nil, fmt.Errorf("simpan OG image: %w", err)
 	}
+	// Varian segmen (Split Invitation): render + simpan snapshot per
+	// varian untuk versi yang sama, SEBELUM transaksi DB — kegagalan di
+	// sini menggagalkan publish secara keseluruhan (objek storage yatim
+	// berversi tidak berbahaya, sama seperti snapshot basis).
+	variantRows, err := s.renderVariantSnapshots(ctx, inv, version)
+	if err != nil {
+		return nil, err
+	}
+	variantKeys := make([]string, 0, len(variantRows))
+	for _, v := range variantRows {
+		variantKeys = append(variantKeys, v.Key)
+	}
 	snapBytes, err := snap.MarshalSnapshot()
 	if err != nil {
 		return nil, err
@@ -307,6 +322,7 @@ func (s *Service) Publish(ctx context.Context, userID, id uuid.UUID) (*PublishRe
 	return &PublishResult{
 		Invitation: updated, Version: version, HTMLBytes: htmlBytes,
 		HTMLURL: s.invitationURL(inv.Slug), OGBytes: len(ogBytes), RenderMs: renderDur.Milliseconds(),
+		Variants: variantKeys,
 	}, nil
 }
 

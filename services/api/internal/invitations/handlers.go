@@ -247,6 +247,62 @@ func RegisterRoutes(api huma.API, svc *Service) {
 		Summary:     "Impor tamu dari berkas CSV (validasi per baris + laporan duplikat/gagal)",
 		Tags:        []string{"invitations"},
 	}, h.importGuests)
+	huma.Register(api, huma.Operation{
+		OperationID: "createInvitationVariant",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/variants",
+		Summary:     "Buat varian segmen (Split Invitation) — section diinisialisasi dari basis",
+		Tags:        []string{"invitations"},
+	}, h.createVariant)
+	huma.Register(api, huma.Operation{
+		OperationID: "listInvitationVariants",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/variants",
+		Summary:     "Daftar varian segmen undangan",
+		Tags:        []string{"invitations"},
+	}, h.listVariants)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationVariant",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/variants/{variantId}",
+		Summary:     "Ubah nama / penanda default varian",
+		Tags:        []string{"invitations"},
+	}, h.updateVariant)
+	huma.Register(api, huma.Operation{
+		OperationID: "deleteInvitationVariant",
+		Method:      "DELETE",
+		Path:        "/v1/invitations/{id}/variants/{variantId}",
+		Summary:     "Hapus varian (tamu yang menunjuknya kembali ke basis)",
+		Tags:        []string{"invitations"},
+	}, h.deleteVariant)
+	huma.Register(api, huma.Operation{
+		OperationID: "getInvitationVariantSections",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/variants/{variantId}/sections",
+		Summary:     "Daftar section milik varian",
+		Tags:        []string{"invitations"},
+	}, h.getVariantSections)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationVariantSections",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/variants/{variantId}/sections",
+		Summary:     "Ganti seluruh section varian (validasi sama seperti section basis)",
+		Tags:        []string{"invitations"},
+	}, h.updateVariantSections)
+	huma.Register(api, huma.Operation{
+		OperationID: "previewInvitationVariant",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/variants/{variantId}/preview",
+		Summary:     "Render pratinjau draft varian (tanpa menyimpan versi)",
+		Tags:        []string{"invitations"},
+	}, h.previewVariant)
+	huma.Register(api, huma.Operation{
+		OperationID: "assignGuestVariant",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/guests/{guestId}/variant",
+		Summary:     "Tetapkan tamu ke varian segmen (variant_id kosong = kembali ke basis)",
+		Tags:        []string{"invitations"},
+	}, h.assignGuestVariant)
 }
 
 type handlers struct {
@@ -752,16 +808,19 @@ func (h *handlers) createGuest(ctx context.Context, in *createGuestInput) (*crea
 	return out, nil
 }
 
+type guestItemDTO struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Phone     string  `json:"phone,omitempty"`
+	Group     string  `json:"group,omitempty"`
+	VariantID *string `json:"variant_id,omitempty"`
+	CreatedAt string  `json:"created_at"`
+}
+
 type guestsOutput struct {
 	Body struct {
-		Items []struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Phone     string `json:"phone,omitempty"`
-			Group     string `json:"group,omitempty"`
-			CreatedAt string `json:"created_at"`
-		} `json:"items"`
-		Total int `json:"total"`
+		Items []guestItemDTO `json:"items"`
+		Total int            `json:"total"`
 	} `json:"body"`
 }
 
@@ -779,26 +838,18 @@ func (h *handlers) listGuests(ctx context.Context, in *idInput) (*guestsOutput, 
 		return nil, h.errStatus(err)
 	}
 	out := &guestsOutput{}
-	out.Body.Items = make([]struct {
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		Phone     string `json:"phone,omitempty"`
-		Group     string `json:"group,omitempty"`
-		CreatedAt string `json:"created_at"`
-	}, 0, len(rows))
+	out.Body.Items = make([]guestItemDTO, 0, len(rows))
 	for _, g := range rows {
-		item := struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Phone     string `json:"phone,omitempty"`
-			Group     string `json:"group,omitempty"`
-			CreatedAt string `json:"created_at"`
-		}{ID: g.ID.String(), Name: g.Name, CreatedAt: g.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
+		item := guestItemDTO{ID: g.ID.String(), Name: g.Name, CreatedAt: g.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
 		if g.PhoneE164 != nil {
 			item.Phone = *g.PhoneE164
 		}
 		if g.GroupLabel != "" {
 			item.Group = g.GroupLabel
+		}
+		if g.VariantID.Valid {
+			s := uuid.UUID(g.VariantID.Bytes).String()
+			item.VariantID = &s
 		}
 		out.Body.Items = append(out.Body.Items, item)
 	}
@@ -1202,5 +1253,281 @@ func (h *handlers) listCheckins(ctx context.Context, in *struct {
 	}
 	out.Body.TotalGuests = list.Total
 	out.Body.CheckedIn = list.CheckedIn
+	return out, nil
+}
+
+// --- Split Invitation: varian segmen (migrasi 00017) ---
+
+type variantDTO struct {
+	ID         string `json:"id"`
+	Key        string `json:"key"`
+	Name       string `json:"name"`
+	IsDefault  bool   `json:"is_default"`
+	GuestCount int64  `json:"guest_count"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
+}
+
+func toVariantDTO(v sqlc.InvitationVariant, guestCount int64) variantDTO {
+	return variantDTO{
+		ID: v.ID.String(), Key: v.Key, Name: v.Name, IsDefault: v.IsDefault,
+		GuestCount: guestCount,
+		CreatedAt:  v.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:  v.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+type variantOutput struct {
+	Body variantDTO `json:"body"`
+}
+
+type variantsOutput struct {
+	Body struct {
+		Items []variantDTO `json:"items"`
+		Total int          `json:"total"`
+	} `json:"body"`
+}
+
+type variantIDInput struct {
+	ID        string `path:"id" format:"uuid"`
+	VariantID string `path:"variantId" format:"uuid"`
+}
+
+func parseVariantIDs(in *variantIDInput) (uuid.UUID, uuid.UUID, error) {
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, huma.Error400BadRequest("id tidak valid")
+	}
+	vid, err := uuid.Parse(in.VariantID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, huma.Error400BadRequest("variantId tidak valid")
+	}
+	return id, vid, nil
+}
+
+type createVariantInput struct {
+	ID   string `path:"id" format:"uuid"`
+	Body struct {
+		Key       string `json:"key" required:"true" maxLength:"30"`
+		Name      string `json:"name" required:"true" maxLength:"80"`
+		IsDefault bool   `json:"is_default,omitempty"`
+	} `json:"body"`
+}
+
+func (h *handlers) createVariant(ctx context.Context, in *createVariantInput) (*variantOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	v, err := h.svc.CreateVariant(ctx, userID, id, in.Body.Key, in.Body.Name, in.Body.IsDefault)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &variantOutput{Body: toVariantDTO(v, 0)}, nil
+}
+
+func (h *handlers) listVariants(ctx context.Context, in *idInput) (*variantsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	rows, err := h.svc.ListVariants(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &variantsOutput{}
+	out.Body.Items = make([]variantDTO, 0, len(rows))
+	for _, v := range rows {
+		out.Body.Items = append(out.Body.Items, toVariantDTO(v, 0))
+	}
+	out.Body.Total = len(rows)
+	return out, nil
+}
+
+type updateVariantInput struct {
+	ID        string `path:"id" format:"uuid"`
+	VariantID string `path:"variantId" format:"uuid"`
+	Body      struct {
+		Name      string `json:"name" required:"true" maxLength:"80"`
+		IsDefault bool   `json:"is_default"`
+	} `json:"body"`
+}
+
+func (h *handlers) updateVariant(ctx context.Context, in *updateVariantInput) (*variantOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(&variantIDInput{ID: in.ID, VariantID: in.VariantID})
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.UpdateVariant(ctx, userID, id, vid, in.Body.Name, in.Body.IsDefault)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &variantOutput{Body: toVariantDTO(v, 0)}, nil
+}
+
+type deleteVariantOutput struct {
+	Body struct {
+		Deleted bool `json:"deleted"`
+	} `json:"body"`
+}
+
+func (h *handlers) deleteVariant(ctx context.Context, in *variantIDInput) (*deleteVariantOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.DeleteVariant(ctx, userID, id, vid); err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &deleteVariantOutput{}
+	out.Body.Deleted = true
+	return out, nil
+}
+
+type variantSectionsOutput struct {
+	Body struct {
+		Items []sectionDTO `json:"items"`
+	} `json:"body"`
+}
+
+func toVariantSectionDTO(s sqlc.InvitationVariantSection) sectionDTO {
+	return sectionDTO{
+		ID: s.ID.String(), Type: s.Type, Variant: s.Variant,
+		Position: int(s.Position), Enabled: s.IsEnabled, Config: s.Config,
+	}
+}
+
+func (h *handlers) getVariantSections(ctx context.Context, in *variantIDInput) (*variantSectionsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(in)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.svc.GetVariantSections(ctx, userID, id, vid)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &variantSectionsOutput{}
+	out.Body.Items = make([]sectionDTO, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, toVariantSectionDTO(r))
+	}
+	return out, nil
+}
+
+type updateVariantSectionsInput struct {
+	ID        string `path:"id" format:"uuid"`
+	VariantID string `path:"variantId" format:"uuid"`
+	Body      struct {
+		Sections []SectionInput `json:"sections" required:"true"`
+	} `json:"body"`
+}
+
+func (h *handlers) updateVariantSections(ctx context.Context, in *updateVariantSectionsInput) (*variantSectionsOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(&variantIDInput{ID: in.ID, VariantID: in.VariantID})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.svc.ReplaceVariantSections(ctx, userID, id, vid, in.Body.Sections)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &variantSectionsOutput{}
+	out.Body.Items = make([]sectionDTO, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Items = append(out.Body.Items, toVariantSectionDTO(r))
+	}
+	return out, nil
+}
+
+func (h *handlers) previewVariant(ctx context.Context, in *variantIDInput) (*previewOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(in)
+	if err != nil {
+		return nil, err
+	}
+	html, size, err := h.svc.PreviewVariant(ctx, userID, id, vid)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &previewOutput{}
+	out.Body.HTML = html
+	out.Body.HTMLSize = size
+	return out, nil
+}
+
+type assignGuestVariantInput struct {
+	ID      string `path:"id" format:"uuid"`
+	GuestID string `path:"guestId" format:"uuid"`
+	Body    struct {
+		// VariantID kosong/null = tamu kembali ke basis.
+		VariantID *string `json:"variant_id,omitempty" format:"uuid"`
+	} `json:"body"`
+}
+
+type assignGuestVariantOutput struct {
+	Body struct {
+		GuestID   string  `json:"guest_id"`
+		VariantID *string `json:"variant_id,omitempty"`
+	} `json:"body"`
+}
+
+func (h *handlers) assignGuestVariant(ctx context.Context, in *assignGuestVariantInput) (*assignGuestVariantOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	guestID, err := uuid.Parse(in.GuestID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("guestId tidak valid")
+	}
+	var variantID *uuid.UUID
+	if in.Body.VariantID != nil && *in.Body.VariantID != "" {
+		v, err := uuid.Parse(*in.Body.VariantID)
+		if err != nil {
+			return nil, huma.Error400BadRequest("variant_id tidak valid")
+		}
+		variantID = &v
+	}
+	g, err := h.svc.AssignGuestVariant(ctx, userID, id, guestID, variantID)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	out := &assignGuestVariantOutput{}
+	out.Body.GuestID = g.ID.String()
+	if g.VariantID.Valid {
+		s := uuid.UUID(g.VariantID.Bytes).String()
+		out.Body.VariantID = &s
+	}
 	return out, nil
 }
