@@ -6,9 +6,10 @@
 	import { onMount } from 'svelte';
 	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
-	import { MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, eventKindLabel, sectionLabel, type ThemeDef } from '../lib/sections';
+	import { ACCENT_LABELS, ACCENT_SWATCH_KEYS, MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, TITLED_SECTION_TYPES, eventKindLabel, parseThemeTokens, sectionLabel, type AccentChoice, type ThemeDef } from '../lib/sections';
 	import { formatDateTime } from '../lib/format';
 	import SectionForm from '../lib/components/SectionForm.svelte';
+	import DisplayForm from '../lib/components/DisplayForm.svelte';
 	import GuestManager from '../lib/components/GuestManager.svelte';
 	import AssetThumb from '../lib/components/AssetThumb.svelte';
 	import {
@@ -98,6 +99,21 @@
 	const sectionAssetIds = $derived(collectSectionAssetIds(sections));
 	const usage = $derived(countQuotaUsage(library, sectionAssetIds));
 
+	// Pilihan warna aksen untuk grup Atur Tampilan, dari tema undangan ini:
+	// "tema" selalu ada; kunci swatch lain hanya bila tema mendefinisikannya.
+	const accentChoices = $derived.by((): AccentChoice[] => {
+		const theme =
+			themeOptions.find((t) => t.slug === (data.themeSlug ?? 'arunika')) ?? null;
+		const out: AccentChoice[] = [
+			{ key: 'tema', label: ACCENT_LABELS.tema, hex: theme?.accentHex }
+		];
+		for (const k of ACCENT_SWATCH_KEYS) {
+			const hex = theme?.swatches?.[k];
+			if (hex) out.push({ key: k, label: ACCENT_LABELS[k], hex });
+		}
+		return out;
+	});
+
 	const THEME_CATEGORY_LABEL: Record<string, string> = {
 		adat: 'Adat',
 		floral: 'Floral',
@@ -114,12 +130,20 @@
 			const res = await api.listThemes();
 			const items: ThemeDTO[] = res.items ?? [];
 			if (items.length > 0) {
-				themeOptions = items.map((t) => ({
-					slug: t.slug,
-					name: t.name,
-					category: t.category,
-					desc: `${THEME_CATEGORY_LABEL[t.category] ?? t.category} · ${t.is_premium ? 'Premium' : 'Standar'}`
-				}));
+				themeOptions = items.map((t) => {
+					// Token dibawa untuk grup Atur Tampilan: pilihan warna
+					// aksen section hanya boleh menawarkan swatch yang
+					// benar-benar didefinisikan tema (server menolak sisanya).
+					const parsed = parseThemeTokens(t.tokens);
+					return {
+						slug: t.slug,
+						name: t.name,
+						category: t.category,
+						desc: `${THEME_CATEGORY_LABEL[t.category] ?? t.category} · ${t.is_premium ? 'Premium' : 'Standar'}`,
+						accentHex: parsed.accentHex,
+						swatches: parsed.swatches
+					};
+				});
 			}
 		} catch {
 			/* fallback: daftar statis THEMES (2 tema awal) tetap tampil */
@@ -152,6 +176,7 @@
 			invitation = inv;
 			data = d ?? {};
 			sections = (s.items ?? []).sort((a, b) => a.position - b.position);
+			resetUndo();
 			versions = v.items ?? [];
 			await loadVariants();
 			metaTitle = inv.title;
@@ -297,6 +322,7 @@
 				? await api.getVariantSections(id, variantId)
 				: await api.getSections(id);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
+			resetUndo();
 			activeVariantId = variantId;
 			await loadVariantOverride(variantId);
 			await refreshPreview();
@@ -343,6 +369,7 @@
 			overrideDirty = false;
 			const out = await api.getSections(id);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
+			resetUndo();
 			await refreshPreview();
 		} catch (err) {
 			variantErr = err instanceof ApiError ? err.message : 'Gagal menghapus varian.';
@@ -446,30 +473,132 @@
 	}
 
 	// --- sections editor ---
+	// Undo/redo SESI (rancangan Sinta §3.4.5): tumpukan potret daftar section
+	// di memori klien saja — tidak menyentuh server; mekanisme permanennya
+	// tetap riwayat versi terbit + rollback. Perubahan config yang mengetik
+	// (tag cfg:<i>) digabung per section agar satu sesi mengetik = satu
+	// langkah urungkan, bukan satu per ketukan.
+	let undoStack = $state<SectionDTO[][]>([]);
+	let redoStack = $state<SectionDTO[][]>([]);
+	let lastEditTag = '';
+	const cloneSections = (list: SectionDTO[]): SectionDTO[] =>
+		JSON.parse(JSON.stringify(list)) as SectionDTO[];
+	function pushUndo(tag: string) {
+		if (tag === lastEditTag && tag.startsWith('cfg:')) return;
+		undoStack = [...undoStack.slice(-49), cloneSections(sections)];
+		redoStack = [];
+		lastEditTag = tag;
+	}
+	function resetUndo() {
+		undoStack = [];
+		redoStack = [];
+		lastEditTag = '';
+	}
+	function undoSections() {
+		const prev = undoStack[undoStack.length - 1];
+		if (!prev) return;
+		redoStack = [...redoStack, cloneSections(sections)];
+		undoStack = undoStack.slice(0, -1);
+		sections = prev;
+		sectionsDirty = true;
+		lastEditTag = '';
+	}
+	function redoSections() {
+		const next = redoStack[redoStack.length - 1];
+		if (!next) return;
+		undoStack = [...undoStack, cloneSections(sections)];
+		redoStack = redoStack.slice(0, -1);
+		sections = next;
+		sectionsDirty = true;
+		lastEditTag = '';
+	}
+
 	function updateSectionConfig(i: number, cfg: Record<string, unknown>) {
+		pushUndo(`cfg:${i}`);
 		sections = sections.map((s, j) => (j === i ? { ...s, config: cfg } : s));
 		sectionsDirty = true;
 	}
 	function moveSection(i: number, dir: -1 | 1) {
 		const j = i + dir;
 		if (j < 0 || j >= sections.length) return;
+		pushUndo('struct');
 		const next = [...sections];
 		[next[i], next[j]] = [next[j], next[i]];
 		sections = next;
 		sectionsDirty = true;
 	}
 	function toggleSection(i: number) {
+		pushUndo('struct');
 		sections = sections.map((s, j) => (j === i ? { ...s, enabled: !s.enabled } : s));
 		sectionsDirty = true;
 	}
 	function removeSection(i: number) {
+		pushUndo('struct');
 		sections = sections.filter((_, j) => j !== i);
 		sectionsDirty = true;
+	}
+	function duplicateSection(i: number) {
+		pushUndo('struct');
+		const src = sections[i];
+		if (!src) return;
+		const copy: SectionDTO = {
+			...src,
+			id: 'baru-' + Math.random().toString(36).slice(2, 8),
+			position: i + 1,
+			config: JSON.parse(JSON.stringify(src.config ?? {})) as Record<string, unknown>
+		};
+		sections = [...sections.slice(0, i + 1), copy, ...sections.slice(i + 1)];
+		sectionsDirty = true;
+	}
+
+	// Seret-urutan (desktop): pegangan ☰ yang bisa diseret; gambar seret =
+	// seluruh kartu section. Tombol ↑↓ tetap ada sebagai jalur HP/keyboard
+	// (design-direction §6.2: tidak ada aksi yang hanya bisa lewat seret).
+	let dragFrom = $state<number | null>(null);
+	let dragOver = $state<number | null>(null);
+	function onSectionDragStart(e: DragEvent, i: number) {
+		dragFrom = i;
+		const card = (e.currentTarget as HTMLElement).closest('.section-item');
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData('text/plain', String(i));
+			if (card) {
+				try {
+					e.dataTransfer.setDragImage(card as HTMLElement, 24, 24);
+				} catch {
+					/* gambar seret bawaan tetap boleh */
+				}
+			}
+		}
+	}
+	function onSectionDragOver(e: DragEvent, i: number) {
+		if (dragFrom === null) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+		dragOver = i;
+	}
+	function onSectionDrop(e: DragEvent, i: number) {
+		e.preventDefault();
+		const from = dragFrom;
+		dragFrom = null;
+		dragOver = null;
+		if (from === null || from === i) return;
+		pushUndo('struct');
+		const next = [...sections];
+		const [moved] = next.splice(from, 1);
+		next.splice(i, 0, moved);
+		sections = next;
+		sectionsDirty = true;
+	}
+	function onSectionDragEnd() {
+		dragFrom = null;
+		dragOver = null;
 	}
 	let addType = $state('');
 	function addSection() {
 		const def = SECTION_TYPE_MAP[addType];
 		if (!def) return;
+		pushUndo('struct');
 		sections = [
 			...sections,
 			{
@@ -484,6 +613,33 @@
 		sectionsDirty = true;
 		addType = '';
 	}
+	/**
+	 * Pesan simpan section yang bisa dipahami pengguna. Penolakan rujukan
+	 * display.accent Fase A dari server berbentuk teknis ("section couple:
+	 * display.accent \"sogan\" tidak didefinisikan tema …") — petakan ke
+	 * arahan konkret: section mana, warna apa, dan apa yang harus dipilih.
+	 * Penolakan lain tetap menampilkan pesan server apa adanya (pesan
+	 * server memang sudah berbahasa Indonesia).
+	 */
+	function friendlySectionSaveError(err: unknown): string {
+		if (!(err instanceof ApiError)) return 'Gagal menyimpan section.';
+		const m = err.message.match(/section (\w+): display\.accent "(\w+)"/);
+		if (m) {
+			const acc = ACCENT_LABELS[m[2]] ?? m[2];
+			return (
+				`Section ${sectionLabel(m[1])}: warna aksen “${acc}” tidak tersedia di tema ini. ` +
+				'Buka grup “Atur Tampilan” pada section itu, lalu pilih warna aksen yang tersedia untuk tema ini.'
+			);
+		}
+		if (err.message.includes('display.accent')) {
+			return (
+				'Ada warna aksen section yang tidak tersedia di tema ini. Periksa grup ' +
+				'“Atur Tampilan” pada tiap section, lalu pilih warna aksen yang tersedia untuk tema ini.'
+			);
+		}
+		return err.message;
+	}
+
 	async function saveSections() {
 		saving = true;
 		saveErr = '';
@@ -500,10 +656,11 @@
 				: await api.updateSections(id, payload);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
 			sectionsDirty = false;
+			lastEditTag = '';
 			saveMsg = activeVariantId ? 'Section varian tersimpan (draf).' : 'Section tersimpan (draf).';
 			await refreshPreview();
 		} catch (err) {
-			saveErr = err instanceof ApiError ? err.message : 'Gagal menyimpan section.';
+			saveErr = friendlySectionSaveError(err);
 		} finally {
 			saving = false;
 		}
@@ -933,10 +1090,21 @@
 					<section class="card" aria-label="Editor section">
 						<h2>Section Undangan ({sections.length})</h2>
 						<p class="small muted">
-							Urutkan dengan tombol naik/turun (aman di HP), matikan section yang tidak
-							diperlukan, atau tambah block baru. Perubahan tersimpan sebagai draf —
-							tamu hanya melihat hasil setelah Publish.
+							Urutkan dengan menyeret pegangan ☰ (di komputer) atau tombol naik/turun
+							(aman di HP), duplikat section, matikan yang tidak diperlukan, atau tambah
+							block baru. Tampilan tiap section (perataan, jarak, warna aksen, judul)
+							diatur di grup <strong>Atur Tampilan</strong> di dalam section-nya.
+							Perubahan tersimpan sebagai draf — tamu hanya melihat hasil setelah Publish.
 						</p>
+						<div class="undo-bar">
+							<button class="btn btn-ghost btn-sm" type="button" onclick={undoSections} disabled={undoStack.length === 0}>
+								↩ Urungkan
+							</button>
+							<button class="btn btn-ghost btn-sm" type="button" onclick={redoSections} disabled={redoStack.length === 0}>
+								↪ Ulangi
+							</button>
+							<span class="small muted">Urungkan/Ulangi berlaku untuk perubahan section sesi ini.</span>
+						</div>
 
 						<!-- Split Invitation: pemilih varian segmen -->
 						<div class="variant-bar">
@@ -987,14 +1155,33 @@
 							{#if variantErr}<div class="alert alert-error" role="alert">{variantErr}</div>{/if}
 						</div>
 						{#each sections as sec, i (sec.id)}
-							<details class="section-item" open={i === 0}>
+							<details
+								class="section-item"
+								class:drop-target={dragOver === i && dragFrom !== null && dragFrom !== i}
+								open={i === 0}
+								ondragover={(e) => onSectionDragOver(e, i)}
+								ondrop={(e) => onSectionDrop(e, i)}
+								ondragleave={() => {
+									if (dragOver === i) dragOver = null;
+								}}
+							>
 								<summary>
 									<span class="sec-title">{i + 1}. {sectionLabel(sec.type)}</span>
 									{#if !sec.enabled}<span class="chip chip-grey">Nonaktif</span>{/if}
 								</summary>
 								<div class="sec-actions">
+									<button
+										class="btn btn-ghost btn-sm drag-handle"
+										type="button"
+										draggable="true"
+										title="Seret untuk mengurutkan (atau pakai tombol Naik/Turun)"
+										aria-label="Seret untuk mengurutkan section {sectionLabel(sec.type)}"
+										ondragstart={(e) => onSectionDragStart(e, i)}
+										ondragend={onSectionDragEnd}
+									>☰ Seret</button>
 									<button class="btn btn-ghost btn-sm" type="button" onclick={() => moveSection(i, -1)} disabled={i === 0}>↑ Naik</button>
 									<button class="btn btn-ghost btn-sm" type="button" onclick={() => moveSection(i, 1)} disabled={i === sections.length - 1}>↓ Turun</button>
+									<button class="btn btn-ghost btn-sm" type="button" onclick={() => duplicateSection(i)}>Duplikat</button>
 									<button class="btn btn-ghost btn-sm" type="button" onclick={() => toggleSection(i)}>
 										{sec.enabled ? 'Nonaktifkan' : 'Aktifkan'}
 									</button>
@@ -1008,6 +1195,13 @@
 										{galleryQuota}
 										{videoQuota}
 										{sectionAssetIds}
+										onChange={(cfg) => updateSectionConfig(i, cfg)}
+									/>
+									<DisplayForm
+										config={sec.config}
+										accents={accentChoices}
+										showTitles={TITLED_SECTION_TYPES.includes(sec.type)}
+										idPrefix="disp-{sec.id}"
 										onChange={(cfg) => updateSectionConfig(i, cfg)}
 									/>
 								{:else}
@@ -1330,6 +1524,24 @@
 		gap: 0.4rem;
 		flex-wrap: wrap;
 		margin: 0.6rem 0 0.9rem;
+	}
+	.undo-bar {
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-bottom: 0.9rem;
+	}
+	.drag-handle {
+		cursor: grab;
+		touch-action: none;
+	}
+	.drag-handle:active {
+		cursor: grabbing;
+	}
+	.section-item.drop-target {
+		outline: 2px dashed var(--pinus);
+		outline-offset: 2px;
 	}
 	.variant-bar {
 		border: 1px dashed var(--border, #ccc);

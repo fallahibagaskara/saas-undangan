@@ -260,6 +260,138 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 	}
 ];
 
+// ---- Fase A "Atur Tampilan" (design/editor-evolution.md §3) ----
+// Objek `display` bersama di config semua section + timpaan teks
+// eyebrow/heading di section berjudul. Cerminan
+// packages/schemas/section-config.schema.json ($defs.display) dan properti
+// eyebrow/heading di skema per tipe — server tetap sumber kebenaran:
+// nilai di luar enum ditolak skema, dan display.accent dirujuk-silang ke
+// swatches tema undangan (accent yang tidak didefinisikan tema = 400).
+// TIDAK ada nilai mentah (hex/px/CSS) yang bisa diketik pengguna di sini.
+
+export type DisplayKey = 'align' | 'spacing' | 'titleSize' | 'accent' | 'surface' | 'ornament';
+
+export interface SectionDisplay {
+	align?: string;
+	spacing?: string;
+	titleSize?: string;
+	accent?: string;
+	surface?: string;
+	ornament?: string;
+}
+
+/** Field select display (accent dirender khusus sebagai chip swatch). */
+export const DISPLAY_FIELDS: { key: DisplayKey; label: string; options: FieldOption[] }[] = [
+	{
+		key: 'align',
+		label: 'Perataan teks',
+		options: [
+			{ value: 'kiri', label: 'Kiri' },
+			{ value: 'tengah', label: 'Tengah' },
+			{ value: 'kanan', label: 'Kanan' }
+		]
+	},
+	{
+		key: 'spacing',
+		label: 'Jarak atas–bawah',
+		options: [
+			{ value: 'rapat', label: 'Rapat' },
+			{ value: 'normal', label: 'Normal' },
+			{ value: 'longgar', label: 'Longgar' }
+		]
+	},
+	{
+		key: 'titleSize',
+		label: 'Ukuran judul section',
+		options: [
+			{ value: 'kecil', label: 'Kecil' },
+			{ value: 'normal', label: 'Normal' },
+			{ value: 'besar', label: 'Besar' }
+		]
+	},
+	{
+		key: 'surface',
+		label: 'Latar section',
+		options: [
+			{ value: 'dasar', label: 'Dasar (ikuti tema)' },
+			{ value: 'kartu', label: 'Kartu' },
+			{ value: 'aksen-lembut', label: 'Aksen lembut' }
+		]
+	},
+	{
+		key: 'ornament',
+		label: 'Ornamen di section ini',
+		options: [
+			{ value: 'warisan', label: 'Ikuti tema' },
+			{ value: 'penuh', label: 'Penuh' },
+			{ value: 'ringan', label: 'Ringan' },
+			{ value: 'sembunyi', label: 'Sembunyikan' }
+		]
+	}
+];
+
+/** Kunci swatch yang bisa dirujuk display.accent selain "tema". */
+export const ACCENT_SWATCH_KEYS = ['aksen', 'sogan', 'redup'] as const;
+
+export const ACCENT_LABELS: Record<string, string> = {
+	tema: 'Warna tema',
+	aksen: 'Aksen',
+	sogan: 'Sogan',
+	redup: 'Redup'
+};
+
+/** Satu pilihan warna aksen yang BENAR-BENAR tersedia di tema aktif. */
+export interface AccentChoice {
+	key: string;
+	label: string;
+	hex?: string;
+}
+
+/** Tipe section yang punya eyebrow/heading yang bisa ditimpa (skema per tipe). */
+export const TITLED_SECTION_TYPES = [
+	'couple',
+	'events',
+	'gallery',
+	'story',
+	'video',
+	'mixed-gallery',
+	'rsvp',
+	'wishes',
+	'gift',
+	'livestream',
+	'closing'
+];
+
+const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+
+/**
+ * Baca token tema (ThemeDTO.tokens, bentuk bebas dari server) secara
+ * defensif: hanya hex #RRGGBB sah yang diambil. Mengembalikan warna aksen
+ * tema + peta swatch kurasi (kunci aksen/sogan/redup) yang didefinisikan
+ * tema itu — dasar daftar pilihan display.accent di editor.
+ */
+export function parseThemeTokens(tokens: unknown): {
+	accentHex?: string;
+	swatches: Record<string, string>;
+} {
+	const out: { accentHex?: string; swatches: Record<string, string> } = { swatches: {} };
+	if (!tokens || typeof tokens !== 'object') return out;
+	const t = tokens as Record<string, unknown>;
+	const colors = t.colors;
+	if (colors && typeof colors === 'object') {
+		const accent = (colors as Record<string, unknown>).accent;
+		if (typeof accent === 'string' && HEX_RE.test(accent)) out.accentHex = accent;
+	}
+	const sw = t.swatches;
+	if (sw && typeof sw === 'object') {
+		for (const k of ACCENT_SWATCH_KEYS) {
+			const v = (sw as Record<string, unknown>)[k];
+			if (typeof v === 'string' && HEX_RE.test(v)) out.swatches[k] = v;
+		}
+	}
+	return out;
+}
+
 export const SECTION_TYPE_MAP: Record<string, SectionTypeDef> = Object.fromEntries(
 	SECTION_TYPES.map((t) => [t.type, t])
 );
@@ -276,6 +408,10 @@ export interface ThemeDef {
 	name: string;
 	category: string;
 	desc: string;
+	/** Warna aksen tema (dari token server) — titik warna chip "Warna tema". */
+	accentHex?: string;
+	/** Swatch kurasi yang didefinisikan tema ini (kunci → hex). */
+	swatches?: Record<string, string>;
 }
 
 export const THEMES: ThemeDef[] = [
