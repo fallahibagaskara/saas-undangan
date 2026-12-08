@@ -21,6 +21,10 @@ type Querier interface {
 	// Draft yang tidak pernah mencapai POP (pembuatan transaksi gagal / user
 	// batal) dibatalkan setelah 24 jam agar tidak menumpuk.
 	CancelStaleDrafts(ctx context.Context) error
+	// Klaim publik: hanya berhasil bila item belum diklaim siapa pun.
+	ClaimGiftRegistryItem(ctx context.Context, arg ClaimGiftRegistryItemParams) (int64, error)
+	// Owner melepas klaim tamu (barang kembali tersedia untuk tamu lain).
+	ClearGiftRegistryClaim(ctx context.Context, arg ClearGiftRegistryClaimParams) (int64, error)
 	// Hapus penanda 2FA sesi (dipakai saat TOTP dinonaktifkan: sesi yang
 	// terverifikasi di bawah TOTP lama tidak boleh tetap dianggap terverifikasi
 	// setelah TOTP dimatikan).
@@ -80,6 +84,12 @@ type Querier interface {
 	CreateBlast(ctx context.Context, arg CreateBlastParams) (WaBlast, error)
 	// ---------- Recipient ----------
 	CreateBlastRecipient(ctx context.Context, arg CreateBlastRecipientParams) (WaBlastRecipient, error)
+	// Query Gift Registry (migrasi 00014).
+	// Owner: CRUD penuh lewat pool api + RLS konteks tenant.
+	// Publik: baca + klaim lewat pool worker (policy sistem 00014);
+	// klaim ATOMIK bersyarat claimed_at IS NULL — dua tamu balapan mengklaim
+	// barang yang sama, tepat satu yang menang (execrows=1).
+	CreateGiftRegistryItem(ctx context.Context, arg CreateGiftRegistryItemParams) (GiftRegistryItem, error)
 	// Query tamu, RSVP, ucapan (sprint Invitations, PRD-v2 §5.7).
 	// Anti-duplikat RSVP ditegakkan UNIQUE (invitation_id, normalized_name) +
 	// upsert di bawah (proyek riset: satu entri per nama ternormalisasi).
@@ -113,6 +123,7 @@ type Querier interface {
 	CreateVersion(ctx context.Context, arg CreateVersionParams) (InvitationVersion, error)
 	// ---------- Ucapan ----------
 	CreateWish(ctx context.Context, arg CreateWishParams) (Wish, error)
+	DeleteGiftRegistryItem(ctx context.Context, arg DeleteGiftRegistryItemParams) (int64, error)
 	DeleteMediaAsset(ctx context.Context, arg DeleteMediaAssetParams) (int64, error)
 	DeleteSectionsByInvitation(ctx context.Context, invitationID uuid.UUID) error
 	// Hanguskan semua kode lama (setup ulang / disable TOTP).
@@ -138,6 +149,7 @@ type Querier interface {
 	GetAuditChainHead(ctx context.Context) (string, error)
 	GetBlast(ctx context.Context, id uuid.UUID) (WaBlast, error)
 	GetBlastRecipient(ctx context.Context, id uuid.UUID) (WaBlastRecipient, error)
+	GetGiftRegistryItem(ctx context.Context, id uuid.UUID) (GiftRegistryItem, error)
 	GetGuestByID(ctx context.Context, id uuid.UUID) (Guest, error)
 	// Resolusi token QR mentah -> tamu (hash SHA-256 dicari di DB). Unik global
 	// via guests_qr_token_uidx.
@@ -220,6 +232,9 @@ type Querier interface {
 	ListDueExpiredOrders(ctx context.Context, limit int32) ([]Order, error)
 	// Reservasi yang kedaluwarsa dan belum dikonfirmasi — untuk penyapu (sweeper).
 	ListExpiredReservations(ctx context.Context, limit int32) ([]MediaAsset, error)
+	ListGiftRegistryItems(ctx context.Context, invitationID uuid.UUID) ([]GiftRegistryItem, error)
+	// Kunci anti-duplikat untuk impor CSV: nama ternormalisasi yang sudah ada.
+	ListGuestNormalizedNames(ctx context.Context, invitationID uuid.UUID) ([]string, error)
 	ListGuestsByInvitation(ctx context.Context, arg ListGuestsByInvitationParams) ([]Guest, error)
 	ListInvitationsByOwner(ctx context.Context, arg ListInvitationsByOwnerParams) ([]Invitation, error)
 	// Dipakai validasi referensi aset di section (harus ready + milik undangan).
@@ -285,6 +300,7 @@ type Querier interface {
 	// Guard revoked: sesi yang sudah dicabut tidak bisa "naik tingkat".
 	MarkSessionTwoFA(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkWebhookProcessed(ctx context.Context, id uuid.UUID) error
+	MaxGiftRegistryPosition(ctx context.Context, invitationID uuid.UUID) (int32, error)
 	// ---------- Eksekusi refund / aktivasi manual ----------
 	// fulfilled/paid -> refunded. Guard status: tidak ada transisi keluar dari
 	// status final lain (expired/cancelled/refunded).
@@ -327,6 +343,7 @@ type Querier interface {
 	UpdateAuditChainHead(ctx context.Context, lastEntryHash string) error
 	// Tambah hitungan terkirim/gagal secara atomik (dipanggil worker per pesan).
 	UpdateBlastCounts(ctx context.Context, arg UpdateBlastCountsParams) (int64, error)
+	UpdateGiftRegistryItem(ctx context.Context, arg UpdateGiftRegistryItemParams) (GiftRegistryItem, error)
 	// Query QR check-in (PRD-v2 §5.7, sprint WA/QR).
 	// Token QR terpisah dari token undangan (kolom guests.qr_token_hash,
 	// 00012): bisa dicabut/diganti tanpa mengubah tautan undangan tamu.

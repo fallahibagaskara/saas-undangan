@@ -5,7 +5,7 @@
 	import { api, ApiError } from '../api';
 	import { attendanceLabel } from '../sections';
 	import { formatDateTime } from '../format';
-	import type { CreatedGuest, GuestDTO, RSVPDTO, WishDTO } from '../types';
+	import type { CreatedGuest, GuestDTO, GuestImportResult, RSVPDTO, WishDTO } from '../types';
 
 	interface Props {
 		invitationId: string;
@@ -28,6 +28,43 @@
 	let gGroup = $state('');
 	let saving = $state(false);
 	let formError = $state('');
+
+	let importBusy = $state(false);
+	let importError = $state('');
+	let importResult = $state<GuestImportResult | null>(null);
+
+	function downloadTemplate() {
+		const csv =
+			'nama,telepon,grup\n' +
+			'Keluarga Besar Hartono,081234567890,Keluarga\n' +
+			'Sahabat Kampus,,Teman\n';
+		const blob = new Blob([csv], { type: 'text/csv' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = 'templat-tamu.csv';
+		a.click();
+		URL.revokeObjectURL(url);
+	}
+
+	async function onImportFile(ev: Event) {
+		const input = ev.target as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		importBusy = true;
+		importError = '';
+		importResult = null;
+		try {
+			const text = await file.text();
+			importResult = await api.importGuests(invitationId, text, file.name);
+			await load();
+		} catch (err) {
+			importError = err instanceof ApiError ? err.message : 'Gagal mengimpor tamu.';
+		} finally {
+			importBusy = false;
+		}
+	}
 
 	async function load() {
 		loading = true;
@@ -171,6 +208,53 @@
 		{/if}
 	</section>
 
+	<!-- Impor tamu dari CSV -->
+	<section class="card" aria-label="Impor tamu dari CSV" style="margin-top: 1rem">
+		<h3>Impor Tamu dari CSV</h3>
+		<p class="small muted">
+			Unggah berkas .csv dengan kolom <strong>nama</strong>, <strong>telepon</strong>,
+			<strong>grup</strong> (baris pertama boleh berupa header). Maksimal 1.000 baris
+			per impor. Nama yang sudah terdaftar atau ganda di dalam berkas dilewati dan
+			dilaporkan — tidak menggagalkan baris lain. Berkas .xlsx simpan dulu sebagai
+			CSV (Save As → CSV UTF-8).
+		</p>
+		<div class="btn-row">
+			<button class="btn btn-ghost btn-sm" type="button" onclick={downloadTemplate}>
+				Unduh templat CSV
+			</button>
+			<label class="btn btn-primary btn-sm">
+				{importBusy ? 'Mengimpor…' : 'Pilih berkas CSV'}
+				<input type="file" accept=".csv,text/csv" hidden onchange={onImportFile} disabled={importBusy} />
+			</label>
+		</div>
+		{#if importError}
+			<div class="alert alert-error" role="alert" style="margin-top: 0.8rem">{importError}</div>
+		{/if}
+		{#if importResult}
+			<div class="alert alert-ok" role="status" style="margin-top: 0.8rem">
+				Impor selesai: <strong>{importResult.created} tamu ditambahkan</strong> dari
+				{importResult.total_rows} baris — {importResult.duplicates.length} duplikat
+				dilewati, {importResult.failed.length} baris gagal.
+			</div>
+			{#if importResult.duplicates.length > 0}
+				<p class="small" style="margin-top: 0.6rem"><strong>Duplikat dilewati:</strong></p>
+				<ul class="small muted">
+					{#each importResult.duplicates as d (d.row)}
+						<li>Baris {d.row}: {d.name} — {d.reason}</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if importResult.failed.length > 0}
+				<p class="small" style="margin-top: 0.6rem"><strong>Baris gagal:</strong></p>
+				<ul class="small muted">
+					{#each importResult.failed as f (f.row)}
+						<li>Baris {f.row}: {f.name ? `${f.name} — ` : ''}{f.reason}</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
+	</section>
+
 	<!-- Daftar tamu -->
 	<section class="card" aria-label="Daftar tamu" style="margin-top: 1rem">
 		<h3>Daftar Tamu ({guests.length})</h3>
@@ -311,5 +395,14 @@
 	}
 	.guest-list .chip {
 		margin-left: 0.4rem;
+	}
+	.btn-row {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+	label.btn {
+		cursor: pointer;
 	}
 </style>

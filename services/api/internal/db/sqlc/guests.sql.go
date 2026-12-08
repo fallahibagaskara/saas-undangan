@@ -188,6 +188,31 @@ func (q *Queries) GetWishByID(ctx context.Context, id uuid.UUID) (Wish, error) {
 	return i, err
 }
 
+const listGuestNormalizedNames = `-- name: ListGuestNormalizedNames :many
+SELECT normalized_name FROM guests WHERE invitation_id = $1
+`
+
+// Kunci anti-duplikat untuk impor CSV: nama ternormalisasi yang sudah ada.
+func (q *Queries) ListGuestNormalizedNames(ctx context.Context, invitationID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listGuestNormalizedNames, invitationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var normalized_name string
+		if err := rows.Scan(&normalized_name); err != nil {
+			return nil, err
+		}
+		items = append(items, normalized_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuestsByInvitation = `-- name: ListGuestsByInvitation :many
 SELECT id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash FROM guests WHERE invitation_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
 `

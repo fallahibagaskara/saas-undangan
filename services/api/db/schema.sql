@@ -452,3 +452,18 @@ CREATE INDEX admin_order_actions_order_idx ON admin_order_actions (order_id, cre
 CREATE UNIQUE INDEX admin_order_actions_pending_one_uidx
 ON admin_order_actions (order_id, kind) WHERE status = 'pending';
 
+CREATE TABLE gift_registry_items (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    invitation_id   uuid NOT NULL REFERENCES invitations (id) ON DELETE CASCADE,
+    name            text NOT NULL,
+    estimated_price bigint, -- rupiah; NULL = harga tidak ditampilkan
+    store_url       text NOT NULL DEFAULT '',
+    note            text NOT NULL DEFAULT '',
+    position        int NOT NULL DEFAULT 0,
+    claim_name      text, -- nama tamu pengklaim; NULL = belum diklaim. HANYA untuk owner.
+    claimed_at      timestamptz,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX gift_registry_items_inv_idx ON gift_registry_items (invitation_id, position, created_at);
+

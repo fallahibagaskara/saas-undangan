@@ -86,6 +86,20 @@ type Gift struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type GiftRegistryItem struct {
+	ID             uuid.UUID  `json:"id"`
+	InvitationID   uuid.UUID  `json:"invitation_id"`
+	Name           string     `json:"name"`
+	EstimatedPrice *int64     `json:"estimated_price"`
+	StoreUrl       string     `json:"store_url"`
+	Note           string     `json:"note"`
+	Position       int32      `json:"position"`
+	ClaimName      *string    `json:"claim_name"`
+	ClaimedAt      *time.Time `json:"claimed_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type Guest struct {
 	ID             uuid.UUID  `json:"id"`
 	InvitationID   uuid.UUID  `json:"invitation_id"`

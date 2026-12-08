@@ -28,6 +28,10 @@ WHERE id = $1 AND invitation_id = $3;
 -- name: ListGuestsByInvitation :many
 SELECT * FROM guests WHERE invitation_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3;
 
+-- name: ListGuestNormalizedNames :many
+-- Kunci anti-duplikat untuk impor CSV: nama ternormalisasi yang sudah ada.
+SELECT normalized_name FROM guests WHERE invitation_id = $1;
+
 -- name: CountGuestsByInvitation :one
 SELECT count(*) FROM guests WHERE invitation_id = $1;
 

@@ -86,6 +86,11 @@ func bodyLimit(next http.Handler) http.Handler {
 			if strings.HasPrefix(r.URL.Path, "/v1/auth/") {
 				limit = 32 << 10
 			}
+			if strings.HasSuffix(r.URL.Path, "/guests/import") {
+				// Impor CSV tamu: isi berkas dikirim sebagai teks JSON
+				// (maks 1000 baris ditegakkan di lapisan layanan).
+				limit = 2 << 20
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)

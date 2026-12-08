@@ -54,6 +54,8 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/public/{slug}/wishes", h.listWishes)
 	r.Post("/v1/public/{slug}/rsvp", h.submitRSVP)
 	r.Post("/v1/public/{slug}/wishes", h.submitWish)
+	r.Get("/v1/public/{slug}/gift-registry", h.listRegistry)
+	r.Post("/v1/public/{slug}/gift-registry/{itemID}/claim", h.claimRegistry)
 }
 
 func (h *Handler) log() *slog.Logger {
@@ -316,6 +318,64 @@ func (h *Handler) submitWish(w http.ResponseWriter, r *http.Request) {
 		"status":  "review",
 		"message": "Ucapanmu masuk antrean review dan akan tampil setelah disetujui.",
 	})
+}
+
+// listRegistry mengembalikan Gift Registry publik: nama barang, harga
+// perkiraan, tautan toko, catatan, dan status klaim. Nama tamu pengklaim
+// TIDAK PERNAH disertakan (data pribadi).
+func (h *Handler) listRegistry(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	inv, err := h.Invitations.LoadPublishedBySlug(r.Context(), slug)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	items, err := h.Invitations.ListRegistryPublic(r.Context(), inv)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "gagal memuat daftar hadiah"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+}
+
+// claimRegistry menerima klaim "akan dibeli" dari tamu. Respons hanya
+// menyebut status klaim — tidak pernah siapa pengklaimnya.
+func (h *Handler) claimRegistry(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	inv, err := h.Invitations.LoadPublishedBySlug(r.Context(), slug)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !h.limiter.Allow(inv.ID.String() + "|g|" + clientIP(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "terlalu banyak percobaan, coba lagi sebentar"})
+		return
+	}
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemID"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id barang tidak valid"})
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body bukan JSON valid"})
+		return
+	}
+	if err := h.Invitations.ClaimRegistryPublic(r.Context(), inv, itemID, in.Name); err != nil {
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "tidak ditemukan"):
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": msg})
+		case strings.Contains(msg, "sudah diklaim"):
+			writeJSON(w, http.StatusConflict, map[string]any{"error": msg})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": msg})
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": itemID.String(), "claimed": true})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

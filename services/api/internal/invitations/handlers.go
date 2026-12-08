@@ -212,6 +212,41 @@ func RegisterRoutes(api huma.API, svc *Service) {
 		Summary:     "Daftar kehadiran (tamu yang sudah check-in) + hitungan",
 		Tags:        []string{"invitations"},
 	}, h.listCheckins)
+	huma.Register(api, huma.Operation{
+		OperationID: "createGiftRegistryItem",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/gift-registry",
+		Summary:     "Tambah barang ke Gift Registry undangan",
+		Tags:        []string{"invitations"},
+	}, h.createRegistryItem)
+	huma.Register(api, huma.Operation{
+		OperationID: "listGiftRegistryItems",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/gift-registry",
+		Summary:     "Daftar Gift Registry undangan (termasuk nama pengklaim)",
+		Tags:        []string{"invitations"},
+	}, h.listRegistryItems)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateGiftRegistryItem",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/gift-registry/{itemId}",
+		Summary:     "Ubah barang Gift Registry (clear_claim melepas klaim tamu)",
+		Tags:        []string{"invitations"},
+	}, h.updateRegistryItem)
+	huma.Register(api, huma.Operation{
+		OperationID: "deleteGiftRegistryItem",
+		Method:      "DELETE",
+		Path:        "/v1/invitations/{id}/gift-registry/{itemId}",
+		Summary:     "Hapus barang dari Gift Registry",
+		Tags:        []string{"invitations"},
+	}, h.deleteRegistryItem)
+	huma.Register(api, huma.Operation{
+		OperationID: "importGuests",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/guests/import",
+		Summary:     "Impor tamu dari berkas CSV (validasi per baris + laporan duplikat/gagal)",
+		Tags:        []string{"invitations"},
+	}, h.importGuests)
 }
 
 type handlers struct {
