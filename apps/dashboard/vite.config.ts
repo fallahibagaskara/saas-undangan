@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Dashboard SPA — Vite + Svelte 5 (bukan SvelteKit).
@@ -9,23 +9,44 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 // API dev default: http://127.0.0.1:18080 (lihat services/api .env HTTP_ADDR).
 const API_TARGET = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:18080';
 
+// API mewajibkan header Origin se-host dengan Host untuk setiap mutasi
+// (middleware originCheck). changeOrigin mengganti Host ke target API,
+// tapi Origin dari browser tetap menunjuk origin dev (mis.
+// http://localhost:5173), sehingga mutasi lewat proxy ditolak 403
+// "origin tidak diizinkan". Hook proxyReq di bawah menyelaraskan Origin
+// ke target API agar se-host dengan Host, meniru kondisi produksi yang
+// memang satu origin. Ini hanya konfigurasi proxy dev/preview —
+// perilaku API dan produksi tidak berubah.
+function apiProxy(): ProxyOptions {
+	return {
+		target: API_TARGET,
+		changeOrigin: true,
+		configure: (proxy) => {
+			proxy.on('proxyReq', (proxyReq) => {
+				proxyReq.setHeader('origin', API_TARGET);
+			});
+		}
+	};
+}
+
 export default defineConfig({
 	plugins: [svelte()],
 	server: {
 		port: 5173,
 		proxy: {
-			'/v1': { target: API_TARGET, changeOrigin: true },
-			'/media': { target: API_TARGET, changeOrigin: true },
-			'/i/': { target: API_TARGET, changeOrigin: true },
-			'/openapi.json': { target: API_TARGET, changeOrigin: true }
+			'/v1': apiProxy(),
+			'/media': apiProxy(),
+			'/i/': apiProxy(),
+			'/openapi.json': apiProxy()
 		}
 	},
 	preview: {
 		port: 4173,
 		proxy: {
-			'/v1': { target: API_TARGET, changeOrigin: true },
-			'/media': { target: API_TARGET, changeOrigin: true },
-			'/i/': { target: API_TARGET, changeOrigin: true }
+			'/v1': apiProxy(),
+			'/media': apiProxy(),
+			'/i/': apiProxy(),
+			'/openapi.json': apiProxy()
 		}
 	}
 });
