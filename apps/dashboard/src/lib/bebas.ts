@@ -167,11 +167,40 @@ export const PEMISAH_STYLE_OPTIONS: FieldOption[] = [
 	{ value: 'titik', label: 'Titik-titik' }
 ];
 
-/** Lebar efektif stiker (%) per size — perkiraan pratinjau editor saja. */
+/**
+ * Lebar efektif stiker ORNAMEN (%) per size — cerminan persis peta
+ * server (render.bandStickerWidthPct = invitations.stickerWidthPct):
+ * renderer menggambar stiker ornamen selebar persen ini dan validator
+ * menolak x + lebar efektif > 100, jadi jepitan UI harus sama persis.
+ */
 export const STIKER_EFF_W: Record<string, number> = {
-	kecil: 16,
-	sedang: 28,
-	besar: 44
+	kecil: 30,
+	sedang: 55,
+	besar: 85
+};
+
+/** Tinggi px karakter per size di server (render.CharacterSizePx). */
+const CHAR_SIZE_PX: Record<string, number> = { kecil: 96, sedang: 144, besar: 208 };
+/** Lebar bidang nominal server (invitations.bandNominalWidthPx). */
+const BAND_NOMINAL_W_PX = 520;
+
+/**
+ * Lebar efektif stiker POSE (%) — server menilainya BUKAN dari persen
+ * tetap: renderer menggambar pose dalam px (tinggi CharacterSizePx,
+ * rasio SVG 220/260) dan validator menghitung lebar efektifnya sebagai
+ * CharacterSizePx(size) × (220/260) / 520 × 100 (invitations.bebas
+ * effWidthPct). Cerminan rumus yang sama di sini: ≈15,6 / 23,4 / 33,8 —
+ * jauh lebih ramping daripada stiker ornamen pada size yang sama.
+ */
+function poseEffW(size: string): number {
+	const px = CHAR_SIZE_PX[size] ?? CHAR_SIZE_PX.sedang;
+	return ((px * (220 / 260)) / BAND_NOMINAL_W_PX) * 100;
+}
+
+export const POSE_EFF_W: Record<string, number> = {
+	kecil: poseEffW('kecil'),
+	sedang: poseEffW('sedang'),
+	besar: poseEffW('besar')
 };
 
 export const KIND_LABELS: Record<BebasKind, string> = {
@@ -192,9 +221,12 @@ export function minWidth(el: BebasElement): number {
 	return el.kind === 'tombol' ? BAND_MIN_W_TOMBOL : BAND_MIN_W;
 }
 
-/** Lebar efektif elemen (%) — stiker dari enum size, sisanya dari w. */
+/** Lebar efektif elemen (%) — stiker dari enum size (pose ≠ ornamen), sisanya dari w. */
 export function effWidth(el: BebasElement): number {
-	if (el.kind === 'stiker') return STIKER_EFF_W[el.size ?? 'sedang'] ?? 28;
+	if (el.kind === 'stiker') {
+		const size = el.size ?? 'sedang';
+		return el.pose ? (POSE_EFF_W[size] ?? POSE_EFF_W.sedang) : (STIKER_EFF_W[size] ?? STIKER_EFF_W.sedang);
+	}
 	return typeof el.w === 'number' ? el.w : BAND_MIN_W;
 }
 
