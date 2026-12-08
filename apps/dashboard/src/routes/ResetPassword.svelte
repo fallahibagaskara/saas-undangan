@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { link, push, querystring } from 'svelte-spa-router';
+	import { link, push, querystring } from '../lib/router';
 	import AuthLayout from '../lib/components/AuthLayout.svelte';
 	import { api, ApiError } from '../lib/api';
 

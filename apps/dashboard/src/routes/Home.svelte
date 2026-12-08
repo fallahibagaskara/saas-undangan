@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { link } from 'svelte-spa-router';
+	import { link } from '../lib/router';
 	import Checklist, { type Step } from '../lib/components/Checklist.svelte';
 	import { api, ApiError } from '../lib/api';
 	import { user } from '../lib/session';

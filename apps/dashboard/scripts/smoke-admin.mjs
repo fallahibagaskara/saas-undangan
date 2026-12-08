@@ -95,7 +95,7 @@ const bundlePath = join(DASH, 'dist', 'assets', assets[0]);
 console.log('bundle:', assets[0]);
 
 const dom = new JSDOM(`<!doctype html><html><head></head><body><div id="app"></div></body></html>`, {
-	url: BASE + '/#' + ROUTE,
+	url: BASE + ROUTE,
 	pretendToBeVisual: true
 });
 const { window } = dom;

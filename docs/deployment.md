@@ -135,6 +135,17 @@ caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy
 ```
 
+**Routing dashboard = URL bersih (History API).** Dashboard tidak lagi
+memakai URL hash (`/#/...`): rute seperti `/acara` dan `/design/<id>`
+adalah path server sungguhan. Karena itu blok fallback SPA di Caddyfile
+(`try_files {path} /index.html` pada handle terakhir) bersifat **wajib** —
+tanpanya refresh/deep-link ke rute dashboard akan 404. Urutan blok
+`handle` juga wajib dipertahankan: `/v1/*`, `/i/*`, `/media/*` diproksi
+ke Go **lebih dulu**, baru sisanya jatuh ke fallback SPA, agar undangan
+publik dan API tidak tertelan fallback. Caddyfile di repo sudah berpola
+begitu; cukup jalankan `caddy validate` di VPS (biner Caddy tidak tersedia
+di VM pengembangan).
+
 ## 8. Backup
 
 ```bash

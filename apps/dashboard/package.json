@@ -23,7 +23,6 @@
   },
   "description": "Dashboard customer SaaS Undangan Digital — Vite + Svelte 5 SPA",
   "dependencies": {
-    "qrcode": "1.5.4",
-    "svelte-spa-router": "^4.0.1"
+    "qrcode": "1.5.4"
   }
 }

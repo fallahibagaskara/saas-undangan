@@ -2,7 +2,7 @@
      dan QR check-in (masing-masing sub-tab). -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { link } from 'svelte-spa-router';
+	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
 	import GuestManager from '../lib/components/GuestManager.svelte';
 	import BlastPanel from '../lib/components/BlastPanel.svelte';

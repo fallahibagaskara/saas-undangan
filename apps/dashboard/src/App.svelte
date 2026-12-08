@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { ComponentType } from 'svelte';
-	import Router, { location, push } from 'svelte-spa-router';
-	import wrap from 'svelte-spa-router/wrap';
+	import Router from './lib/Router.svelte';
+	import { location, push, wrap } from './lib/router';
 	import ShellPage from './lib/components/ShellPage.svelte';
 	import { loadSession, sessionState, isAuthed, user } from './lib/session';
 	import Login from './routes/Login.svelte';
@@ -24,26 +23,25 @@
 	// Halaman publik (auth) — tidak butuh sesi.
 	const AUTH_PAGES = ['/masuk', '/daftar', '/lupa-password', '/reset-password', '/verifikasi-email'];
 
-	// svelte-spa-router v4 mengetikkan component sebagai ComponentType kelas
-	// (Svelte 4); komponen Svelte 5 di-cast di sini — runtime-nya didukung
-	// (router v4 kompatibel Svelte 5), hanya tipenya yang belum diperbarui.
-	const ShellPageComponent = ShellPage as unknown as ComponentType;
+	// Router History API internal (lib/router.ts + lib/Router.svelte) —
+	// URL bersih tanpa '#'. Halaman terproteksi dibungkus ShellPage; guard
+	// sesi di efek lokasi di bawah.
 	const routes = {
 		'/masuk': Login,
 		'/daftar': Register,
 		'/lupa-password': ForgotPassword,
 		'/reset-password': ResetPassword,
 		'/verifikasi-email': VerifyEmail,
-		'/': wrap({ component: ShellPageComponent, props: { page: Home } }),
-		'/paket': wrap({ component: ShellPageComponent, props: { page: Packages } }),
-		'/acara': wrap({ component: ShellPageComponent, props: { page: Events } }),
-		'/design': wrap({ component: ShellPageComponent, props: { page: Design } }),
-		'/design/:id': wrap({ component: ShellPageComponent, props: { page: Editor } }),
-		'/tamu': wrap({ component: ShellPageComponent, props: { page: Guests } }),
-		'/hadiah': wrap({ component: ShellPageComponent, props: { page: Gifts } }),
-		'/pengaturan': wrap({ component: ShellPageComponent, props: { page: Settings } }),
-		'/admin': wrap({ component: ShellPageComponent, props: { page: Admin } }),
-		'*': wrap({ component: ShellPageComponent, props: { page: NotFound } })
+		'/': wrap({ component: ShellPage, props: { page: Home } }),
+		'/paket': wrap({ component: ShellPage, props: { page: Packages } }),
+		'/acara': wrap({ component: ShellPage, props: { page: Events } }),
+		'/design': wrap({ component: ShellPage, props: { page: Design } }),
+		'/design/:id': wrap({ component: ShellPage, props: { page: Editor } }),
+		'/tamu': wrap({ component: ShellPage, props: { page: Guests } }),
+		'/hadiah': wrap({ component: ShellPage, props: { page: Gifts } }),
+		'/pengaturan': wrap({ component: ShellPage, props: { page: Settings } }),
+		'/admin': wrap({ component: ShellPage, props: { page: Admin } }),
+		'*': wrap({ component: ShellPage, props: { page: NotFound } })
 	};
 
 	let ready = $state(false);

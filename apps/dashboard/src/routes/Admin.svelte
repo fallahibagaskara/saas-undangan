@@ -5,7 +5,7 @@
      tanpa itu server menjawab 403 di semua route /v1/admin/*. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { link } from 'svelte-spa-router';
+	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
 	import { user } from '../lib/session';
 	import type { AdminStats } from '../lib/types';

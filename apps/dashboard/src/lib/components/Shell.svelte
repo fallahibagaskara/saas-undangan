@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { link, location } from 'svelte-spa-router';
+	import { link, location } from '../router';
 	import { user, logout } from '../session';
-	import { push } from 'svelte-spa-router';
+	import { push } from '../router';
 
 	interface Props {
 		children?: Snippet;

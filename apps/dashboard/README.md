@@ -25,12 +25,20 @@ QR Check-in** (sprint ini).
 - Navigasi maksimal 6 menu datar (Beranda, Acara, Design, Tamu, Hadiah,
   Pengaturan) — antitesis dashboard Viding yang gemuk (design-direction.md).
   Transaksi/invoice masuk Pengaturan → Pembayaran (halaman Paket & Pesanan).
-- Routing: **svelte-spa-router** (hash-based — aman disajikan sebagai file
-  statis). `wrap()` dipakai untuk membungkus halaman terproteksi dengan
-  `ShellPage`; guard sesi via `$effect` lokasi di `App.svelte`. `ShellPage`
-  meneruskan `params` router ke halaman (wajib untuk rute dinamis
-  `/design/:id` — tanpanya `id` undefined dan API menjawab "validation
-  failed"; bug ini sempat lolos lalu diperbaiki di sprint Editor).
+- Routing: **router History API internal** (`src/lib/router.ts` +
+  `src/lib/Router.svelte`) — URL bersih tanpa `#` (`/masuk`, `/acara`,
+  `/design/<id>`). Permukaan API-nya meniru svelte-spa-router lama (store
+  `location`/`querystring`, `push()`, action `link`, `wrap()`), jadi
+  halaman tidak berubah logika. Refresh/deep-link aman karena server
+  menyajikan fallback `index.html` (Vite dev/preview bawaan; Caddy di
+  produksi — blok `/v1/*`, `/i/*`, `/media/*` tetap diproksi ke Go lebih
+  dulu). URL hash lama (`/#/tamu`) dialihkan sekali ke path bersihnya
+  saat router dimuat. `wrap()` dipakai untuk membungkus halaman
+  terproteksi dengan `ShellPage`; guard sesi via `$effect` lokasi di
+  `App.svelte`. `ShellPage` meneruskan `params` router ke halaman (wajib
+  untuk rute dinamis `/design/:id` — tanpanya `id` undefined dan API
+  menjawab "validation failed"; bug ini sempat lolos lalu diperbaiki di
+  sprint Editor).
 - Brand: Hijau Pinus `#1E4D3B`, Emas Sampanye `#C6A15B`, Krem Gading
   `#FAF6EF`, Sogan `#7A4A2B`; font Plus Jakarta Sans (UI) + Fraunces
   (display) — saat ini via Google Fonts `<link>` (produksi: self-host WOFF2
@@ -221,6 +229,30 @@ mengarahkan customer biasa pulang; penegakan sesungguhnya di server).
   `sela-dimas-qa2` tersuspensi (terbukti di audit log). Undangan itu kemudian
   di-resume lagi via API agar fixture smoke editor (`Terbit`) tetap hijau —
   ordernya tetap `refunded` (keadaan QA, bukan produksi).
+
+## URL bersih — migrasi dari hash routing (8 Des 2026)
+
+- Router `svelte-spa-router` (hash) diganti router History API internal;
+  dependensi `svelte-spa-router` dilepas dari `package.json`.
+- `npm run check` 0 error 0 warning; `npm run build` bersih.
+- Fallback SPA dibuktikan via curl untuk **semua** rute (15 pola termasuk
+  `/design/<id>` dan rute ngawur) di Vite dev **dan** `vite preview`:
+  semua 200 + `index.html`. Lewat proxy preview yang sama: `/v1/me` →
+  401 JSON dari API, `/i/sela-dimas-qa2` → 200 HTML undangan render Go
+  (38.825 byte, bukan index.html), `/media/<acak>` → 404 dari Go —
+  fallback tidak menelan API/undangan/media.
+- Runtime jsdom (0 error JS): smoke `guest` (→ login), `authed` Beranda +
+  `/paket`, `editor` `/design`, `/design/<id>` (deep-link langsung, 5 tab
+  + pratinjau), `/tamu`, dan panel Blast/QR — semua probe hijau.
+- Uji navigasi khusus: deep-link `/acara` (authed) tampil; klik menu
+  sidebar → `pushState` ke `/design` tanpa muat ulang; tombol back
+  (popstate) kembali ke `/acara`; guest deep-link `/acara` dipantulkan
+  guard ke `/masuk` (URL ikut berubah); customer membuka `/admin`
+  dipantulkan ke `/`; URL lama `/#/tamu` dialihkan ke `/tamu` dan halaman
+  Tamu tampil.
+- Caddyfile produksi: pola sudah benar (proxy dulu, fallback terakhir) —
+  hanya ditambah komentar penegas + catatan di `docs/deployment.md`;
+  `caddy validate` tetap langkah di VPS (biner Caddy tidak ada di VM dev).
 
 ## Yang BELUM teruji live / belum tersedia
 

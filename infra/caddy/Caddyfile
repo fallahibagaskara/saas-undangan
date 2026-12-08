@@ -36,6 +36,9 @@ app.platform.id {
 	}
 
 	# Dashboard SPA (build Vite): file statis; SPA fallback ke index.html.
+	# WAJIB: dashboard memakai URL bersih (History API), jadi refresh /
+	# deep-link ke /acara, /design/<id>, dst. mendarat di sini — tanpa
+	# fallback ini rute-rute itu 404.
 	handle {
 		root * /opt/saas-undangan/dashboard
 		try_files {path} /index.html

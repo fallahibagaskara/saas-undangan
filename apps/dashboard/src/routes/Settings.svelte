@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { link, push } from 'svelte-spa-router';
+	import { link, push } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
 	import { user, logout } from '../lib/session';
 

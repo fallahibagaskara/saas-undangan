@@ -36,7 +36,7 @@ const assets = readdirSync(join(DASH, 'dist', 'assets')).filter((f) => /^index-.
 if (assets.length !== 1) throw new Error(`bundle tidak unik: ${assets.join(', ')}`);
 
 const dom = new JSDOM(`<!doctype html><html><head></head><body><div id="app"></div></body></html>`, {
-	url: BASE + '/#/tamu',
+	url: BASE + '/tamu',
 	pretendToBeVisual: true
 });
 const { window } = dom;

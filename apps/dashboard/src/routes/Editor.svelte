@@ -4,7 +4,7 @@
      di dalam iframe srcdoc — BUKAN renderer kedua di Svelte. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { link } from 'svelte-spa-router';
+	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
 	import { MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, eventKindLabel, sectionLabel } from '../lib/sections';
 	import { formatDateTime } from '../lib/format';

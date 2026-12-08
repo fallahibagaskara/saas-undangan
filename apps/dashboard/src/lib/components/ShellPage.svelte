@@ -4,7 +4,7 @@
 
 	// Pembungkus halaman terproteksi: Shell (sidebar/bottom bar) + halaman.
 	// Guard sesi ditangani App.svelte (efek lokasi) — komponen ini murni layout.
-	// `params` dari svelte-spa-router (cth. {id} untuk /design/:id) diteruskan
+	// `params` dari router internal (cth. {id} untuk /design/:id) diteruskan
 	// ke halaman agar rute dinamis menerima prop-nya.
 	interface Props {
 		page: Component;

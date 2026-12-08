@@ -3,7 +3,7 @@
      undangan, tombol "Buat undangan" memanggil POST /v1/invitations. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { link } from 'svelte-spa-router';
+	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
 	import { formatDateTime } from '../lib/format';
 	import type { InvitationDTO, OrderDTO } from '../lib/types';
