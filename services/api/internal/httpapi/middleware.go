@@ -62,13 +62,84 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 
 // ---------- header keamanan ----------
 
+// apiCSP adalah kebijakan untuk API dan semua jalur non-publik: respons
+// JSON/teks tidak pernah butuh memuat sumber daya apa pun, jadi semuanya
+// ditolak. JANGAN terapkan kebijakan ini ke halaman HTML.
+const apiCSP = "default-src 'none'; frame-ancestors 'none'"
+
+// publicInvitationCSP adalah kebijakan khusus halaman undangan publik
+// (/i/*). Snapshot undangan adalah SATU berkas HTML mandiri yang dirender
+// server dari template tepercaya (render/templates/invitation.tmpl) dengan
+// konten pengguna ter-escape kontekstual (html/template) — gaya dan
+// perilakunya HIDUP di dalam berkas itu. Menerapkan apiCSP ke jalur ini
+// adalah bug lapangan 2026-12-08: halaman terbitan tersaji putih polos
+// dan tombol "Buka Undangan" mati, karena browser memblokir style/script
+// inline snapshot. Tiap direktif di bawah diturunkan dari kebutuhan NYATA
+// template (diaudit baris per baris; test csp_flow_test.go mem-parse
+// snapshot terbitan dan menguji silang kebijakan ini):
+//
+//   - default-src 'none': basis tolak — semua kebutuhan dinyatakan eksplisit.
+//   - script-src 'unsafe-inline': hanya dua blok <script> inline bawaan
+//     template (penanda kelas js/locked + skrip interaksi). TIDAK ADA
+//     script eksternal. 'unsafe-inline' aman di sini karena tidak ada
+//     jalur injeksi: seluruh data pengguna masuk lewat html/template.
+//   - style-src 'unsafe-inline': satu blok <style> inline + atribut
+//     style="" di seluruh template; tidak ada stylesheet eksternal.
+//   - img-src 'self': semua gambar adalah aset sendiri — AssetURL selalu
+//     mengembalikan "/media/{storageKey}" (galeri, foto cover/mempelai,
+//     poster video). Gambar eksternal tidak pernah dirender.
+//   - media-src 'self' https:: video adalah aset /media/ sendiri ('self'),
+//     TETAPI <audio> musik latar memakai invitation_data.musicUrl yang
+//     skema JSON-nya memaksa ^https:// di host ARBITRER pilihan pemilik
+//     undangan (tautan MP3 sah miliknya) — host tidak bisa dienumerasi,
+//     jadi sumber skema https: diperlukan. http:// sudah ditolak validasi.
+//   - frame-src https://www.youtube-nocookie.com: satu-satunya <iframe>
+//     yang bisa diterbitkan renderer adalah embed livestream, dan
+//     youtubeEmbedURL selalu menulis ulang URL pengguna (host di-allowlist)
+//     menjadi https://www.youtube-nocookie.com/embed/{id}.
+//   - connect-src 'self': fetch() skrip snapshot hanya menuju API publik
+//     same-origin (/v1/public/{slug}/rsvp|wishes|gift-registry).
+//   - font-src 'none': snapshot hanya menyebut NAMA font-family; tidak
+//     ada @font-face dan tidak ada webfont yang dimuat.
+//   - object-src 'none' + base-uri 'none': tidak ada plugin/<base>;
+//     pengerasan terhadap markup sisipan.
+//   - form-action 'none': kedua form (RSVP, ucapan) SELALU dicegat skrip
+//     inline (preventDefault + fetch) — submit natif tidak boleh
+//     menavigasi ke mana pun.
+//   - frame-ancestors 'self': undangan publik tidak perlu dibingkai
+//     lintas-origin (proteksi clickjacking/framing liar tetap ada),
+//     tetapi same-origin tetap boleh. Preview editor TIDAK membingkai
+//     /i/* — ia menyuntikkan HTML render lewat srcdoc — jadi keputusan
+//     ini tidak memengaruhi fitur apa pun. Pasangan legacy-nya
+//     X-Frame-Options: SAMEORIGIN (bukan DENY).
+const publicInvitationCSP = "default-src 'none'; " +
+	"script-src 'unsafe-inline'; " +
+	"style-src 'unsafe-inline'; " +
+	"img-src 'self'; " +
+	"media-src 'self' https:; " +
+	"frame-src https://www.youtube-nocookie.com; " +
+	"connect-src 'self'; " +
+	"font-src 'none'; " +
+	"object-src 'none'; " +
+	"base-uri 'none'; " +
+	"form-action 'none'; " +
+	"frame-ancestors 'self'"
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/i/") {
+			// Halaman publik undangan: dokumen HTML mandiri — CSP-nya
+			// sendiri (lihat publicInvitationCSP). Penyaji publik
+			// (internal/public) tidak menimpa header ini.
+			h.Set("Content-Security-Policy", publicInvitationCSP)
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			h.Set("Content-Security-Policy", apiCSP)
+			h.Set("X-Frame-Options", "DENY")
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			// Respons API tidak pernah boleh di-cache (pelajaran insiden panel proyek riset).
 			h.Set("Cache-Control", "no-store")
