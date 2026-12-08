@@ -2,6 +2,7 @@ package validate
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,78 @@ func TestValidateSection(t *testing.T) {
 	}
 	if err := ValidateSection("mixed-gallery", json.RawMessage(`{"items":[{"kind":"foto","assetId":"123e4567-e89b-12d3-a456-426614174000"}]}`)); err != nil {
 		t.Fatalf("mixed-gallery valid ditolak: %v", err)
+	}
+}
+
+// Fase A editor (design/editor-evolution.md §3): objek display bersama +
+// eyebrow/heading. Skema menerima yang sah, menolak nilai liar; config
+// lama tanpa display tetap valid (kompatibilitas mundur snapshot lama).
+func TestValidateSectionDisplayFaseA(t *testing.T) {
+	full := `{"align":"kiri","spacing":"longgar","titleSize":"besar","accent":"sogan","surface":"kartu","ornament":"ringan"}`
+	if err := ValidateSection("couple", json.RawMessage(`{"showParents":true,"display":`+full+`}`)); err != nil {
+		t.Fatalf("couple + display lengkap harus valid: %v", err)
+	}
+	if err := ValidateSection("gallery", json.RawMessage(`{"assetIds":[],"display":{"align":"tengah"}}`)); err != nil {
+		t.Fatalf("gallery + display sebagian harus valid: %v", err)
+	}
+	if err := ValidateSection("cover", json.RawMessage(`{"latar":"ornamen","display":{"spacing":"rapat","ornament":"sembunyi"}}`)); err != nil {
+		t.Fatalf("cover + display harus valid: %v", err)
+	}
+	// Kompatibilitas mundur: config pra-Fase A (tanpa display) tetap sah.
+	if err := ValidateSection("couple", json.RawMessage(`{"showParents":true,"layout":"potret"}`)); err != nil {
+		t.Fatalf("config lama tanpa display harus tetap valid: %v", err)
+	}
+	// Nilai liar: enum di luar daftar.
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"align":"miring"}}`)); err == nil {
+		t.Fatal("display.align di luar enum harus ditolak")
+	}
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"spacing":"jauh"}}`)); err == nil {
+		t.Fatal("display.spacing di luar enum harus ditolak")
+	}
+	// Nilai liar: hex bebas sebagai accent (inti larangan Fase A —
+	// accent hanya KUNCI swatch, tidak pernah warna mentah).
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"accent":"#7A4A2B"}}`)); err == nil {
+		t.Fatal("display.accent berupa hex bebas harus ditolak")
+	}
+	// Nilai liar: kunci swatch di luar slot yang dikenal.
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"accent":"ungu"}}`)); err == nil {
+		t.Fatal("display.accent di luar enum kunci harus ditolak")
+	}
+	// Nilai liar: properti asing / CSS mentah di dalam display.
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"css":"color:red"}}`)); err == nil {
+		t.Fatal("properti asing di display harus ditolak")
+	}
+	if err := ValidateSection("couple", json.RawMessage(`{"display":{"fontSize":42}}`)); err == nil {
+		t.Fatal("properti numerik bebas di display harus ditolak")
+	}
+	// display bukan objek.
+	if err := ValidateSection("couple", json.RawMessage(`{"display":"kartu"}`)); err == nil {
+		t.Fatal("display bukan objek harus ditolak")
+	}
+}
+
+func TestValidateSectionEyebrowHeadingFaseA(t *testing.T) {
+	if err := ValidateSection("couple", json.RawMessage(`{"eyebrow":"Mempelai","heading":"Dua Hati, Satu Tujuan"}`)); err != nil {
+		t.Fatalf("eyebrow/heading di couple harus valid: %v", err)
+	}
+	if err := ValidateSection("closing", json.RawMessage(`{"text":"Terima kasih","eyebrow":"Penutup","heading":"Sampai Jumpa"}`)); err != nil {
+		t.Fatalf("eyebrow/heading di closing harus valid: %v", err)
+	}
+	long81 := `{"heading":"` + strings.Repeat("a", 81) + `"}`
+	if err := ValidateSection("couple", json.RawMessage(long81)); err == nil {
+		t.Fatal("heading > 80 char harus ditolak")
+	}
+	long41 := `{"eyebrow":"` + strings.Repeat("a", 41) + `"}`
+	if err := ValidateSection("couple", json.RawMessage(long41)); err == nil {
+		t.Fatal("eyebrow > 40 char harus ditolak")
+	}
+	// Cover & character tidak berjudul section — eyebrow di sana ditolak
+	// oleh additionalProperties (mereka punya title/pose sendiri).
+	if err := ValidateSection("cover", json.RawMessage(`{"eyebrow":"Pembuka"}`)); err == nil {
+		t.Fatal("eyebrow di cover harus ditolak")
+	}
+	if err := ValidateSection("character", json.RawMessage(`{"pose":"sapa","heading":"Halo"}`)); err == nil {
+		t.Fatal("heading di character harus ditolak")
 	}
 }
 
@@ -110,6 +183,82 @@ func TestParseDesignToken(t *testing.T) {
 	}
 	if _, err := ParseDesignToken([]byte(`{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Comic Sans","body":"Plus Jakarta Sans"}}`)); err == nil {
 		t.Fatal("font di luar daftar terkurasi harus ditolak")
+	}
+}
+
+// Swatch kurasi tema (Fase A): tinggal di design token; slot tetap;
+// token lama tanpa swatches tetap valid (kompatibilitas mundur).
+// TestParseDesignTokenStrukturalV2 membuktikan token struktural
+// diferensiasi tema v2 (G1/G4/G5/G6): field baru terurai, token lama
+// mendapat default perilaku-lama, dan nilai di luar enum ditolak skema.
+func TestParseDesignTokenStrukturalV2(t *testing.T) {
+	full := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"layout":"lengkung","ornament":{"set":"siger","density":"full","placement":"penuh"},"photo":{"shape":"lengkung"},"rhythm":"panel","texture":"motif","type":{"scale":"editorial"},"radius":"soft"}`
+	tok, err := ParseDesignToken([]byte(full))
+	if err != nil {
+		t.Fatalf("token struktural v2 valid ditolak: %v", err)
+	}
+	if tok.Ornament.Placement != "penuh" || tok.Photo.Shape != "lengkung" ||
+		tok.Rhythm != "panel" || tok.Texture != "motif" || tok.Type.Scale != "editorial" {
+		t.Fatalf("token struktural terurai salah: %+v", tok)
+	}
+	// Token lama tanpa field v2: default = perilaku sebelum v2.
+	plain := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"}}`
+	tok2, err := ParseDesignToken([]byte(plain))
+	if err != nil {
+		t.Fatalf("token lama harus tetap valid: %v", err)
+	}
+	if tok2.Ornament.Placement != "cover" || tok2.Photo.Shape != "" ||
+		tok2.Rhythm != "polos" || tok2.Texture != "none" || tok2.Type.Scale != "klasik" {
+		t.Fatalf("default token lama salah (harus perilaku lama): %+v", tok2)
+	}
+	// Nilai di luar enum per sumbu harus ditolak.
+	base := `"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"}`
+	for _, bad := range []string{
+		`{` + base + `,"ornament":{"set":"siger","density":"full","placement":"acak"}}`,
+		`{` + base + `,"photo":{"shape":"segitiga"}}`,
+		`{` + base + `,"rhythm":"zigzag"}`,
+		`{` + base + `,"texture":"beludru"}`,
+		`{` + base + `,"type":{"scale":"raksasa"}}`,
+	} {
+		if _, err := ParseDesignToken([]byte(bad)); err == nil {
+			t.Fatalf("token dengan nilai enum asing harus ditolak: %s", bad)
+		}
+	}
+}
+
+func TestParseDesignTokenSwatches(t *testing.T) {
+	withSw := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"swatches":{"sogan":"#7A4A2B","redup":"#8A7360"}}`
+	tok, err := ParseDesignToken([]byte(withSw))
+	if err != nil {
+		t.Fatalf("token + swatches valid ditolak: %v", err)
+	}
+	if tok.Swatches["sogan"] != "#7A4A2B" || len(tok.Swatches) != 2 {
+		t.Fatalf("swatches terurai salah: %+v", tok.Swatches)
+	}
+	if !tok.AccentSwatchDefined("tema") || !tok.AccentSwatchDefined("sogan") || !tok.AccentSwatchDefined("redup") {
+		t.Fatal("kunci tema/sogan/redup harus terdefinisi untuk token ini")
+	}
+	if tok.AccentSwatchDefined("aksen") {
+		t.Fatal("kunci aksen tidak didefinisikan token ini — harus false")
+	}
+	// Nilai swatch bukan hex -> tolak.
+	bad := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"swatches":{"sogan":"coklat"}}`
+	if _, err := ParseDesignToken([]byte(bad)); err == nil {
+		t.Fatal("swatch bukan hex harus ditolak")
+	}
+	// Slot swatch di luar daftar tetap -> tolak (additionalProperties).
+	foreign := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"swatches":{"ungu":"#7A4A9B"}}`
+	if _, err := ParseDesignToken([]byte(foreign)); err == nil {
+		t.Fatal("slot swatch asing harus ditolak")
+	}
+	// Token lama tanpa swatches: valid, hanya "tema" yang terdefinisi.
+	plain := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"}}`
+	tok2, err := ParseDesignToken([]byte(plain))
+	if err != nil {
+		t.Fatalf("token lama tanpa swatches harus tetap valid: %v", err)
+	}
+	if !tok2.AccentSwatchDefined("tema") || tok2.AccentSwatchDefined("sogan") {
+		t.Fatal("token tanpa swatches: hanya 'tema' yang boleh terdefinisi")
 	}
 }
 

@@ -34,8 +34,8 @@
 		<h1>40 tema, semuanya sudah bisa dipakai</h1>
 		<p class="lead">
 			Kami hanya menampilkan tema yang sudah jadi — dan sekarang katalog rilis kami lengkap:
-			40 tema aktif di dashboard, masing-masing dengan palet, font, varian layout, dan radius
-			sudutnya sendiri.
+			40 tema aktif di dashboard, masing-masing dengan palet, font, radius sudut, penempatan
+			ornamen, bentuk bingkai foto, ritme latar, dan skala hurufnya sendiri.
 		</p>
 
 		<div class="chip-row" aria-label="Kategori tema">
@@ -59,7 +59,7 @@
 									<span class="badge badge-adat">Adat</span>
 								{/if}
 								<h3 style="font-size: 25px; margin-top: 12px;">{theme.name}</h3>
-								<p class="theme-meta">{theme.category} · Varian {theme.variant}</p>
+								<p class="theme-meta">{theme.category} · {theme.variant}</p>
 								<p>{theme.note}</p>
 								<div class="swatches" aria-label="Palet warna tema {theme.name}">
 									{#if theme.tokens}
@@ -80,13 +80,17 @@
 		{/each}
 
 		<p style="margin-top: 44px;">
-			<strong>Catatan jujur:</strong> palet, font, layout, dan radius semua tema di atas sudah
+			<strong>Catatan jujur:</strong> palet, font, dan radius semua tema di atas sudah
 			aktif penuh — dan seluruh set ornamen &amp; busana khas tiap tema (termasuk songket,
 			tapis, dan ukiran) kini sudah digambar asli oleh tim sebagai SVG, bukan lagi ornamen
-			garis minimal atau busana modern pinjaman.
+			garis minimal atau busana modern pinjaman. Tiap tema juga berbeda secara struktural:
+			penempatan ornamennya (di cover saja, di kepala tiap section, sebagai pembagi antar
+			section, atau keduanya), bentuk bingkai fotonya, ritme latar antar section-nya,
+			teksturnya, dan skala hurufnya — semuanya benar-benar diterapkan renderer, bukan
+			sekadar label.
 		</p>
 		<p>
-			Setiap tema adalah satu set token desain + varian layout + ornamen SVG buatan tim.
+			Setiap tema adalah satu set token desain struktural + ornamen SVG buatan tim.
 			Foto prewedding tidak pernah wajib — semua tema tetap utuh dan cantik dengan nol foto.
 		</p>
 	</div>

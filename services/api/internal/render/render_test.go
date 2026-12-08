@@ -375,6 +375,210 @@ func TestRenderSnapshotBatchTema2(t *testing.T) {
 	}
 }
 
+// snapshotV2 merakit snapshot uji diferensiasi v2: snapshot baku +
+// foto mempelai sungguhan (agar bentuk bingkai foto G4 terender).
+func snapshotV2(t *testing.T, tokenJSON string) *Snapshot {
+	t.Helper()
+	tok, err := validate.ParseDesignToken([]byte(tokenJSON))
+	if err != nil {
+		t.Fatalf("ParseDesignToken: %v", err)
+	}
+	s := testSnapshot()
+	s.Token = tok
+	s.Assets = map[string]AssetView{
+		"foto-wanita": {StorageKey: "bride.jpg", Kind: "image"},
+		"foto-pria":   {StorageKey: "groom.jpg", Kind: "image"},
+	}
+	for i := range s.Sections {
+		if s.Sections[i].Type == "couple" {
+			s.Sections[i].Config = map[string]any{
+				"showParents":       true,
+				"bridePhotoAssetId": "foto-wanita",
+				"groomPhotoAssetId": "foto-pria",
+			}
+		}
+	}
+	return s
+}
+
+// TestRenderDiferensiasiStrukturalV2 adalah bukti gelombang 1
+// diferensiasi tema v2 (research/theme-differentiation-v2.md §7.3):
+// tema perwakilan tiap keluarga — dengan token persis hasil migrasi
+// 00019 — menghasilkan snapshot yang berbeda STRUKTURAL (penempatan
+// ornamen di sepanjang halaman, bentuk bingkai foto, ritme latar,
+// tekstur, skala huruf), bukan hanya beda warna. Token lama tanpa
+// field v2 mempertahankan perilaku persis sebelum v2.
+func TestRenderDiferensiasiStrukturalV2(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	render := func(tokenJSON string) string {
+		html, size, _, err := r.RenderHTML(snapshotV2(t, tokenJSON))
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		if size > 100*1024 {
+			t.Errorf("snapshot %d byte melebihi anggaran 100 KB", size)
+		}
+		return html
+	}
+	warna := `"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#7A4A2B","muted":"#8A6B4F","accentText":"#FFFFFF"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans","script":"Great Vibes"}`
+	adat := render(`{` + warna + `,"layout":"lengkung","ornament":{"set":"siger","density":"full","placement":"penuh"},"photo":{"shape":"lengkung"},"rhythm":"panel","texture":"motif","type":{"scale":"klasik"},"radius":"soft"}`)
+	floral := render(`{` + warna + `,"layout":"lengkung","ornament":{"set":"melati","density":"full","placement":"header"},"photo":{"shape":"lengkung"},"rhythm":"selang","texture":"none","type":{"scale":"klasik"},"radius":"round"}`)
+	modern := render(`{` + warna + `,"layout":"penuh","ornament":{"set":"kota","density":"light","placement":"cover"},"photo":{"shape":"kotak"},"rhythm":"panel","texture":"none","type":{"scale":"editorial"},"radius":"sharp"}`)
+	klasik := render(`{` + warna + `,"layout":"lengkung","ornament":{"set":"surat","density":"full","placement":"pembagi"},"photo":{"shape":"bingkai-ganda"},"rhythm":"polos","texture":"kertas","type":{"scale":"klasik"},"radius":"soft"}`)
+	lama := render(`{` + warna + `,"layout":"lengkung","ornament":{"set":"siger","density":"full"},"radius":"soft"}`)
+
+	count := func(html, sub string) int { return strings.Count(html, sub) }
+
+	// G1 — penempatan ornamen: adat (penuh) memuat ornamen kepala DAN
+	// pembagi di sepanjang halaman; floral hanya kepala; klasik hanya
+	// pembagi; modern & tema lama hanya cover + penutup (2 ornamen).
+	if n := count(adat, `class="orn-head"`); n < 6 {
+		t.Errorf("adat: orn-head = %d, mau >= 6 (satu per section berkepala)", n)
+	}
+	if n := count(adat, `class="orn-divider"`); n < 6 {
+		t.Errorf("adat: orn-divider = %d, mau >= 6 (satu antar-section)", n)
+	}
+	if n := count(adat, `class="ornament"`); n < 14 {
+		t.Errorf("adat: total ornamen = %d, mau >= 14 (cover+penutup+kepala+pembagi)", n)
+	}
+	if n := count(floral, `class="orn-head"`); n < 6 {
+		t.Errorf("floral: orn-head = %d, mau >= 6", n)
+	}
+	if n := count(floral, `class="orn-divider"`); n != 0 {
+		t.Errorf("floral: orn-divider = %d, mau 0 (placement header)", n)
+	}
+	if n := count(klasik, `class="orn-divider"`); n < 6 {
+		t.Errorf("klasik: orn-divider = %d, mau >= 6", n)
+	}
+	if n := count(klasik, `class="orn-head"`); n != 0 {
+		t.Errorf("klasik: orn-head = %d, mau 0 (placement pembagi)", n)
+	}
+	for name, html := range map[string]string{"modern": modern, "lama": lama} {
+		if n := count(html, `class="ornament"`); n != 2 {
+			t.Errorf("%s: total ornamen = %d, mau tepat 2 (cover + penutup)", name, n)
+		}
+		if strings.Contains(html, "orn-head") && !strings.Contains(html, ".orn-head .ornament") {
+			t.Errorf("%s: markup orn-head bocor pada placement cover", name)
+		}
+		if strings.Contains(html, `class="orn-divider"`) {
+			t.Errorf("%s: markup orn-divider bocor pada placement cover", name)
+		}
+	}
+
+	// G4 — bentuk bingkai foto: atribut + aturan CSS bentuk per tema,
+	// dan foto mempelai memakai kelas .photo.
+	for name, tc := range map[string]struct{ html, shape string }{
+		"adat":   {adat, "lengkung"},
+		"floral": {floral, "lengkung"},
+		"modern": {modern, "kotak"},
+		"klasik": {klasik, "bingkai-ganda"},
+	} {
+		if !strings.Contains(tc.html, `data-photo="`+tc.shape+`"`) {
+			t.Errorf("%s: data-photo=%q tidak ada", name, tc.shape)
+		}
+		if !strings.Contains(tc.html, `class="photo"`) {
+			t.Errorf("%s: foto mempelai tidak memakai kelas .photo", name)
+		}
+	}
+	if !strings.Contains(adat, `html[data-photo="lengkung"] .photo{border-radius:999px 999px`) {
+		t.Error("aturan CSS bingkai lengkung tidak ada")
+	}
+	if !strings.Contains(klasik, `html[data-photo="bingkai-ganda"] .photo{box-shadow:0 0 0 4px`) {
+		t.Error("aturan CSS bingkai-ganda tidak ada")
+	}
+	// Atribut data-photo hanya diperiksa di tag <html> — string yang sama
+	// sah muncul di aturan CSS untuk tema yang memang berbentuk.
+	tagHTML := lama
+	if i := strings.Index(tagHTML, ">"); i >= 0 {
+		tagHTML = tagHTML[:i]
+	}
+	if strings.Contains(tagHTML, "data-photo=") {
+		t.Error("tema lama tidak boleh memuat atribut data-photo di <html> (perlakuan foto lama)")
+	}
+
+	// G5 — ritme & tekstur: atribut + aturan + tile motif data-URI.
+	if !strings.Contains(adat, `data-rhythm="panel"`) || !strings.Contains(adat, `section#acara`) {
+		t.Error("adat: atribut ritme panel tidak ada")
+	}
+	if !strings.Contains(floral, `data-rhythm="selang"`) ||
+		!strings.Contains(floral, `html[data-rhythm="selang"] section:nth-of-type(2n){background:var(--c-surface)}`) {
+		t.Error("floral: ritme selang tidak terender")
+	}
+	i := strings.Index(adat, "--tx-motif:")
+	if i < 0 {
+		t.Fatal("adat (tekstur motif): --tx-motif tidak ada")
+	}
+	tx := adat[i:]
+	if j := strings.Index(tx, ";"); j >= 0 {
+		tx = tx[:j]
+	}
+	if !strings.Contains(tx, `url("data:image/svg+xml,`) || !strings.Contains(tx, "%23") {
+		t.Errorf("adat: tile tekstur motif bukan data-URI SVG ter-encode: %.80s", tx)
+	}
+	if strings.Contains(tx, "var(--c-accent)") {
+		t.Error("adat: data-URI tekstur masih memuat var(--c-accent) — variabel CSS tidak berlaku di dalam url()")
+	}
+	if strings.Contains(modern, "--tx-motif:") || strings.Contains(klasik, "--tx-motif:") {
+		t.Error("tekstur none/kertas tidak boleh memuat --tx-motif")
+	}
+	if !strings.Contains(klasik, `data-texture="kertas"`) ||
+		!strings.Contains(klasik, `html[data-texture="kertas"] body{background-image:repeating-linear-gradient`) {
+		t.Error("klasik: tekstur kertas tidak terender")
+	}
+
+	// G6 — skala tipografi: variabel ukuran per skala + pola kepala
+	// editorial rata kiri.
+	if !strings.Contains(modern, "--s-h2:38px") || !strings.Contains(modern, `data-scale="editorial"`) {
+		t.Error("modern: skala editorial tidak terender")
+	}
+	if !strings.Contains(modern, `html[data-scale="editorial"] section:not(.cover){text-align:left}`) {
+		t.Error("pola kepala editorial (rata kiri) tidak ada di CSS")
+	}
+	if !strings.Contains(lama, "--s-h2:30px") || !strings.Contains(lama, "--s-cover:44px") {
+		t.Error("tema lama: skala klasik harus mempertahankan ukuran template lama persis")
+	}
+
+	// Perbedaan struktural lintas keluarga TIDAK boleh bisa dijelaskan
+	// oleh warna: penanda markup struktural adat vs modern berlawanan.
+	if adat == modern {
+		t.Fatal("snapshot adat dan modern identik — diferensiasi struktural gagal total")
+	}
+}
+
+// TestRenderKunciGulirResetPosisi mengunci perbaikan gulir sebelum
+// dibuka: kunci berlaku di html DAN body, dan skrip pembuka mereset
+// posisi gulir sejak klik (bukan hanya sesudah tirai terangkat) agar
+// tamu yang menggeser halaman di balik tirai tetap mendarat di atas.
+func TestRenderKunciGulirResetPosisi(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	html, _, _, err := r.RenderHTML(testSnapshot())
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	if !strings.Contains(html, "html.locked,html.locked body{overflow:hidden}") {
+		t.Error("kunci gulir harus mencakup body (html.locked body), bukan html saja")
+	}
+	if n := strings.Count(html, "window.scrollTo(0,0)"); n < 2 {
+		t.Errorf("window.scrollTo(0,0) muncul %d kali, mau >= 2 (sejak klik + sesudah tirai terangkat)", n)
+	}
+	i := strings.Index(html, "window.scrollTo(0,0)")
+	j := strings.Index(html, "cover.classList.add('closed')")
+	if i < 0 || j < 0 || i > j {
+		t.Error("reset gulir pertama harus terjadi SEBELUM tirai mulai terangkat (di awal handler klik)")
+	}
+	// Tirai kedap tidak regresi: latar cover terkunci tetap ada.
+	k := strings.Index(html, "html.locked .cover{")
+	if k < 0 || !strings.Contains(html[k:], "background:var(--c-bg)") {
+		t.Error("latar kedap tirai cover (perbaikan bug bertumpuk) hilang — regresi")
+	}
+}
+
 func TestRenderOG(t *testing.T) {
 	s := testSnapshot()
 	png, err := RenderOG(s)

@@ -178,6 +178,91 @@ func (v *renderView) RadiusScale() map[string]template.CSS {
 	return radiusScales["soft"]
 }
 
+// ---------- Sumbu struktural diferensiasi tema v2 (G1/G4/G5/G6) ----------
+//
+// Token struktural dari laporan theme-differentiation-v2 §7.1: tema tidak
+// lagi berbeda hanya di warna. Semua metode di bawah membaca nilai yang
+// SUDAH divalidasi enum oleh skema + diberi default aman oleh
+// ParseDesignToken; nilai asing (snapshot rusak) jatuh ke default lama
+// yang sama, tidak pernah diinterpolasi mentah ke HTML/CSS.
+
+// OrnamentPlacement mengembalikan penempatan ornamen tema (G1):
+// cover | header | pembagi | penuh.
+func (v *renderView) OrnamentPlacement() string {
+	switch v.Token.Ornament.Placement {
+	case "header", "pembagi", "penuh":
+		return v.Token.Ornament.Placement
+	}
+	return "cover"
+}
+
+// PhotoShape mengembalikan bentuk bingkai foto tema (G4), atau "" untuk
+// perlakuan foto lama (radius token, tanpa kelas bentuk).
+func (v *renderView) PhotoShape() string {
+	switch v.Token.Photo.Shape {
+	case "lengkung", "oval", "kotak", "polaroid", "lingkaran", "bingkai-ganda":
+		return v.Token.Photo.Shape
+	}
+	return ""
+}
+
+// Rhythm mengembalikan ritme latar antar-section tema (G5):
+// polos | selang | panel.
+func (v *renderView) Rhythm() string {
+	switch v.Token.Rhythm {
+	case "selang", "panel":
+		return v.Token.Rhythm
+	}
+	return "polos"
+}
+
+// Texture mengembalikan tekstur latar tema (G5): none | motif | kertas.
+func (v *renderView) Texture() string {
+	switch v.Token.Texture {
+	case "motif", "kertas":
+		return v.Token.Texture
+	}
+	return "none"
+}
+
+// TypeScale mengembalikan skala tipografi tema (G6):
+// editorial | klasik | mungil.
+func (v *renderView) TypeScale() string {
+	switch v.Token.Type.Scale {
+	case "editorial", "mungil":
+		return v.Token.Type.Scale
+	}
+	return "klasik"
+}
+
+// typeScales memetakan token type.scale ke ukuran huruf CSS. "klasik"
+// adalah ukuran persis template sebelum token skala dikonsumsi (cover 44 /
+// script cover 52 / h2 30 / nama mempelai 34 / nama penutup 32) agar tema
+// lama tidak berubah tampang — pola yang sama seperti radiusScales.
+var typeScales = map[string]map[string]template.CSS{
+	"editorial": {"cover": "60px", "script": "70px", "h2": "38px", "name": "42px", "closing": "38px"},
+	"klasik":    {"cover": "44px", "script": "52px", "h2": "30px", "name": "34px", "closing": "32px"},
+	"mungil":    {"cover": "36px", "script": "42px", "h2": "24px", "name": "28px", "closing": "26px"},
+}
+
+// TypeScaleVars mengembalikan variabel ukuran huruf efektif tema.
+func (v *renderView) TypeScaleVars() map[string]template.CSS {
+	if s, ok := typeScales[v.TypeScale()]; ok {
+		return s
+	}
+	return typeScales["klasik"]
+}
+
+// TextureMotifURI mengembalikan nilai CSS background-image (data-URI
+// tile motif ornamen tema) untuk tekstur "motif", sebagai template.CSS
+// agar tidak ter-escape. Tekstur lain / density none / set kosong → "".
+func (v *renderView) TextureMotifURI() template.CSS {
+	if v.Texture() != "motif" || v.Token.Ornament.Density == "none" || v.Token.Ornament.Set == "" {
+		return ""
+	}
+	return template.CSS(OrnamentTileURI(v.Token.Ornament.Set, v.EffectiveColors()["accent"]))
+}
+
 // EffectiveColors mengembalikan warna efektif dengan aturan layout gelap:
 // layout "gelap" membalik bg/teks agar tetap terbaca (bukan sekadar token).
 func (v *renderView) EffectiveColors() map[string]string {

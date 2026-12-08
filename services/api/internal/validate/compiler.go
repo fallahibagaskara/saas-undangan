@@ -12,8 +12,11 @@ type compiler struct {
 
 func newCompiler() *compiler {
 	c := jsonschema.NewCompiler()
-	// Skema kita self-contained (tanpa $ref antar-file) — tegaskan format
-	// (pattern/format) dan jangan pernah mengunduh skema eksternal.
+	// Skema kita ter-bundle di embed FS yang sama. Satu-satunya $ref
+	// antar-file yang diizinkan: section-<type> -> section-config
+	// (#/$defs/display, Fase A editor) — validateAgainst mendaftarkan
+	// skema kerangka itu dari embed FS yang sama. TIDAK PERNAH mengunduh
+	// skema eksternal. Tegaskan format (pattern/format) selalu.
 	c.AssertFormat()
 	return &compiler{c: c}
 }

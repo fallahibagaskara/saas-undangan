@@ -128,7 +128,7 @@
 							<span class="badge badge-adat">Adat</span>
 						{/if}
 						<h3 style="margin-top: 12px;">{theme.name}</h3>
-						<p class="theme-meta">{theme.category} · Varian {theme.variant}</p>
+						<p class="theme-meta">{theme.category} · {theme.variant}</p>
 						<p>{theme.note}</p>
 						<div class="swatches" aria-label="Palet warna tema {theme.name}">
 							{#if theme.tokens}

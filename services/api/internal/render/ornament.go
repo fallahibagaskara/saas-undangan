@@ -56,6 +56,39 @@ func OrnamentSVG(set, density string) template.HTML {
 	return template.HTML(`<svg class="ornament" viewBox="0 0 360 30" width="320" height="27" role="img" aria-hidden="true" focusable="false">` + body + `</svg>`)
 }
 
+// OrnamentTileURI membangun data-URI SVG dari motif satu set ornamen
+// untuk tekstur latar "motif" (diferensiasi tema v2, G5): pita ornamen
+// diulang sebagai tile tipis di latar section. Berbeda dari OrnamentSVG
+// (inline, memakai var(--c-accent) dari halaman), SVG di dalam url() CSS
+// adalah dokumen terpisah yang TIDAK mewarisi variabel halaman — jadi
+// var(--c-accent) diganti hex aksen tema yang sebenarnya, dan hasilnya
+// di-encode untuk url("..."). Kelompok motif dibungkus opacity rendah
+// agar terbaca sebagai tekstur, bukan ornamen kedua. Set asing/kosong
+// jatuh ke "modern" seperti OrnamentSVG; hex tak sah → "" (tanpa tekstur).
+func OrnamentTileURI(set, hexAccent string) string {
+	if !OrnamentSets[set] {
+		set = "modern"
+	}
+	if len(hexAccent) != 7 || hexAccent[0] != '#' {
+		return ""
+	}
+	for _, r := range hexAccent[1:] {
+		if !('0' <= r && r <= '9' || 'a' <= r && r <= 'f' || 'A' <= r && r <= 'F') {
+			return ""
+		}
+	}
+	body := ornamentMotif(set, true)
+	if body == "" {
+		body = ornamentMotif("modern", true)
+	}
+	body = strings.ReplaceAll(body, "var(--c-accent)", hexAccent)
+	svg := `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 30'><g opacity='0.5'>` + body + `</g></svg>`
+	enc := strings.NewReplacer(
+		"%", "%25", "#", "%23", "<", "%3C", ">", "%3E", `"`, "%22",
+	).Replace(svg)
+	return `url("data:image/svg+xml,` + enc + `")`
+}
+
 // ornamentMotif menggambar isi SVG satu set. full=false menggambar varian
 // ringan (motif tengah, tanpa pita sisi/pengulangan).
 func ornamentMotif(set string, full bool) string {

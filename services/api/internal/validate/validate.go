@@ -59,6 +59,17 @@ func loadSchemaBytes(name string) ([]byte, error) {
 	return b, nil
 }
 
+// frameworkSchemaFile adalah skema kerangka yang memuat definisi bersama
+// ($defs) yang dirujuk skema lain lewat $ref — saat ini objek `display`
+// Fase A (design/editor-evolution.md §3.1).
+const frameworkSchemaFile = "section-config.schema.json"
+
+// frameworkSchemaID adalah $id kanonis skema kerangka. $ref relatif di
+// skema section terselesaikan terhadap $id dokumen perujuk, jadi skema
+// kerangka WAJIB didaftarkan di bawah URL ini agar $ref-nya ketemu —
+// dari embed FS yang sama, tidak pernah dari jaringan.
+const frameworkSchemaID = "https://platform.id/schemas/section-config.schema.json"
+
 // validateAgainst mengembalikan error bila data tidak lolos skema.
 func validateAgainst(schemaFile string, data json.RawMessage) error {
 	raw, err := loadSchemaBytes(schemaFile)
@@ -72,6 +83,19 @@ func validateAgainst(schemaFile string, data json.RawMessage) error {
 	}
 	if err := c.addResource(schemaFile, doc); err != nil {
 		return fmt.Errorf("kompilasi skema %s: %w", schemaFile, err)
+	}
+	if schemaFile != frameworkSchemaFile {
+		fwRaw, err := loadSchemaBytes(frameworkSchemaFile)
+		if err != nil {
+			return err
+		}
+		var fwDoc any
+		if err := json.Unmarshal(fwRaw, &fwDoc); err != nil {
+			return fmt.Errorf("skema %s bukan JSON valid: %w", frameworkSchemaFile, err)
+		}
+		if err := c.addResource(frameworkSchemaID, fwDoc); err != nil {
+			return fmt.Errorf("kompilasi skema %s: %w", frameworkSchemaFile, err)
+		}
 	}
 	sch, err := c.compile(schemaFile)
 	if err != nil {
@@ -188,7 +212,18 @@ type DesignToken struct {
 		Muted      string `json:"muted"`
 		AccentText string `json:"accentText"`
 	} `json:"colors"`
-	Fonts struct {
+	// Swatches adalah swatch warna tambahan yang DIKURASI per tema
+	// (Fase A editor, design/editor-evolution.md §3.1). Keputusan tempat
+	// tinggal: di design token tema (katalog server), BUKAN data
+	// pengguna — kontras tiap swatch diuji >= 4,5:1 terhadap bg/surface
+	// saat tema DIBUAT (matriks tema), bukan diserahkan ke pengguna.
+	// Kunci slot tetap (aksen/sogan/redup, ditegakkan skema) = persis
+	// kunci yang boleh dirujuk display.accent section selain "tema".
+	// display.accent pengguna hanya KUNCI; nilai hex-nya tidak pernah
+	// datang dari pengguna. Rujukan divalidasi invitations.validateSectionList
+	// lewat AccentSwatchDefined.
+	Swatches map[string]string `json:"swatches,omitempty"`
+	Fonts    struct {
 		Display string `json:"display"`
 		Body    string `json:"body"`
 		Script  string `json:"script,omitempty"`
@@ -198,7 +233,26 @@ type DesignToken struct {
 	Ornament struct {
 		Set     string `json:"set,omitempty"`
 		Density string `json:"density,omitempty"`
+		// Placement adalah sumbu struktural diferensiasi tema v2 (G1):
+		// di titik mana ornamen hadir di halaman — cover (hanya cover +
+		// penutup, perilaku lama), header (tiap kepala section), pembagi
+		// (antar-section), penuh (keduanya).
+		Placement string `json:"placement,omitempty"`
 	} `json:"ornament,omitempty"`
+	// Photo adalah bentuk bingkai foto per tema (G4).
+	Photo struct {
+		Shape string `json:"shape,omitempty"`
+	} `json:"photo,omitempty"`
+	// Rhythm adalah ritme latar antar-section (G5): polos, selang
+	// (surface bergantian), panel (section kunci di atas surface).
+	Rhythm string `json:"rhythm,omitempty"`
+	// Texture adalah tekstur latar (G5): none, motif (tile tipis dari
+	// set ornamen tema), kertas (garis kertas halus).
+	Texture string `json:"texture,omitempty"`
+	// Type adalah skala tipografi per tema (G6).
+	Type struct {
+		Scale string `json:"scale,omitempty"`
+	} `json:"type,omitempty"`
 }
 
 // ParseDesignToken memvalidasi JSON token tema terhadap skema + allowlist
@@ -227,6 +281,13 @@ func ParseDesignToken(raw []byte) (DesignToken, error) {
 			return tok, fmt.Errorf("warna %q bukan hex #RRGGBB", c)
 		}
 	}
+	// Swatch kurasi tema: nilai tetap hex sah (skema sudah mempola, ini
+	// lapis kedua — rujukan display.accent bergantung padanya).
+	for k, c := range tok.Swatches {
+		if !hexColorRe.MatchString(c) {
+			return tok, fmt.Errorf("swatch %q: warna %q bukan hex #RRGGBB", k, c)
+		}
+	}
 	if tok.Ornament.Set != "" {
 		if !regexp.MustCompile(`^[a-z0-9-]{1,60}$`).MatchString(tok.Ornament.Set) {
 			return tok, fmt.Errorf("ornament.set %q tidak valid", tok.Ornament.Set)
@@ -239,6 +300,23 @@ func ParseDesignToken(raw []byte) (DesignToken, error) {
 	if tok.Radius == "" {
 		tok.Radius = "soft"
 	}
+	// Default sumbu struktural v2 = perilaku persis sebelum v2, agar
+	// tema/snapshot lama tidak berubah tampang: ornamen hanya di cover,
+	// tanpa ritme/tekstur, skala huruf klasik (ukuran template lama).
+	// Photo.Shape sengaja TANPA default bernama — string kosong berarti
+	// perlakuan foto lama (radius token) di renderer.
+	if tok.Ornament.Placement == "" {
+		tok.Ornament.Placement = "cover"
+	}
+	if tok.Rhythm == "" {
+		tok.Rhythm = "polos"
+	}
+	if tok.Texture == "" {
+		tok.Texture = "none"
+	}
+	if tok.Type.Scale == "" {
+		tok.Type.Scale = "klasik"
+	}
 	if tok.Colors.Muted == "" {
 		tok.Colors.Muted = tok.Colors.Text
 	}
@@ -249,6 +327,24 @@ func ParseDesignToken(raw []byte) (DesignToken, error) {
 		tok.Fonts.Script = tok.Fonts.Display
 	}
 	return tok, nil
+}
+
+// DisplayAccentTema adalah kunci display.accent yang selalu sah: ia
+// berarti "warna aksen bawaan tema" (colors.accent) dan tidak merujuk
+// swatch mana pun.
+const DisplayAccentTema = "tema"
+
+// AccentSwatchDefined melaporkan apakah kunci display.accent (selain
+// "tema") benar-benar didefinisikan swatches tema ini. Inilah aturan
+// rujukan Fase A: pengguna memilih KUNCI, tema menyediakan warnanya —
+// kunci yang tidak didefinisikan tema ditolak saat simpan section
+// (invitations.validateSectionList), bukan diam-diam gugur di renderer.
+func (t DesignToken) AccentSwatchDefined(accentKey string) bool {
+	if accentKey == DisplayAccentTema {
+		return true
+	}
+	_, ok := t.Swatches[accentKey]
+	return ok
 }
 
 // ---------- util ----------

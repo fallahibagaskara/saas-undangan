@@ -1,5 +1,5 @@
 {{define "page"}}<!DOCTYPE html>
-<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}}>
+<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}} data-rhythm="{{.Rhythm}}" data-texture="{{.Texture}}" data-scale="{{.TypeScale}}"{{with .PhotoShape}} data-photo="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,8 @@
 {{$c := .EffectiveColors}}
 {{$f := .EffectiveFonts}}
 {{$r := .RadiusScale}}
-:root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--f-display:{{$f.display}};--f-body:{{$f.body}};--f-script:{{$f.script}};--r-frame:{{$r.frame}};--r-card:{{$r.card}};--r-media:{{$r.media}};--r-input:{{$r.input}};--r-photo:{{$r.photo}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
+{{$s := .TypeScaleVars}}
+:root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--f-display:{{$f.display}};--f-body:{{$f.body}};--f-script:{{$f.script}};--r-frame:{{$r.frame}};--r-card:{{$r.card}};--r-media:{{$r.media}};--r-input:{{$r.input}};--r-photo:{{$r.photo}};--s-cover:{{$s.cover}};--s-script:{{$s.script}};--s-h2:{{$s.h2}};--s-name:{{$s.name}};--s-closing:{{$s.closing}}{{with .TextureMotifURI}};--tx-motif:{{.}}{{end}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--c-bg);color:var(--c-text);font-family:var(--f-body);line-height:1.6;-webkit-text-size-adjust:100%}
@@ -27,18 +28,59 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;line-height:1.25}
 .wrap{max-width:560px;margin:0 auto;padding:0 20px}
 section{padding:56px 0;text-align:center}
 .eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--c-muted)}
-h2{font-size:30px;margin:10px 0 6px}
+h2{font-size:var(--s-h2);margin:10px 0 6px}
 .divider{width:64px;height:2px;background:var(--c-accent);margin:18px auto;opacity:.8}
 .divider.orn{height:12px;background:none;border-top:2px solid var(--c-accent);border-bottom:2px solid var(--c-accent);opacity:.5}
 .btn{display:inline-block;background:var(--c-accent);color:var(--c-accent-text);border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;min-height:44px}
 .btn.ghost{background:transparent;color:var(--c-accent);border:1.5px solid var(--c-accent)}
 .muted{color:var(--c-muted);font-size:14px}
 .ornament{display:block;width:min(320px,82%);height:auto;margin:0 auto 10px}
+/* Diferensiasi tema v2 (G1): ornamen hadir di sepanjang halaman sesuai
+   token ornament.placement — header = versi ringan di kepala tiap
+   section, pembagi = pita penuh antar-section, penuh = keduanya. */
+.orn-head .ornament{width:min(170px,54%);margin:0 auto 2px}
+.orn-divider{padding:10px 20px 0;text-align:center}
+.orn-divider .ornament{width:min(300px,80%);margin:0 auto;opacity:.85}
+/* G6: pola kepala section per skala — editorial rata kiri seperti
+   majalah (judul, eyebrow, pembagi, ornamen kepala semua ikut kiri);
+   klasik & mungil tetap rata tengah seperti sebelumnya. Cover dikecualikan:
+   ia komposisi tengah yang berdiri sendiri. */
+html[data-scale="editorial"] section:not(.cover){text-align:left}
+html[data-scale="editorial"] section:not(.cover) .divider{margin:18px 0}
+html[data-scale="editorial"] section:not(.cover) .orn-head .ornament{margin:0 0 2px}
+html[data-scale="editorial"] section:not(.cover) .orn-divider .ornament{margin:0}
+/* G4: bentuk bingkai foto per tema. .photo adalah perlakuan dasar foto
+   mempelai (identik tampilan lama: radius token, rasio 4/5); bentuk tema
+   menimpanya. Galeri hanya mewarisi radius bentuknya (bingkai penuh
+   polaroid/bingkai-ganda khusus foto mempelai). */
+.photo{display:block;width:100%;max-width:280px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;border-radius:var(--r-photo)}
+html[data-photo="lengkung"] .photo{border-radius:999px 999px var(--r-photo) var(--r-photo)}
+html[data-photo="oval"] .photo{border-radius:50%}
+html[data-photo="kotak"] .photo{border-radius:6px}
+html[data-photo="polaroid"] .photo{border-radius:4px;background:#fff;padding:10px 10px 36px;box-shadow:0 10px 24px rgba(0,0,0,.18);transform:rotate(-2deg)}
+html[data-photo="lingkaran"] .photo{border-radius:50%;aspect-ratio:1/1}
+html[data-photo="bingkai-ganda"] .photo{box-shadow:0 0 0 4px var(--c-bg),0 0 0 6px var(--c-accent)}
+html[data-photo="lengkung"] .gallery img{border-radius:90px 90px var(--r-media) var(--r-media)}
+html[data-photo="oval"] .gallery img,html[data-photo="lingkaran"] .gallery img{border-radius:50%}
+html[data-photo="kotak"] .gallery img{border-radius:6px}
+html[data-photo="polaroid"] .gallery img{border-radius:4px}
+/* G5: ritme latar antar-section. selang = section genap beralas surface
+   (kartu/kotak di atasnya berbalik ke warna bg agar tetap terbaca sebagai
+   lapisan); panel = section kunci (acara & amplop) beralas surface. */
+html[data-rhythm="selang"] section:nth-of-type(2n){background:var(--c-surface)}
+html[data-rhythm="selang"] section:nth-of-type(2n) .card,html[data-rhythm="selang"] section:nth-of-type(2n) .wish,html[data-rhythm="selang"] section:nth-of-type(2n) .acct{background:var(--c-bg)}
+html[data-rhythm="panel"] section#acara,html[data-rhythm="panel"] section#amplop{background:var(--c-surface)}
+html[data-rhythm="panel"] section#acara .card,html[data-rhythm="panel"] section#amplop .acct{background:var(--c-bg)}
+/* G5: tekstur latar. motif = tile pita ornamen tema (data-URI di
+   --tx-motif, digambar server dari set ornamen + warna aksen tema);
+   kertas = garis-garis kertas halus dari warna teks tema. */
+html[data-texture="motif"] section,html[data-texture="motif"] footer{background-image:var(--tx-motif);background-size:320px auto}
+html[data-texture="kertas"] body{background-image:repeating-linear-gradient(0deg,color-mix(in srgb,var(--c-text) 4%,transparent) 0 1px,transparent 1px 6px)}
 /* Cover */
 .cover{min-height:100svh;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;padding:32px 20px}
 .cover .frame{position:absolute;inset:14px;border:1.5px solid var(--c-accent);border-radius:var(--r-frame);opacity:.55;pointer-events:none}
-.cover h1{font-size:44px;margin:8px 0}
-.cover h1 .script{font-size:52px;display:block}
+.cover h1{font-size:var(--s-cover);margin:8px 0}
+.cover h1 .script{font-size:var(--s-script);display:block}
 .cover .date{font-size:18px;letter-spacing:.12em;margin-top:10px}
 .cover .guest{margin-top:22px;font-size:14px;color:var(--c-muted)}
 .cover .guest b{display:block;font-size:17px;color:var(--c-text);margin-top:4px}
@@ -61,7 +103,7 @@ h2{font-size:30px;margin:10px 0 6px}
    foto/video cover (z-index negatif) tetap tergambar DI ATAS warna
    dasar ini; pada keadaan normal (cover di dalam alur) latar tidak
    dipasang agar latar foto/video itu tidak tertutup. */
-html.locked{overflow:hidden}
+html.locked,html.locked body{overflow:hidden}
 html.locked .cover{position:fixed;inset:0;width:100%;z-index:90;overflow-y:auto;background:var(--c-bg)}
 .cover{transition:transform .9s var(--ease-enter),opacity .9s var(--ease-enter)}
 .cover.closed{transform:translateY(-101%);opacity:.3}
@@ -134,8 +176,14 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 </style>
 </head>
 <body>
+{{$placement := .OrnamentPlacement}}
+{{$ornHead := or (eq $placement "header") (eq $placement "penuh")}}
+{{$ornDiv := or (eq $placement "pembagi") (eq $placement "penuh")}}
+{{$ornHeadSVG := ornament .Token.Ornament.Set "light"}}
+{{$seenSection := false}}
 {{range .Sections}}{{if .Enabled}}
 {{$cfg := .Config}}
+{{if and $ornDiv $seenSection (ne .Type "cover")}}<div class="orn-divider" aria-hidden="true">{{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}</div>{{end}}
 {{if eq .Type "cover"}}
 <section class="cover" id="cover">
   {{if eq (cfgStr $cfg "latar") "video"}}{{with $v := assetURL $ (cfgStr $cfg "videoAssetId")}}{{if $v}}<video class="bg" autoplay muted loop playsinline preload="metadata" poster=""><source src="{{$v}}" type="video/mp4"></video><div class="scrim"></div>{{end}}{{end}}
@@ -155,15 +203,16 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "couple"}}
 <section class="reveal" id="mempelai">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Mempelai</p>
     <h2>Dua Hati, Satu Tujuan</h2>
     <div class="divider"></div>
-    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai wanita" style="border-radius:var(--r-photo);aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
-    <h3 class="script" style="font-size:34px">{{$.Data.BrideFullName}}</h3>
+    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai wanita">{{end}}{{end}}
+    <h3 class="script" style="font-size:var(--s-name)">{{$.Data.BrideFullName}}</h3>
     {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.BrideParents}}</p>{{end}}
     <p style="font-size:26px;color:var(--c-accent)">&amp;</p>
-    {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai pria" style="border-radius:var(--r-photo);aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
-    <h3 class="script" style="font-size:34px">{{$.Data.GroomFullName}}</h3>
+    {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai pria">{{end}}{{end}}
+    <h3 class="script" style="font-size:var(--s-name)">{{$.Data.GroomFullName}}</h3>
     {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}
     {{if and (eq (cfgStr $cfg "bridePhotoAssetId") "") (eq (cfgStr $cfg "groomPhotoAssetId") "")}}<div class="char-wrap">{{char "berdua" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
     {{if $.Data.Quote}}<blockquote style="margin-top:22px;font-style:italic">“{{$.Data.Quote}}”{{if $.Data.QuoteSource}}<footer style="padding:8px 0 0">— {{$.Data.QuoteSource}}</footer>{{end}}</blockquote>{{end}}
@@ -172,6 +221,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "events"}}
 <section class="reveal" id="acara">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Rangkaian Acara</p>
     <h2>Save the Date</h2>
     <div class="divider"></div>
@@ -194,6 +244,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "gallery"}}
 <section class="reveal" id="galeri">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Galeri</p>
     <h2>Momen Bahagia</h2>
     <div class="divider"></div>
@@ -205,6 +256,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "story"}}
 <section class="reveal" id="cerita">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Love Story</p>
     <h2>Kisah Kami</h2>
     <div class="divider"></div>
@@ -218,6 +270,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 <section class="reveal" id="video-{{cfgStr $cfg "peran"}}">
   <div class="wrap">
     {{with $u := assetURL $ (cfgStr $cfg "assetId")}}{{if $u}}
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <h2>{{cfgStr $cfg "title"}}</h2>
     <div class="divider"></div>
     <div class="gitem" style="aspect-ratio:16/9">
@@ -231,6 +284,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "mixed-gallery"}}
 <section class="reveal" id="galeri-campuran">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Galeri</p>
     <h2>Momen Bahagia</h2>
     <div class="divider"></div>
@@ -246,6 +300,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "rsvp"}}
 <section class="reveal" id="rsvp">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">RSVP</p>
     <h2>{{if eq $.Lang "en"}}Will You Attend?{{else}}Konfirmasi Kehadiran{{end}}</h2>
     <div class="divider"></div>
@@ -268,6 +323,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "wishes"}}
 <section class="reveal" id="ucapan">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Ucapan</p>
     <h2>{{if eq $.Lang "en"}}Wishes{{else}}Kirim Ucapan{{end}}</h2>
     <div class="divider"></div>
@@ -286,6 +342,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "gift"}}
 <section class="reveal" id="amplop">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Amplop Digital</p>
     <h2>Tanda Kasih</h2>
     <div class="divider"></div>
@@ -309,6 +366,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "livestream"}}
 <section class="reveal" id="live">
   <div class="wrap">
+    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
     <p class="eyebrow">Live Streaming</p>
     <h2>{{if cfgStr $cfg "title"}}{{cfgStr $cfg "title"}}{{else}}Saksikan Secara Langsung{{end}}</h2>
     <div class="divider"></div>
@@ -322,10 +380,10 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     {{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}
     {{if cfgBool $cfg "showCharacter"}}<div class="char-wrap">{{char (cfgStr $cfg "characterPose") (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
     <p>{{if cfgStr $cfg "text"}}{{cfgStr $cfg "text"}}{{else}}{{$.Data.ClosingText}}{{end}}</p>
-    <p class="script" style="font-size:32px;margin-top:14px">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</p>
+    <p class="script" style="font-size:var(--s-closing);margin-top:14px">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</p>
   </div>
 </section>
-{{end}}{{end}}{{end}}
+{{end}}{{$seenSection = true}}{{end}}{{end}}
 <footer>
   <p>Undangan digital oleh {{.CoupleNames}}</p>
 </footer>
@@ -341,6 +399,13 @@ var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce
    900ms (tirai), Hening 250ms (pudar), reduced-motion langsung. */
 var openBtn=document.getElementById('open-invitation');
 if(openBtn){openBtn.addEventListener('click',function(){
+  /* Kunci gulir (html.locked + body overflow:hidden) menahan halaman
+     secara visual, tetapi sebagian browser tetap menggeser posisi gulir
+     dokumen di balik tirai (roda mouse/sentuh sebelum dibuka). Tanpa
+     reset ini tamu mendarat di tengah halaman saat tirai terangkat —
+     jadi posisi dikembalikan ke atas SEJAK klik, lalu sekali lagi
+     sesudah tirai selesai terangkat & kunci dibuka. */
+  window.scrollTo(0,0);
   var m=document.getElementById('bg-music'); if(m&&!reduce){m.play().catch(function(){});}
   var cover=document.getElementById('cover');
   if(!cover){document.documentElement.classList.remove('locked');return;}
