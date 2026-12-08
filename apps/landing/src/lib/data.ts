@@ -14,10 +14,14 @@
 // BENAR dikonsumsi renderer: penempatan ornamen (cover/kepala section/
 // pembagi/penuh), bentuk bingkai foto, ritme latar antar-section,
 // tekstur, dan skala huruf — field `variant` di bawah merangkum sumbu
-// itu per tema. YANG TIDAK BOLEH DIKLAIM: varian struktur cover dari
-// token `layout` (lengkung/penuh/belah) — renderer belum mengonsumsinya
-// (baru `gelap` yang berpengaruh, sebagai palet sinematik); itu pekerjaan
-// gelombang 2. Catatan per tema tetap TIDAK BOLEH mengklaim ornamen/
+// itu per tema. Sejak gelombang 2 (migrasi 00020) token `layout` juga
+// BENAR-BENAR dikonsumsi renderer sebagai struktur cover (penuh =
+// foto layar-penuh + lembar teks di bawah, belah = dua panel
+// media/teks, lengkung = bingkai & panel media lengkung gapura;
+// `gelap` tetap palet sinematik) dan tiap tema membawa gerak tanda
+// tangan (motion.signature) khas keluarganya — jadi deskriptor cover
+// & gerak di `variant` sekarang BOLEH diklaim, persis sejauh yang
+// dirender. Catatan per tema tetap TIDAK BOLEH mengklaim ornamen/
 // busana yang tidak digambar sebagai ada.
 // FITUR: status "jadi" = sudah dibangun & terverifikasi di sprint berjalan;
 // "segera" = masuk cakupan rilis awal PRD-v2 tapi belum dibangun.
@@ -152,7 +156,7 @@ export const THEMES: Theme[] = [
 		slug: 'arunika',
 		name: 'Arunika',
 		category: 'Modern',
-		variant: 'Huruf editorial · foto kotak · ritme panel',
+		variant: 'Cover foto penuh · gerak geser tegas · huruf editorial · foto kotak · ritme panel',
 		tokens: { bg: '#FBF7F0', surface: '#FFFFFF', text: '#24382E', accent: '#C6A15B', muted: '#7A6F63' },
 		status: 'jadi',
 		note: 'Garis matahari terbit tipis; display tegas, tanpa font script. Tema modern paling bersahabat.'
@@ -161,7 +165,7 @@ export const THEMES: Theme[] = [
 		slug: 'siger-emas',
 		name: 'Siger Emas',
 		category: 'Adat — Sunda',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FBF3EC', surface: '#FFF9F2', text: '#3B2413', accent: '#7A4A2B', muted: '#8A6B4F' },
 		status: 'jadi',
 		note: 'Siger 7 kembang goyang, ronce melati, karakter pasangan bersiger SVG — tema jangkar kami.'
@@ -170,7 +174,7 @@ export const THEMES: Theme[] = [
 		slug: 'paes-ageng',
 		name: 'Paes Ageng',
 		category: 'Adat — Jawa',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#171310', surface: '#241B14', text: '#F3E7D3', accent: '#C9A24B', muted: '#B09A7C' },
 		status: 'jadi',
 		note: 'Cover beludru gelap; ornamen kawung & spiral ukiran keraton garis emas; karakter berpaes ageng hitam-emas.'
@@ -179,7 +183,7 @@ export const THEMES: Theme[] = [
 		slug: 'suntiang-gadang',
 		name: 'Suntiang Gadang',
 		category: 'Adat — Minang',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FDF6EE', surface: '#FFFFFF', text: '#4A1420', accent: '#8C2B2E', muted: '#806257' },
 		status: 'jadi',
 		note: 'Suntiang bertingkat di mahkota cover & karakter; gonjong rumah gadang mengapit ornamennya.'
@@ -188,7 +192,7 @@ export const THEMES: Theme[] = [
 		slug: 'ulos-hangoluan',
 		name: 'Ulos Hangoluan',
 		category: 'Adat — Batak',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak geser samping · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FAF5EC', surface: '#FFFFFF', text: '#2A2320', accent: '#7E2A20', muted: '#7C6A5C' },
 		status: 'jadi',
 		note: 'Pita zigzag tenun ulos sebagai ornamen; karakter bersalempang ulos. Geometris tegas, tanpa font script.'
@@ -197,7 +201,7 @@ export const THEMES: Theme[] = [
 		slug: 'mega-mendung',
 		name: 'Mega Mendung',
 		category: 'Adat — Cirebon',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#EFF5FA', surface: '#FFFFFF', text: '#1E3A4C', accent: '#2E6DA4', muted: '#587182' },
 		status: 'jadi',
 		note: 'Ombak awan mega mendung SVG berlapis tiga nada biru; karakter berbusana encim peranakan; jembatan adat–modern yang paling ringan.'
@@ -206,7 +210,7 @@ export const THEMES: Theme[] = [
 		slug: 'kamboja-bali',
 		name: 'Kamboja Bali',
 		category: 'Adat — Bali',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FDF8EF', surface: '#FFFFFF', text: '#2E2A1A', accent: '#96690F', muted: '#716A59' },
 		status: 'jadi',
 		note: 'Bunga kamboja & sulur patra Bali di ornamen cover; karakter bergelung kamboja & anteng.'
@@ -215,7 +219,7 @@ export const THEMES: Theme[] = [
 		slug: 'songket-palembang',
 		name: 'Songket Palembang',
 		category: 'Adat — Palembang',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FBF4EA', surface: '#FFFDF8', text: '#40222A', accent: '#8E2A3C', muted: '#80635B' },
 		status: 'jadi',
 		note: 'Marun-emas songket dengan bingkai lengkung lembut; ornamen tumpal & bunga tanjung songket; karakter bertanjak & bersalempang songket.'
@@ -224,7 +228,7 @@ export const THEMES: Theme[] = [
 		slug: 'pinto-aceh',
 		name: 'Pinto Aceh',
 		category: 'Adat — Aceh',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#F4F7F0', surface: '#FFFFFF', text: '#22331F', accent: '#1F6E43', muted: '#606C58' },
 		status: 'jadi',
 		note: 'Hijau-emas tenang, lengkung simetris; karakter berbusana muslim dengan peci & hijab draperi.'
@@ -233,7 +237,7 @@ export const THEMES: Theme[] = [
 		slug: 'tapis-lampung',
 		name: 'Tapis Lampung',
 		category: 'Adat — Lampung',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#F7F4EC', surface: '#FFFFFF', text: '#26221A', accent: '#3E4A7A', muted: '#716A5D' },
 		status: 'jadi',
 		note: 'Biru dongker tapis, varian belah geometris tegas; ornamen garis tapis & perahu jung; karakter bersabuk tapis & bersiger Lampung. Tanpa font script.'
@@ -242,7 +246,7 @@ export const THEMES: Theme[] = [
 		slug: 'sulam-melayu',
 		name: 'Sulam Melayu',
 		category: 'Adat — Melayu',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#F2F7F4', surface: '#FFFFFF', text: '#1F332C', accent: '#1E6E5C', muted: '#5D6D64' },
 		status: 'jadi',
 		note: 'Hijau sejuk Melayu dengan Cormorant yang anggun; karakter berbusana muslim.'
@@ -251,7 +255,7 @@ export const THEMES: Theme[] = [
 		slug: 'enggang-dayak',
 		name: 'Enggang Dayak',
 		category: 'Adat — Dayak',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak denyut · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FAF6EF', surface: '#FFFFFF', text: '#26201C', accent: '#B03A2E', muted: '#77675A' },
 		status: 'jadi',
 		note: 'Merah-hitam Dayak yang tegas, varian belah geometris; ornamen tanduk enggang & batang garing; karakter berbulu enggang & kalung manik. Tipografi Jost tanpa script.'
@@ -260,7 +264,7 @@ export const THEMES: Theme[] = [
 		slug: 'ondel-betawi',
 		name: 'Ondel Betawi',
 		category: 'Adat — Betawi',
-		variant: 'Ornamen penuh · foto lengkung · tekstur motif',
+		variant: 'Cover lengkung gapura · gerak tersingkap diagonal · ornamen penuh · foto lengkung · tekstur motif',
 		tokens: { bg: '#FFF8EC', surface: '#FFFFFF', text: '#33302A', accent: '#A84A12', muted: '#746A5D' },
 		status: 'jadi',
 		note: 'Oranye ceria Betawi, sudut serba bulat; ornamen kembang kelapa & gigi balang; karakter bermahkota Betawi & rantai emas. Nuansa Semarak untuk pesta yang hidup.'
@@ -269,7 +273,7 @@ export const THEMES: Theme[] = [
 		slug: 'sekar-arum',
 		name: 'Sekar Arum',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FBF8F1', surface: '#FFFFFF', text: '#2F3A2E', accent: '#527A34', muted: '#646E5D' },
 		status: 'jadi',
 		note: 'Rangkaian bunga garis hijau segar; karakter berbusana muslim.'
@@ -278,7 +282,7 @@ export const THEMES: Theme[] = [
 		slug: 'melati-putih',
 		name: 'Melati Putih',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FAFAF6', surface: '#FFFFFF', text: '#2C332A', accent: '#47744A', muted: '#646E5F' },
 		status: 'jadi',
 		note: 'Putih bersih, lengkung lembut, hijau melati; karakter berbusana muslim.'
@@ -287,7 +291,7 @@ export const THEMES: Theme[] = [
 		slug: 'anggrek-bulan',
 		name: 'Anggrek Bulan',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FAF5FA', surface: '#FFFFFF', text: '#382A3C', accent: '#7E4A8C', muted: '#7A687C' },
 		status: 'jadi',
 		note: 'Ungu anggrek yang lembut di latar nyaris putih; Playfair anggun, ornamen hemat.'
@@ -296,7 +300,7 @@ export const THEMES: Theme[] = [
 		slug: 'mawar-gading',
 		name: 'Mawar Gading',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FBF4F1', surface: '#FFFFFF', text: '#402E2E', accent: '#A34A5E', muted: '#806A66' },
 		status: 'jadi',
 		note: 'Merah muda gading romantis; karakter berbusana klasik Eropa dengan renda & veil.'
@@ -305,7 +309,7 @@ export const THEMES: Theme[] = [
 		slug: 'teratai-danau',
 		name: 'Teratai Danau',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#F4F8F5', surface: '#FFFFFF', text: '#24382F', accent: '#3E7A5E', muted: '#5E6D63' },
 		status: 'jadi',
 		note: 'Hijau danau yang teduh; Cormorant ringan, suasana Hening.'
@@ -314,7 +318,7 @@ export const THEMES: Theme[] = [
 		slug: 'kamelia-putih',
 		name: 'Kamelia Putih',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FAF7F4', surface: '#FFFFFF', text: '#33302C', accent: '#9E3B3B', muted: '#756B60' },
 		status: 'jadi',
 		note: 'Kamelia merah-putih dalam bingkai lengkung; karakter klasik Eropa, teks Lora.'
@@ -323,7 +327,7 @@ export const THEMES: Theme[] = [
 		slug: 'flamboyan',
 		name: 'Flamboyan',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FDF6EC', surface: '#FFFFFF', text: '#3A2A1E', accent: '#A84A1A', muted: '#7B6655' },
 		status: 'jadi',
 		note: 'Oranye flamboyan yang hangat; sudut bulat, suasana Semarak.'
@@ -332,7 +336,7 @@ export const THEMES: Theme[] = [
 		slug: 'bugenvil',
 		name: 'Bugenvil',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FBF4F6', surface: '#FFFFFF', text: '#3C2430', accent: '#A62B5E', muted: '#86626E' },
 		status: 'jadi',
 		note: 'Magenta bugenvil berani di latar merah muda pucat; untuk pesta taman yang hidup.'
@@ -341,7 +345,7 @@ export const THEMES: Theme[] = [
 		slug: 'dahlia-merah',
 		name: 'Dahlia Merah',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#F9F1EE', surface: '#FFFFFF', text: '#3A2027', accent: '#8E2F42', muted: '#7E625F' },
 		status: 'jadi',
 		note: 'Merah dahlia yang dalam; Playfair tegas di latar krem mawar.'
@@ -350,7 +354,7 @@ export const THEMES: Theme[] = [
 		slug: 'lavender-pagi',
 		name: 'Lavender Pagi',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#F5F4FA', surface: '#FFFFFF', text: '#322E44', accent: '#5E548E', muted: '#6D6882' },
 		status: 'jadi',
 		note: 'Ungu lavender pagi yang sejuk; Cormorant halus, suasana Hening.'
@@ -359,7 +363,7 @@ export const THEMES: Theme[] = [
 		slug: 'sakura-senja',
 		name: 'Sakura Senja',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FBF3F2', surface: '#FFFFFF', text: '#3E2A2C', accent: '#AE5468', muted: '#806664' },
 		status: 'jadi',
 		note: 'Merah muda sakura senja; lembut & romantis dengan Fraunces.'
@@ -368,7 +372,7 @@ export const THEMES: Theme[] = [
 		slug: 'alamanda',
 		name: 'Alamanda',
 		category: 'Floral',
-		variant: 'Ornamen di kepala section · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen di kepala section · ritme selang',
 		tokens: { bg: '#FCF7E8', surface: '#FFFFFF', text: '#38301C', accent: '#87630C', muted: '#7A6E4E' },
 		status: 'jadi',
 		note: 'Kuning alamanda cerah, lengkung serba bulat; Semarak tapi tetap anggun.'
@@ -377,7 +381,7 @@ export const THEMES: Theme[] = [
 		slug: 'kala-rindu',
 		name: 'Kala Rindu',
 		category: 'Klasik',
-		variant: 'Pembagi ornamen · bingkai ganda · tekstur kertas',
+		variant: 'Cover lengkung letterpress · gerak tirai · pembagi ornamen · bingkai ganda · tekstur kertas',
 		tokens: { bg: '#F7EFDF', surface: '#FFFBEF', text: '#3E2E1C', accent: '#7A4A2B', muted: '#74644F' },
 		status: 'jadi',
 		note: 'Bingkai lengkung kertas gading; rasa undangan cetak lama, karakter klasik Eropa.'
@@ -386,7 +390,7 @@ export const THEMES: Theme[] = [
 		slug: 'puspa-kirana',
 		name: 'Puspa Kirana',
 		category: 'Klasik',
-		variant: 'Pembagi ornamen · bingkai ganda · tekstur kertas',
+		variant: 'Cover lengkung letterpress · gerak tirai · pembagi ornamen · bingkai ganda · tekstur kertas',
 		tokens: { bg: '#F9EFEA', surface: '#FFF9F4', text: '#46222A', accent: '#93394E', muted: '#85655F' },
 		status: 'jadi',
 		note: 'Merah muda megah tanpa gelap; karakter berbusana klasik Eropa.'
@@ -395,7 +399,7 @@ export const THEMES: Theme[] = [
 		slug: 'surat-gading',
 		name: 'Surat Gading',
 		category: 'Klasik',
-		variant: 'Pembagi ornamen · bingkai ganda · tekstur kertas',
+		variant: 'Cover lengkung letterpress · gerak tirai · pembagi ornamen · bingkai ganda · tekstur kertas',
 		tokens: { bg: '#FAF6EC', surface: '#FFFFFF', text: '#37332A', accent: '#6E5A2E', muted: '#756D5C' },
 		status: 'jadi',
 		note: 'Editorial kertas gading, tipografi Cormorant & Lora; karakter klasik Eropa.'
@@ -404,7 +408,7 @@ export const THEMES: Theme[] = [
 		slug: 'senja-kota',
 		name: 'Senja Kota',
 		category: 'Modern',
-		variant: 'Huruf editorial · foto kotak · ritme panel',
+		variant: 'Cover belah dua panel · gerak geser tegas · huruf editorial · foto kotak · ritme panel',
 		tokens: { bg: '#F6F1E7', surface: '#FFFFFF', text: '#23211C', accent: '#9A4E14', muted: '#6D6858' },
 		status: 'jadi',
 		note: 'Tegas khas urban, banyak ruang kosong; huruf editorial besar, foto kotak, ritme panel terang-gelap; Jost & Inter tanpa script.'
@@ -413,7 +417,7 @@ export const THEMES: Theme[] = [
 		slug: 'ruang-hening',
 		name: 'Ruang Hening',
 		category: 'Minimal',
-		variant: 'Huruf editorial · foto kotak · ritme panel',
+		variant: 'Cover belah dua panel · gerak geser tegas · huruf editorial · foto kotak · ritme panel',
 		tokens: { bg: '#F7F7F4', surface: '#FFFFFF', text: '#26282A', accent: '#3E4A44', muted: '#666A6D' },
 		status: 'jadi',
 		note: 'Satu garis aksen + tipografi besar; tanpa ornamen sama sekali — minimal & hening.'
@@ -422,7 +426,7 @@ export const THEMES: Theme[] = [
 		slug: 'larut-malam',
 		name: 'Larut Malam',
 		category: 'Moody',
-		variant: 'Huruf editorial · foto kotak · ritme panel',
+		variant: 'Cover sinematik gelap · gerak geser tegas · huruf editorial · ritme panel',
 		tokens: { bg: '#1E2A26', surface: '#2A3833', text: '#FAF6EF', accent: '#C6A15B', muted: '#B9AFA2' },
 		status: 'jadi',
 		note: 'Gelap pinus dengan emas sampanye; elegan untuk resepsi malam.'
@@ -431,7 +435,7 @@ export const THEMES: Theme[] = [
 		slug: 'teras-kaca',
 		name: 'Teras Kaca',
 		category: 'Modern',
-		variant: 'Huruf editorial · foto kotak · ritme panel',
+		variant: 'Cover foto penuh · gerak geser tegas · huruf editorial · foto kotak · ritme panel',
 		tokens: { bg: '#F2F7F7', surface: '#FFFFFF', text: '#1F3233', accent: '#1F6E6A', muted: '#586B6A' },
 		status: 'jadi',
 		note: 'Teal kaca yang bersih & arsitektural; sudut tajam, tipografi Jost.'
@@ -440,7 +444,7 @@ export const THEMES: Theme[] = [
 		slug: 'nur-cahaya',
 		name: 'Nur Cahaya',
 		category: 'Spiritual',
-		variant: 'Ornamen di kepala section · huruf mungil · tekstur motif',
+		variant: 'Cover lengkung mihrab · gerak hening · ornamen di kepala section · huruf mungil · tekstur motif',
 		tokens: { bg: '#F5F7F1', surface: '#FFFFFF', text: '#26332A', accent: '#2E6B30', muted: '#636F5B' },
 		status: 'jadi',
 		note: 'Hijau sejuk & lengkung lembut; karakter berbusana muslim, suasana Hening.'
@@ -449,7 +453,7 @@ export const THEMES: Theme[] = [
 		slug: 'damai-sejahtera',
 		name: 'Damai Sejahtera',
 		category: 'Spiritual',
-		variant: 'Ornamen di kepala section · huruf mungil · tekstur motif',
+		variant: 'Cover lengkung mihrab · gerak hening · ornamen di kepala section · huruf mungil · tekstur motif',
 		tokens: { bg: '#F4F7FA', surface: '#FFFFFF', text: '#2A3440', accent: '#3D6391', muted: '#606F80' },
 		status: 'jadi',
 		note: 'Biru langit teduh, sudut serba bulat; Fraunces & Lora yang damai.'
@@ -458,7 +462,7 @@ export const THEMES: Theme[] = [
 		slug: 'taman-syukur',
 		name: 'Taman Syukur',
 		category: 'Spiritual',
-		variant: 'Ornamen di kepala section · huruf mungil · tekstur motif',
+		variant: 'Cover lengkung mihrab · gerak hening · ornamen di kepala section · huruf mungil · tekstur motif',
 		tokens: { bg: '#F1F6EF', surface: '#FFFFFF', text: '#22331F', accent: '#1E5B3F', muted: '#5E6C57' },
 		status: 'jadi',
 		note: 'Hijau taman subur, lengkung serba bulat; karakter berbusana muslim.'
@@ -467,7 +471,7 @@ export const THEMES: Theme[] = [
 		slug: 'djakarta-tempo',
 		name: 'Djakarta Tempo',
 		category: 'Retro',
-		variant: 'Foto polaroid · tekstur kertas · huruf editorial',
+		variant: 'Cover belah dua panel · gerak putar · foto polaroid · tekstur kertas · huruf editorial',
 		tokens: { bg: '#F7EEDD', surface: '#FFF9EC', text: '#33261A', accent: '#B4551D', muted: '#75624C' },
 		status: 'jadi',
 		note: 'Poster tempo dulu: varian belah tegas, oranye bakar, rasa ejaan lama.'
@@ -476,7 +480,7 @@ export const THEMES: Theme[] = [
 		slug: 'piringan-hitam',
 		name: 'Piringan Hitam',
 		category: 'Moody',
-		variant: 'Foto polaroid · tekstur kertas · huruf editorial',
+		variant: 'Cover sinematik gelap · gerak putar · foto polaroid · tekstur kertas · huruf editorial',
 		tokens: { bg: '#1E2A26', surface: '#2A3833', text: '#FAF6EF', accent: '#D97E2B', muted: '#B9AFA2' },
 		status: 'jadi',
 		note: 'Gelap dengan oranye retro & tipografi poster; untuk pesta malam bernuansa vinyl.'
@@ -485,7 +489,7 @@ export const THEMES: Theme[] = [
 		slug: 'mei-hua',
 		name: 'Mei Hua',
 		category: 'Seasonal',
-		variant: 'Ornamen penuh · ritme selang',
+		variant: 'Cover foto penuh · gerak kelopak · ornamen penuh · ritme selang',
 		tokens: { bg: '#FBF2EA', surface: '#FFFFFF', text: '#40231C', accent: '#B02A20', muted: '#86655A' },
 		status: 'jadi',
 		note: 'Merah keberuntungan & krem hangat; Fraunces meriah untuk momen Imlek.'
@@ -494,7 +498,7 @@ export const THEMES: Theme[] = [
 		slug: 'fitri-kembali',
 		name: 'Fitri Kembali',
 		category: 'Seasonal',
-		variant: 'Ornamen penuh · ritme selang',
+		variant: 'Cover lengkung · gerak kelopak · ornamen penuh · ritme selang',
 		tokens: { bg: '#F0F6F0', surface: '#FFFFFF', text: '#1F3325', accent: '#1E6B45', muted: '#5C6C58' },
 		status: 'jadi',
 		note: 'Hijau fitri yang sejuk untuk momen Lebaran; karakter berbusana muslim.'
@@ -503,7 +507,7 @@ export const THEMES: Theme[] = [
 		slug: 'lukis-senja',
 		name: 'Lukis Senja',
 		category: 'Brush',
-		variant: 'Pembagi ornamen · foto polaroid · tekstur kertas',
+		variant: 'Cover belah dua panel · gerak geser samping · pembagi ornamen · foto polaroid · tekstur kertas',
 		tokens: { bg: '#FBF5EE', surface: '#FFFFFF', text: '#3A2C28', accent: '#A85634', muted: '#7C6858' },
 		status: 'jadi',
 		note: 'Terakota senja & krem puitis; Cormorant ringan untuk tema seni.'

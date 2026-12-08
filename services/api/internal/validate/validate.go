@@ -229,7 +229,14 @@ type DesignToken struct {
 		Body    string `json:"body"`
 		Script  string `json:"script,omitempty"`
 	} `json:"fonts"`
-	Layout   string `json:"layout,omitempty"`
+	Layout string `json:"layout,omitempty"`
+	// Motion adalah gerak tanda tangan tema (diferensiasi tema v2 G3):
+	// kelas animasi masuk khas keluarga/motif tema. Ini token TEMA,
+	// bukan preset per-undangan — preset gerak undangan (MotionPreset)
+	// dan prefers-reduced-motion tetap menimpa di renderer.
+	Motion struct {
+		Signature string `json:"signature,omitempty"`
+	} `json:"motion,omitempty"`
 	Radius   string `json:"radius,omitempty"`
 	Ornament struct {
 		Set     string `json:"set,omitempty"`
@@ -295,9 +302,12 @@ func ParseDesignToken(raw []byte) (DesignToken, error) {
 		}
 	}
 	// Default aman bila field opsional kosong.
-	if tok.Layout == "" {
-		tok.Layout = "penuh"
-	}
+	// Layout SENGAJA tanpa default bernama (mengikuti preseden
+	// Photo.Shape di bawah): sejak diferensiasi tema v2 gelombang 2 (G2)
+	// renderer mengonsumsi layout sebagai struktur cover beneran, jadi
+	// string kosong harus tetap berarti "cover warisan" — default lama
+	// "penuh" adalah sisa era layout fiktif dan akan diam-diam mengubah
+	// struktur cover tema/snapshot lama yang tidak pernah memilihnya.
 	if tok.Radius == "" {
 		tok.Radius = "soft"
 	}

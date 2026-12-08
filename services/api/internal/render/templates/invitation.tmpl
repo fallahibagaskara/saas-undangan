@@ -1,5 +1,5 @@
 {{define "page"}}<!DOCTYPE html>
-<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}} data-rhythm="{{.Rhythm}}" data-texture="{{.Texture}}" data-scale="{{.TypeScale}}"{{with .PhotoShape}} data-photo="{{.}}"{{end}}>
+<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}} data-rhythm="{{.Rhythm}}" data-texture="{{.Texture}}" data-scale="{{.TypeScale}}"{{with .PhotoShape}} data-photo="{{.}}"{{end}}{{with .MotionSignature}} data-signature="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -191,6 +191,39 @@ section.st-tengah .story .entry:before{left:50%;margin-left:-6px;top:0}
 .cover .open{margin-top:28px}
 .cover.closed .after{display:none}
 .cover .after{margin-top:16px}
+/* Diferensiasi tema v2 gelombang 2 (G2): struktur cover per token
+   layout. penuh/belah/lengkung adalah DOM & komposisi yang BENERAN
+   berbeda (bukan ganti warna); gelap & tema tanpa layout memakai
+   markup warisan di atas persis seperti sebelum G2. Semua varian
+   tetap satu kolom maks 560px, tetap tirai (aturan html.locked .cover
+   di bawah berlaku untuk semuanya), dan tetap menghormati config
+   cover (latar foto/video, charSize/pose, title/subtitle, countdown);
+   pilihan eksplisit valign pengguna tetap menang atas jangkar varian. */
+/* penuh — foto/video layar-penuh adalah panggungnya: tanpa bingkai
+   garis, seluruh teks duduk di lembar (.sheet) yang menempel di bawah
+   dan memudar ke warna bg tema agar tetap terbaca di atas foto. */
+.cover.cv-penuh{justify-content:flex-end;padding:32px 0 0}
+.cover.cv-penuh.va-atas{justify-content:flex-start}
+.cover.cv-penuh.va-bawah{justify-content:flex-end}
+.cover.cv-penuh .sheet{position:relative;width:100%;padding:72px 20px 38px;text-align:center;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--c-bg) 86%,transparent) 45%,var(--c-bg) 85%)}
+.cover.cv-penuh .sheet .ornament{width:min(190px,58%)}
+/* belah — dua panel bertumpuk: panel media (foto latar menutupi
+   panel; atau ornamen + karakter di atas alas surface) di atas, panel
+   teks di bawahnya. Di HP panel menumpuk rapi dalam satu kolom. */
+.cover.cv-belah{justify-content:flex-start;padding:0}
+.cover.cv-belah .split-media{position:relative;width:100%;min-height:38svh;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:var(--c-surface);padding:28px 20px 12px}
+.cover.cv-belah .split-media img.split-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover.cv-belah .split-media .ornament{width:min(250px,74%)}
+.cover.cv-belah .split-body{position:relative;width:100%;flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px 20px 34px}
+.cover.cv-belah.va-atas .split-body{justify-content:flex-start}
+.cover.cv-belah.va-bawah .split-body{justify-content:flex-end}
+/* lengkung — bingkai garis menjadi siluet lengkung gapura/mihrab dan
+   media cover (foto latar, atau karakter) duduk di dalam panel
+   berlengkung atas (.arch) beralas surface. */
+.cover.cv-lengkung .frame{inset:14px 14px auto;height:min(66%,560px);border-bottom:none;border-radius:999px 999px 0 0}
+.cover.cv-lengkung .arch{width:min(300px,82%);margin:8px auto 4px;border-radius:999px 999px var(--r-frame) var(--r-frame);overflow:hidden;background:var(--c-surface);border:1.5px solid color-mix(in srgb,var(--c-accent) 35%,transparent)}
+.cover.cv-lengkung .arch img{width:100%;aspect-ratio:4/5;object-fit:cover}
+.cover.cv-lengkung .arch .char-wrap{margin:18px 0 10px}
 /* Momen Buka Undangan: selama belum dibuka (html.locked, hanya bila JS aktif
    dan ada cover), cover adalah tirai layar-penuh dan gulir terkunci. Klik
    "Buka Undangan" menggeser tirai ke atas (900ms), lalu cover disembunyikan
@@ -267,12 +300,38 @@ textarea{min-height:96px;resize:vertical}
 @keyframes swing{from{transform:rotate(-10deg)}to{transform:rotate(10deg)}}
 @keyframes nod{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
 @keyframes goyang{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+/* Diferensiasi tema v2 gelombang 2 (G3): gerak tanda tangan per tema.
+   Yang khas per tanda tangan hanyalah keadaan AWAL reveal + rasa
+   transisinya (durasi/easing/potongan clip) — keadaan akhir selalu
+   sama (opacity 1, tanpa transform/clip) dan pemicunya tetap
+   IntersectionObserver yang sama. Blok ini SENGAJA diletakkan SEBELUM
+   blok "Motion system" di bawah: aturan penimpa preset hening &
+   prefers-reduced-motion memakai spesifisitas setara/slebih tinggi
+   dan menang karena lebih akhir — tanda tangan TIDAK PERNAH
+   menghidupkan gerak yang dimatikan preset. Hanya transform/opacity/
+   clip-path yang dianimasikan; tidak ada animasi tak-hingga baru,
+   jadi anggaran gerak serentak tidak berubah. */
+html[data-signature="tersingkap-diagonal"] .js .reveal{transform:translate(26px,18px);clip-path:polygon(0 0,0 0,0 100%,0 100%)}
+html[data-signature="tersingkap-diagonal"] .js .reveal.in{clip-path:polygon(0 0,100% 0,100% 100%,0 100%);transition:opacity var(--dur-section) var(--ease-enter),transform var(--dur-section) var(--ease-enter),clip-path var(--dur-section) var(--ease-enter)}
+html[data-signature="geser-samping"] .js .reveal{transform:translateX(46px)}
+html[data-signature="denyut"] .js .reveal{transform:scale(.93)}
+html[data-signature="denyut"] .js .reveal.in{transition:opacity var(--dur-section) var(--ease-enter),transform calc(var(--dur-section)*1.1) cubic-bezier(.34,1.45,.44,1)}
+html[data-signature="kelopak"] .js .reveal{transform:translateY(-16px) rotate(1.4deg)}
+html[data-signature="kelopak"] .js .reveal.in{transition:opacity calc(var(--dur-section)*1.35) var(--ease-enter),transform calc(var(--dur-section)*1.35) var(--ease-enter)}
+html[data-signature="putar"] .js .reveal{transform:rotate(-2.6deg) translateY(12px);transform-origin:50% 100%}
+html[data-signature="putar"] .js .reveal.in{transition:opacity var(--dur-section) var(--ease-enter),transform var(--dur-section) cubic-bezier(.34,1.3,.5,1)}
+html[data-signature="geser-tegas"] .js .reveal{transform:translateX(30px)}
+html[data-signature="geser-tegas"] .js .reveal.in{transition:opacity calc(var(--dur-section)*.65) cubic-bezier(.7,0,.2,1),transform calc(var(--dur-section)*.65) cubic-bezier(.7,0,.2,1)}
+html[data-signature="tirai"] .js .reveal{transform:none;clip-path:inset(0 0 100% 0)}
+html[data-signature="tirai"] .js .reveal.in{clip-path:inset(0 0 0 0);transition:opacity calc(var(--dur-section)*1.4) var(--ease-enter),transform calc(var(--dur-section)*1.4) var(--ease-enter),clip-path calc(var(--dur-section)*1.4) var(--ease-enter)}
+html[data-signature="hening"] .js .reveal{transform:none}
+html[data-signature="hening"] .js .reveal.in{transition:opacity calc(var(--dur-section)*1.25) linear,transform calc(var(--dur-section)*1.25) linear}
 /* Motion system */
 html[data-motion="hening"] .char *,html[data-motion="hening"] .reveal{animation:none!important}
 .js .reveal{opacity:0;transform:translateY(16px)}
 .js .reveal.in{opacity:1;transform:none;transition:opacity var(--dur-section) var(--ease-enter),transform var(--dur-section) var(--ease-enter)}
-html[data-motion="hening"] .js .reveal{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .reveal{opacity:1;transform:none}}
+html[data-motion="hening"] .js .reveal{opacity:1;transform:none;clip-path:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html .js .reveal,html[data-signature] .js .reveal{opacity:1;transform:none;clip-path:none}}
 footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-muted)}
 .music-fab{position:fixed;right:16px;bottom:16px;z-index:50;width:48px;height:48px;border-radius:50%;border:0;background:var(--c-accent);color:var(--c-accent-text);font-size:20px;cursor:pointer}
 </style>
@@ -286,26 +345,68 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{range .Sections}}{{if .Enabled}}
 {{$cfg := .Config}}
 {{if and $seenSection (ne .Type "cover")}}{{if $.ShowDivOrn .}}<div class="orn-divider" aria-hidden="true"{{with $.DispStyle .}} style="{{.}}"{{end}}>{{ornament $.Token.Ornament.Set ($.DivOrnDensity .)}}</div>{{end}}{{end}}
-{{if eq .Type "cover"}}
-<section class="cover{{$.DispClasses .}}{{with $va := cfgEnum $cfg "valign" "tengah" "atas" "tengah" "bawah"}}{{if eq $va "atas"}} va-atas{{else if eq $va "bawah"}} va-bawah{{end}}{{end}}" id="cover"{{with $.DispStyle .}} style="{{.}}"{{end}}>
-  {{if eq (cfgStr $cfg "latar") "video"}}{{with $v := assetURL $ (cfgStr $cfg "videoAssetId")}}{{if $v}}<video class="bg" autoplay muted loop playsinline preload="metadata" poster=""><source src="{{$v}}" type="video/mp4"></video><div class="scrim"></div>{{end}}{{end}}
-  {{else if eq (cfgStr $cfg "latar") "foto"}}{{with $p := assetURL $ (cfgStr $cfg "bgAssetId")}}{{if $p}}<img class="bg" src="{{$p}}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2"><div class="scrim"></div>{{end}}{{end}}{{end}}
-  <div class="frame"></div>
-  <div class="wrap">
-    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
+{{if eq .Type "cover"}}{{$cl := $.CoverLayout}}{{$csize := cfgEnum $cfg "charSize" "sedang" "kecil" "sedang" "besar"}}{{$pose := cfgStr $cfg "characterPose"}}{{if not $pose}}{{$pose = "sapa"}}{{end}}{{$foto := ""}}{{if eq (cfgStr $cfg "latar") "foto"}}{{$foto = assetURL $ (cfgStr $cfg "bgAssetId")}}{{end}}{{$video := ""}}{{if eq (cfgStr $cfg "latar") "video"}}{{$video = assetURL $ (cfgStr $cfg "videoAssetId")}}{{end}}
+<section class="cover{{if $cl}} cv-{{$cl}}{{end}}{{$.DispClasses .}}{{with $va := cfgEnum $cfg "valign" "tengah" "atas" "tengah" "bawah"}}{{if eq $va "atas"}} va-atas{{else if eq $va "bawah"}} va-bawah{{end}}{{end}}" id="cover"{{with $.DispStyle .}} style="{{.}}"{{end}}>
+  {{/* Latar video selalu layar-penuh (semua varian). Latar foto menjadi
+       layar-penuh hanya pada struktur warisan & penuh; pada belah &
+       lengkung foto yang sama pindah ke panel medianya sendiri. */}}
+  {{if $video}}<video class="bg" autoplay muted loop playsinline preload="metadata" poster=""><source src="{{$video}}" type="video/mp4"></video><div class="scrim"></div>{{end}}
+  {{if and $foto (or (eq $cl "") (eq $cl "penuh"))}}<img class="bg" src="{{$foto}}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2"><div class="scrim"></div>{{end}}
+  {{/* title/subtitle config cover = timpaan teks tampilan cover (pola yang
+       sama seperti eyebrow/heading section lain): title menggantikan baris
+       nama di h1, subtitle menggantikan baris tanggal otomatis. Keduanya
+       teks polos pengguna — lolos escape kontekstual html/template.
+       Kosong/absen -> bawaan persis seperti sebelum field ini dikonsumsi.
+       Potongan h1/tanggal/karakter/tamu/tombol identik di semua varian
+       struktur — yang berbeda antarvarian hanyalah wadah & susunannya. */}}
+  {{if eq $cl "belah"}}
+  <div class="split-media" aria-hidden="true">
+    {{if $foto}}<img class="split-photo" src="{{$foto}}" alt="">{{else}}{{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}
+  </div>
+  <div class="split-body">
     <p class="eyebrow">Undangan Pernikahan</p>
-    {{/* title/subtitle config cover = timpaan teks tampilan cover (pola yang
-         sama seperti eyebrow/heading section lain): title menggantikan baris
-         nama di h1, subtitle menggantikan baris tanggal otomatis. Keduanya
-         teks polos pengguna — lolos escape kontekstual html/template.
-         Kosong/absen -> bawaan persis seperti sebelum field ini dikonsumsi. */}}
     <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
     {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
-    {{$csize := cfgEnum $cfg "charSize" "sedang" "kecil" "sedang" "besar"}}{{with $pose := cfgStr $cfg "characterPose"}}{{if $pose}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
     <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
+  {{else if eq $cl "penuh"}}
+  <div class="sheet">
+    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
+    <p class="eyebrow">Undangan Pernikahan</p>
+    <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
+    {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
+    <div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>
+    <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
+    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
+  </div>
+  {{else if eq $cl "lengkung"}}
+  <div class="frame"></div>
+  <div class="wrap">
+    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
+    <p class="eyebrow">Undangan Pernikahan</p>
+    <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
+    {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
+    <div class="arch">{{if $foto}}<img src="{{$foto}}" alt="">{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}</div>
+    <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
+    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
+  </div>
+  {{else}}
+  <div class="frame"></div>
+  <div class="wrap">
+    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
+    <p class="eyebrow">Undangan Pernikahan</p>
+    <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
+    {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
+    <div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>
+    <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
+    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
+  </div>
+  {{end}}
 </section>
 {{else if eq .Type "couple"}}
 <section class="reveal{{$.DispClasses .}}" id="mempelai"{{with $.DispStyle .}} style="{{.}}"{{end}}>

@@ -193,6 +193,40 @@ func (v *renderView) RadiusScale() map[string]template.CSS {
 // ParseDesignToken; nilai asing (snapshot rusak) jatuh ke default lama
 // yang sama, tidak pernah diinterpolasi mentah ke HTML/CSS.
 
+// CoverLayout mengembalikan varian STRUKTUR cover tema (G2) yang
+// benar-benar dirender cabang template: penuh | belah | lengkung.
+// Nilai lain — termasuk "gelap", kosong, dan nilai asing — mengembalikan
+// "" = struktur cover warisan persis seperti sebelum G2: "gelap" tetap
+// berarti pembalikan palet sinematik di EffectiveColors (perilakunya
+// tidak berubah), dan token tanpa layout tidak pernah diam-diam
+// berpindah struktur (ParseDesignToken sengaja tidak memberi default
+// layout). Nilai token tidak pernah diinterpolasi mentah: yang keluar
+// dari sini hanya satu dari tiga string tetap di atas.
+func (v *renderView) CoverLayout() string {
+	switch v.Token.Layout {
+	case "penuh", "belah", "lengkung":
+		return v.Token.Layout
+	}
+	return ""
+}
+
+// MotionSignature mengembalikan gerak tanda tangan tema (G3): kelas
+// animasi masuk khas yang diturunkan dari sifat motif/keluarga tema
+// (pola hdirin — gerak mengikuti sifat motifnya). "" = tanpa tanda
+// tangan (reveal bawaan). Tanda tangan adalah TOKEN TEMA; preset gerak
+// per-undangan tetap menimpa di CSS: data-motion="hening" dan
+// prefers-reduced-motion mematikan seluruh animasi termasuk tanda
+// tangan (aturan penimpa sengaja diletakkan SESUDAH blok tanda tangan
+// di template dengan spesifisitas setara).
+func (v *renderView) MotionSignature() string {
+	switch v.Token.Motion.Signature {
+	case "tirai", "tersingkap-diagonal", "geser-samping", "denyut",
+		"kelopak", "putar", "geser-tegas", "hening":
+		return v.Token.Motion.Signature
+	}
+	return ""
+}
+
 // OrnamentPlacement mengembalikan penempatan ornamen tema (G1):
 // cover | header | pembagi | penuh.
 func (v *renderView) OrnamentPlacement() string {

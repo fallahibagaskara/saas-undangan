@@ -311,6 +311,41 @@ func TestParseDesignTokenStrukturalV2(t *testing.T) {
 	}
 }
 
+// TestParseDesignTokenGelombang2 membuktikan token gelombang 2
+// (G2 struktur cover + G3 gerak tanda tangan): motion.signature
+// terurai & divalidasi enum skema; dan layout TANPA default — token
+// tanpa layout menghasilkan Layout "" (cover warisan), BUKAN "penuh"
+// seperti era layout fiktif, agar tema lama tidak berpindah struktur.
+func TestParseDesignTokenGelombang2(t *testing.T) {
+	base := `"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"}`
+	tok, err := ParseDesignToken([]byte(`{` + base + `,"layout":"belah","motion":{"signature":"kelopak"}}`))
+	if err != nil {
+		t.Fatalf("token gelombang 2 valid ditolak: %v", err)
+	}
+	if tok.Layout != "belah" || tok.Motion.Signature != "kelopak" {
+		t.Fatalf("token gelombang 2 terurai salah: %+v", tok)
+	}
+	plain, err := ParseDesignToken([]byte(`{` + base + `}`))
+	if err != nil {
+		t.Fatalf("token lama harus tetap valid: %v", err)
+	}
+	if plain.Layout != "" {
+		t.Fatalf("token tanpa layout harus Layout \"\" (cover warisan), dapat %q", plain.Layout)
+	}
+	if plain.Motion.Signature != "" {
+		t.Fatalf("token tanpa motion harus Signature \"\", dapat %q", plain.Motion.Signature)
+	}
+	for _, bad := range []string{
+		`{` + base + `,"motion":{"signature":"berputar-cepat"}}`,
+		`{` + base + `,"motion":{"signature":"kelopak","kecepatan":2}}`,
+		`{` + base + `,"layout":"miring"}`,
+	} {
+		if _, err := ParseDesignToken([]byte(bad)); err == nil {
+			t.Fatalf("token gelombang 2 asing harus ditolak: %s", bad)
+		}
+	}
+}
+
 func TestParseDesignTokenSwatches(t *testing.T) {
 	withSw := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"swatches":{"sogan":"#7A4A2B","redup":"#8A7360"}}`
 	tok, err := ParseDesignToken([]byte(withSw))

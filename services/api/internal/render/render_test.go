@@ -1357,3 +1357,228 @@ func TestRenderBebasAnggaranSnapshot(t *testing.T) {
 		t.Errorf("snapshot moderat %d byte melewati anggaran %d", size, MaxSnapshotBytes)
 	}
 }
+
+// ---------- Diferensiasi tema v2 gelombang 2: G2 struktur cover + G3 gerak tanda tangan ----------
+
+// snapshotCoverV2 merakit snapshot uji gelombang 2: snapshot baku +
+// foto latar cover sungguhan (agar varian struktur cover yang memakai
+// foto terender penuh) dengan config cover yang bisa dipilih.
+func snapshotCoverV2(t *testing.T, tokenJSON string, coverCfg map[string]any) *Snapshot {
+	t.Helper()
+	tok, err := validate.ParseDesignToken([]byte(tokenJSON))
+	if err != nil {
+		t.Fatalf("ParseDesignToken: %v", err)
+	}
+	s := testSnapshot()
+	s.Token = tok
+	s.Assets = map[string]AssetView{
+		"foto-cover": {StorageKey: "cover.jpg", Kind: "image"},
+	}
+	for i := range s.Sections {
+		if s.Sections[i].Type == "cover" {
+			s.Sections[i].Config = coverCfg
+		}
+	}
+	return s
+}
+
+// coverHTML memotong markup section cover (dari <section class="cover
+// sampai </section> pertamanya) untuk asersi struktural terarah.
+func coverHTML(t *testing.T, html string) string {
+	t.Helper()
+	i := strings.Index(html, `<section class="cover`)
+	if i < 0 {
+		t.Fatal("section cover tidak ditemukan")
+	}
+	j := strings.Index(html[i:], "</section>")
+	if j < 0 {
+		t.Fatal("penutup section cover tidak ditemukan")
+	}
+	return html[i : i+j]
+}
+
+const tokenCoverV2 = `"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#7A4A2B","muted":"#8A6B4F","accentText":"#FFFFFF"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans","script":"Great Vibes"},"ornament":{"set":"siger","density":"full"},"radius":"soft"`
+
+// TestRenderCoverStrukturG2 membuktikan gelombang 2 G2: token layout
+// kini struktur cover BENERAN — penuh (foto layar-penuh + lembar teks),
+// belah (panel media + panel teks), lengkung (bingkai & panel lengkung)
+// memiliki DOM yang saling berbeda dan berbeda dari warisan; gelap
+// mempertahankan perilaku lamanya (palet terbalik, struktur warisan);
+// token TANPA layout menghasilkan markup cover yang identik byte
+// dengan struktur warisan. Tirai Buka Undangan bekerja di semua varian.
+func TestRenderCoverStrukturG2(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	cfgFoto := map[string]any{"latar": "foto", "bgAssetId": "foto-cover", "showCountdown": true}
+	render := func(tokenJSON string, cfg map[string]any) string {
+		html, size, _, err := r.RenderHTML(snapshotCoverV2(t, tokenJSON, cfg))
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		if size > MaxSnapshotBytes {
+			t.Errorf("snapshot %d byte melebihi anggaran %d", size, MaxSnapshotBytes)
+		}
+		return html
+	}
+
+	penuh := render(`{`+tokenCoverV2+`,"layout":"penuh"}`, cfgFoto)
+	belah := render(`{`+tokenCoverV2+`,"layout":"belah"}`, cfgFoto)
+	lengkung := render(`{`+tokenCoverV2+`,"layout":"lengkung"}`, cfgFoto)
+	gelap := render(`{`+tokenCoverV2+`,"layout":"gelap"}`, cfgFoto)
+	warisan := render(`{`+tokenCoverV2+`}`, cfgFoto)
+
+	covPenuh, covBelah, covLengkung := coverHTML(t, penuh), coverHTML(t, belah), coverHTML(t, lengkung)
+	covGelap, covWarisan := coverHTML(t, gelap), coverHTML(t, warisan)
+
+	// penuh: foto layar-penuh + lembar teks; TANPA bingkai garis.
+	for _, want := range []string{`cv-penuh`, `<div class="sheet">`, `<img class="bg" src="/media/cover.jpg"`, `id="open-invitation"`, `data-pose="sapa"`} {
+		if !strings.Contains(covPenuh, want) {
+			t.Errorf("penuh: cover tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(covPenuh, `<div class="frame">`) {
+		t.Error("penuh: bingkai garis warisan tidak boleh tampil (diganti lembar)")
+	}
+	// belah: panel media (foto pindah ke panel, bukan latar penuh) +
+	// panel teks memuat tombol buka.
+	for _, want := range []string{`cv-belah`, `<div class="split-media"`, `<div class="split-body">`, `<img class="split-photo" src="/media/cover.jpg"`, `id="open-invitation"`} {
+		if !strings.Contains(covBelah, want) {
+			t.Errorf("belah: cover tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(covBelah, `<img class="bg"`) || strings.Contains(covBelah, `<div class="sheet">`) {
+		t.Error("belah: foto tidak boleh jadi latar penuh / tidak ada lembar penuh")
+	}
+	// belah tanpa foto: panel media jatuh ke ornamen + karakter.
+	belahOrnamen := coverHTML(t, render(`{`+tokenCoverV2+`,"layout":"belah"}`, map[string]any{"latar": "ornamen", "showCountdown": true}))
+	if !strings.Contains(belahOrnamen, `class="ornament"`) || !strings.Contains(belahOrnamen, `data-pose="sapa"`) {
+		t.Error("belah latar ornamen: panel media harus memuat ornamen + karakter")
+	}
+	// lengkung: bingkai (yang distyle lengkung via CSS) + panel .arch
+	// memuat foto latar.
+	for _, want := range []string{`cv-lengkung`, `<div class="frame"></div>`, `<div class="arch">`, `<img src="/media/cover.jpg"`} {
+		if !strings.Contains(covLengkung, want) {
+			t.Errorf("lengkung: cover tidak memuat %q", want)
+		}
+	}
+	if !strings.Contains(lengkung, `.cover.cv-lengkung .frame{`) || !strings.Contains(lengkung, `border-radius:999px 999px 0 0`) {
+		t.Error("lengkung: aturan CSS bingkai lengkung tidak ada")
+	}
+	// gelap: struktur warisan persis (tanpa kelas varian) + palet
+	// terbalik sinematik seperti sebelum G2.
+	if strings.Contains(covGelap, "cv-") {
+		t.Error("gelap: tidak boleh ada kelas varian struktur — perilakunya palet, bukan struktur baru")
+	}
+	if !strings.Contains(gelap, "--c-bg:#1E2A26") {
+		t.Error("gelap: palet terbalik sinematik hilang — regresi")
+	}
+	// Tanpa layout: markup cover IDENTIK BYTE dengan struktur warisan
+	// (yang diwakili gelap — bedanya hanya palet di :root, bukan di
+	// markup cover), dan tidak ada penanda varian apa pun.
+	if covWarisan != covGelap {
+		t.Errorf("cover tanpa layout harus identik dengan struktur warisan.\nwarisan: %.200s\ngelap:    %.200s", covWarisan, covGelap)
+	}
+	if strings.Contains(covWarisan, "cv-") || strings.Contains(covWarisan, "sheet") || strings.Contains(covWarisan, "split-") || strings.Contains(covWarisan, "arch") {
+		t.Error("cover tanpa layout memuat penanda varian G2 — regresi struktur warisan")
+	}
+	// Ketiga varian baru saling berbeda dan berbeda dari warisan.
+	for name, pair := range map[string][2]string{
+		"penuh vs belah": {covPenuh, covBelah}, "penuh vs lengkung": {covPenuh, covLengkung},
+		"belah vs lengkung": {covBelah, covLengkung}, "penuh vs warisan": {covPenuh, covWarisan},
+		"belah vs warisan": {covBelah, covWarisan}, "lengkung vs warisan": {covLengkung, covWarisan},
+	} {
+		if pair[0] == pair[1] {
+			t.Errorf("struktur cover %s identik — varian tidak benar-benar berbeda", name)
+		}
+	}
+	// Tirai & kunci gulir bekerja di SEMUA varian (markup + CSS + skrip
+	// pembuka yang sama; cover tetap section#cover di semua cabang).
+	for name, html := range map[string]string{"penuh": penuh, "belah": belah, "lengkung": lengkung, "gelap": gelap, "warisan": warisan} {
+		if !strings.Contains(html, `data-cover="1"`) || !strings.Contains(html, "html.locked .cover{") {
+			t.Errorf("%s: penanda cover/tirai hilang", name)
+		}
+		if n := strings.Count(html, "window.scrollTo(0,0)"); n < 2 {
+			t.Errorf("%s: skrip pembuka berubah (scrollTo %d kali, mau >= 2)", name, n)
+		}
+	}
+}
+
+// TestRenderGerakTandaTanganG3 membuktikan gelombang 2 G3: token
+// motion.signature menjadi atribut + kelas animasi khas per tanda
+// tangan; tanpa token tidak ada tanda tangan; nilai asing gugur di
+// allowlist renderer; dan preset hening + reduced-motion tetap
+// menimpa (aturan penimpanya memuat clip-path:none dan berada SESUDAH
+// blok tanda tangan di stylesheet).
+func TestRenderGerakTandaTanganG3(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	render := func(tokenJSON string) string {
+		html, size, _, err := r.RenderHTML(snapshotCoverV2(t, tokenJSON, map[string]any{"latar": "ornamen"}))
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		if size > MaxSnapshotBytes {
+			t.Errorf("snapshot %d byte melebihi anggaran %d", size, MaxSnapshotBytes)
+		}
+		return html
+	}
+	for _, sig := range []string{"tirai", "tersingkap-diagonal", "geser-samping", "denyut", "kelopak", "putar", "geser-tegas", "hening"} {
+		html := render(`{` + tokenCoverV2 + `,"motion":{"signature":"` + sig + `"}}`)
+		if !strings.Contains(html, `data-signature="`+sig+`"`) {
+			t.Errorf("signature %s: atribut data-signature tidak ada", sig)
+		}
+		if !strings.Contains(html, `html[data-signature="`+sig+`"] .js .reveal{`) {
+			t.Errorf("signature %s: aturan reveal khasnya tidak ada", sig)
+		}
+	}
+	// Tanpa token motion: tidak ada atribut tanda tangan di <html>.
+	tanpa := render(`{` + tokenCoverV2 + `}`)
+	tag := tanpa
+	if i := strings.Index(tag, ">"); i >= 0 {
+		tag = tag[:i]
+	}
+	if strings.Contains(tag, "data-signature=") {
+		t.Error("token tanpa motion tidak boleh memuat data-signature")
+	}
+	// Nilai asing yang lolos ke struct (snapshot rusak) gugur di
+	// allowlist renderer — tidak pernah terinterpolasi.
+	s := snapshotCoverV2(t, `{`+tokenCoverV2+`}`, map[string]any{"latar": "ornamen"})
+	s.Token.Motion.Signature = "acak-asing"
+	htmlAsing, _, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	tagAsing := htmlAsing
+	if i := strings.Index(tagAsing, ">"); i >= 0 {
+		tagAsing = tagAsing[:i]
+	}
+	if strings.Contains(tagAsing, "data-signature") || strings.Contains(htmlAsing, "acak-asing") {
+		t.Error("signature asing tidak boleh bocor ke HTML")
+	}
+	// Preset menimpa tanda tangan: dengan preset hening, aturan penimpa
+	// (a) ada, (b) mematikan transform DAN clip-path, (c) berada sesudah
+	// blok tanda tangan dalam stylesheet (spesifisitas setara -> urutan
+	// yang menang).
+	sHening := snapshotCoverV2(t, `{`+tokenCoverV2+`,"motion":{"signature":"tirai"}}`, map[string]any{"latar": "ornamen"})
+	sHening.Data.MotionPreset = "hening"
+	htmlHening, _, _, err := r.RenderHTML(sHening)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	iSig := strings.Index(htmlHening, `html[data-signature="tirai"]`)
+	iHen := strings.Index(htmlHening, `html[data-motion="hening"] .js .reveal{opacity:1;transform:none;clip-path:none}`)
+	if iSig < 0 || iHen < 0 {
+		t.Fatal("blok tanda tangan / aturan penimpa hening tidak ditemukan")
+	}
+	if iHen < iSig {
+		t.Error("aturan penimpa hening harus berada SESUDAH blok tanda tangan agar menang")
+	}
+	iRM := strings.Index(htmlHening, "@media (prefers-reduced-motion:reduce)")
+	if iRM < 0 || !strings.Contains(htmlHening[iRM:], "clip-path:none") {
+		t.Error("aturan reduced-motion harus mematikan clip-path tanda tangan juga")
+	}
+}
