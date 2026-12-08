@@ -407,3 +407,71 @@ func TestYoutubeEmbedAllowlist(t *testing.T) {
 		t.Errorf("id video berisi / harus ditolak, dapat %q", got)
 	}
 }
+
+// TestRenderCoverTiraiKedapSebelumDibuka mengunci keadaan BELUM dibuka
+// (bug lapangan 2026-12-08, tema Arunika): cover yang menjadi tirai
+// (html.locked .cover, position:fixed) WAJIB berlatar kedap. Tanpa latar,
+// cover transparan dan — karena position:fixed mengeluarkannya dari alur
+// dokumen — section sesudahnya mulai dari titik yang sama di viewport dan
+// TAMPIL MENEMBUS tirai: eyebrow/judul Mempelai tercetak di dalam area
+// cover dan ilustrasi pasangan section mempelai tampil kedua kalinya
+// menimpa teks "Kepada Yth." pada cover.
+func TestRenderCoverTiraiKedapSebelumDibuka(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	tok, err := validate.ParseDesignToken([]byte(`{"colors":{"bg":"#FBF7F0","surface":"#FFFFFF","text":"#24382E","accent":"#C6A15B","muted":"#7A6F63","accentText":"#FFFFFF"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"layout":"penuh","ornament":{"set":"floral","density":"light"},"radius":"soft"}`))
+	if err != nil {
+		t.Fatalf("ParseDesignToken Arunika: %v", err)
+	}
+	s := testSnapshot()
+	s.ThemeSlug = "arunika"
+	s.Token = tok
+	s.Sections = []Section{
+		{Type: "cover", Variant: "default", Enabled: true, Config: map[string]any{"latar": "ornamen"}},
+		{Type: "couple", Variant: "default", Enabled: true, Config: map[string]any{"showParents": true}},
+	}
+	html, _, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	if !strings.Contains(html, `data-cover="1"`) {
+		t.Fatalf("snapshot ber-cover harus memuat data-cover=\"1\" (mode terkunci)")
+	}
+	// Ekstrak aturan tirai dari blok <style> dan periksa isinya.
+	i := strings.Index(html, "html.locked .cover{")
+	if i < 0 {
+		t.Fatalf("aturan html.locked .cover tidak ditemukan di CSS")
+	}
+	rule := html[i:]
+	if j := strings.Index(rule, "}"); j >= 0 {
+		rule = rule[:j]
+	}
+	for _, want := range []string{"position:fixed", "inset:0", "background:var(--c-bg)"} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("aturan tirai cover tidak memuat %q — isi di bawah tirai akan menembus (aturan: %s)", want, rule)
+		}
+	}
+	// Struktur: tepat satu cover dan satu section mempelai (yang terlihat
+	// dobel di lapangan adalah kebocoran visual, bukan duplikasi markup).
+	if n := strings.Count(html, `id="cover"`); n != 1 {
+		t.Errorf("jumlah section cover = %d, want 1", n)
+	}
+	if n := strings.Count(html, `id="mempelai"`); n != 1 {
+		t.Errorf("jumlah section mempelai = %d, want 1", n)
+	}
+	// Tanpa cover aktif tidak boleh ada mode terkunci sama sekali.
+	s2 := testSnapshot()
+	s2.Sections = []Section{
+		{Type: "cover", Variant: "default", Enabled: false, Config: map[string]any{}},
+		{Type: "couple", Variant: "default", Enabled: true, Config: map[string]any{}},
+	}
+	html2, _, _, err := r.RenderHTML(s2)
+	if err != nil {
+		t.Fatalf("RenderHTML tanpa cover: %v", err)
+	}
+	if strings.Contains(html2, `data-cover="1"`) {
+		t.Errorf("cover nonaktif tidak boleh memicu data-cover=\"1\"")
+	}
+}
