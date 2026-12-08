@@ -346,6 +346,40 @@ func TestParseDesignTokenGelombang2(t *testing.T) {
 	}
 }
 
+// TestParseDesignTokenMetafora membuktikan token tema unggulan
+// bermetafora obyek (diferensiasi tema v2 G9): metaphor terurai &
+// divalidasi enum skema (piringan | amplop | paspor); token tanpa
+// metaphor menghasilkan Metaphor "" (tema biasa) dan tetap valid —
+// token TIDAK PERNAH diberi default metafora.
+func TestParseDesignTokenMetafora(t *testing.T) {
+	base := `"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"}`
+	for _, m := range []string{"piringan", "amplop", "paspor"} {
+		tok, err := ParseDesignToken([]byte(`{` + base + `,"metaphor":"` + m + `"}`))
+		if err != nil {
+			t.Fatalf("token metafora %q valid ditolak: %v", m, err)
+		}
+		if tok.Metaphor != m {
+			t.Fatalf("metaphor terurai salah: dapat %q, mau %q", tok.Metaphor, m)
+		}
+	}
+	plain, err := ParseDesignToken([]byte(`{` + base + `}`))
+	if err != nil {
+		t.Fatalf("token lama harus tetap valid: %v", err)
+	}
+	if plain.Metaphor != "" {
+		t.Fatalf("token tanpa metaphor harus Metaphor \"\", dapat %q", plain.Metaphor)
+	}
+	for _, bad := range []string{
+		`{` + base + `,"metaphor":"kereta"}`,
+		`{` + base + `,"metaphor":"Piringan"}`,
+		`{` + base + `,"metaphor":3}`,
+	} {
+		if _, err := ParseDesignToken([]byte(bad)); err == nil {
+			t.Fatalf("token metafora asing harus ditolak: %s", bad)
+		}
+	}
+}
+
 func TestParseDesignTokenSwatches(t *testing.T) {
 	withSw := `{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#C6A15B"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"swatches":{"sogan":"#7A4A2B","redup":"#8A7360"}}`
 	tok, err := ParseDesignToken([]byte(withSw))

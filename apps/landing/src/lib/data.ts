@@ -399,19 +399,19 @@ export const THEMES: Theme[] = [
 		slug: 'surat-gading',
 		name: 'Surat Gading',
 		category: 'Klasik',
-		variant: 'Cover lengkung letterpress · gerak tirai · pembagi ornamen · bingkai ganda · tekstur kertas',
+		variant: 'Tema metafora surat: cover amplop bersegel lilin · ritual segel pecah & surat terangkat · gerak tirai · bingkai ganda · tekstur kertas',
 		tokens: { bg: '#FAF6EC', surface: '#FFFFFF', text: '#37332A', accent: '#6E5A2E', muted: '#756D5C' },
 		status: 'jadi',
-		note: 'Editorial kertas gading, tipografi Cormorant & Lora; karakter klasik Eropa.'
+		note: 'Undangan sebagai surat kertas gading: amplop bersegel lilin bermonogram mempelai — segelnya pecah dan suratnya terangkat keluar saat dibuka.'
 	},
 	{
 		slug: 'senja-kota',
 		name: 'Senja Kota',
 		category: 'Modern',
-		variant: 'Cover belah dua panel · gerak geser tegas · huruf editorial · foto kotak · ritme panel',
+		variant: 'Tema metafora paspor: sampul paspor di panel cover · ritual stempel tanggal masuk · kisah sebagai itinerari · gerak geser tegas · foto kotak',
 		tokens: { bg: '#F6F1E7', surface: '#FFFFFF', text: '#23211C', accent: '#9A4E14', muted: '#6D6858' },
 		status: 'jadi',
-		note: 'Tegas khas urban, banyak ruang kosong; huruf editorial besar, foto kotak, ritme panel terang-gelap; Jost & Inter tanpa script.'
+		note: 'Undangan sebagai paspor perjalanan: sampul beremblem di cover, stempel tanggal acara menghantam masuk saat dibuka, kisah tampil sebagai itinerari.'
 	},
 	{
 		slug: 'ruang-hening',
@@ -480,10 +480,10 @@ export const THEMES: Theme[] = [
 		slug: 'piringan-hitam',
 		name: 'Piringan Hitam',
 		category: 'Moody',
-		variant: 'Cover sinematik gelap · gerak putar · foto polaroid · tekstur kertas · huruf editorial',
+		variant: 'Tema metafora vinyl: cover cakram berputar & ritual jarum turun · kisah sebagai tracklist · kartu acara sebagai tiket · gerak putar · tekstur kertas',
 		tokens: { bg: '#1E2A26', surface: '#2A3833', text: '#FAF6EF', accent: '#D97E2B', muted: '#B9AFA2' },
 		status: 'jadi',
-		note: 'Gelap dengan oranye retro & tipografi poster; untuk pesta malam bernuansa vinyl.'
+		note: 'Undangan sebagai album vinyl: cakram berputar pelan di cover dan tombolnya menurunkan jarum untuk memutarnya; kisah tampil sebagai tracklist, acara sebagai tiket.'
 	},
 	{
 		slug: 'mei-hua',

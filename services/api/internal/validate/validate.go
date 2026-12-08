@@ -230,6 +230,14 @@ type DesignToken struct {
 		Script  string `json:"script,omitempty"`
 	} `json:"fonts"`
 	Layout string `json:"layout,omitempty"`
+	// Metaphor adalah penanda tema unggulan bermetafora obyek
+	// (diferensiasi tema v2 G9): piringan | amplop | paspor, SATU tema
+	// per metafora (piringan-hitam, surat-gading, senja-kota — migrasi
+	// 00021). Renderer menggambar obyek ritual cover + sentuhan section
+	// dari token ini; kosong = tema biasa, dirender persis seperti
+	// sebelum G9. SENGAJA tanpa default bernama (preseden Layout &
+	// Photo.Shape): string kosong harus tetap berarti "tanpa metafora".
+	Metaphor string `json:"metaphor,omitempty"`
 	// Motion adalah gerak tanda tangan tema (diferensiasi tema v2 G3):
 	// kelas animasi masuk khas keluarga/motif tema. Ini token TEMA,
 	// bukan preset per-undangan — preset gerak undangan (MotionPreset)

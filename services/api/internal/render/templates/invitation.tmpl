@@ -1,5 +1,5 @@
 {{define "page"}}<!DOCTYPE html>
-<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}} data-rhythm="{{.Rhythm}}" data-texture="{{.Texture}}" data-scale="{{.TypeScale}}"{{with .PhotoShape}} data-photo="{{.}}"{{end}}{{with .MotionSignature}} data-signature="{{.}}"{{end}}>
+<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}} data-rhythm="{{.Rhythm}}" data-texture="{{.Texture}}" data-scale="{{.TypeScale}}"{{with .PhotoShape}} data-photo="{{.}}"{{end}}{{with .MotionSignature}} data-signature="{{.}}"{{end}}{{with .Metaphor}} data-metaphor="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -326,8 +326,79 @@ html[data-signature="tirai"] .js .reveal{transform:none;clip-path:inset(0 0 100%
 html[data-signature="tirai"] .js .reveal.in{clip-path:inset(0 0 0 0);transition:opacity calc(var(--dur-section)*1.4) var(--ease-enter),transform calc(var(--dur-section)*1.4) var(--ease-enter),clip-path calc(var(--dur-section)*1.4) var(--ease-enter)}
 html[data-signature="hening"] .js .reveal{transform:none}
 html[data-signature="hening"] .js .reveal.in{transition:opacity calc(var(--dur-section)*1.25) linear,transform calc(var(--dur-section)*1.25) linear}
+/* Tema unggulan bermetafora obyek (diferensiasi tema v2 G9): ritual
+   cover + sentuhan section untuk SATU tema per metafora (token
+   metaphor; obyeknya digambar Go di metaphor.go). Semua aturan di
+   blok ini hanya terpicu pada tema metafora: pemilihnya selalu
+   berawalan html[data-metaphor=...] atau kelas .ritual-* yang hanya
+   ada di halaman tema itu — tema lain tidak tersentuh sama sekali.
+   Ritual buka menumpang kelas .closed yang ditambahkan skrip pembuka
+   yang sama (tirai terangkat 900ms; ritual bertransisi di dalamnya).
+   Preset tetap menang: blok penimpa Hening di bawah blok ini mematikan
+   transisi ritual (keadaan akhir tercapai seketika), aturan Motion
+   system mematikan animasinya, dan reduced-motion mematikan semua. */
+.ritual{position:relative;margin:10px auto}
+.ritual svg{display:block;width:100%;height:auto}
+.ritual-piringan{width:min(248px,72%)}
+.ritual-amplop{width:min(300px,88%)}
+.ritual-paspor{width:min(172px,48%)}
+.cover .arch .ritual{margin:14px auto 10px}
+.cover.cv-belah .ritual-paspor{width:min(180px,52%)}
+/* Piringan: cakram berputar pelan SELAMA terlihat (grup .disc-spin
+   dijeda IntersectionObserver lewat kelas .ritual-anim, sama seperti
+   karakter; cover yang sudah dibuka display:none sehingga putaran
+   berhenti sendiri). Jarum terangkat selama terkunci, turun ke alur
+   saat .closed — ritual memutar piringan. */
+.disc-spin{transform-box:fill-box;transform-origin:center;animation:discspin 18s linear infinite}
+@keyframes discspin{to{transform:rotate(360deg)}}
+.tonearm{transform-box:view-box;transform-origin:252px 30px;transform:rotate(-32deg);transition:transform .9s var(--ease-enter)}
+.cover.closed .tonearm{transform:rotate(0deg)}
+/* Amplop: surat tersembunyi di dalam, segel utuh. Saat .closed segel
+   pecah & memudar, flap terbalik ke belakang, surat terangkat keluar. */
+.env-letter{transform:translateY(44px);transition:transform .85s var(--ease-enter) .25s}
+.cover.closed .env-letter{transform:translateY(-16px)}
+.env-flap{transform-box:fill-box;transform-origin:50% 0;transition:transform .8s var(--ease-enter) .15s}
+.cover.closed .env-flap{transform:scaleY(-.55)}
+.env-seal .seal-l,.env-seal .seal-r{transform-box:fill-box;transform-origin:center;transition:transform .6s var(--ease-enter),opacity .6s var(--ease-enter)}
+.env-seal .seal-core{transform-box:fill-box;transform-origin:center;transition:transform .35s var(--ease-enter),opacity .35s var(--ease-enter)}
+.cover.closed .seal-l{transform:translate(-20px,6px) rotate(-24deg);opacity:0}
+.cover.closed .seal-r{transform:translate(20px,6px) rotate(24deg);opacity:0}
+.cover.closed .seal-core{transform:scale(1.3);opacity:0}
+/* Paspor: buku sedikit berputar & terangkat saat .closed (halaman
+   terbuka); stempel menghantam masuk menimpa sudut buku. */
+.passport-book{transform-box:fill-box;transform-origin:center;transition:transform .8s var(--ease-enter)}
+.cover.closed .passport-book{transform:rotate(-2.5deg) translateY(-5px)}
+.passport-stamp{position:absolute;right:0;bottom:8%;border:2.5px solid var(--c-accent);border-radius:8px;color:var(--c-accent);padding:6px 10px;text-align:center;line-height:1.25;opacity:0;transform:rotate(-28deg) scale(1.9);transition:opacity .38s ease-out .18s,transform .38s cubic-bezier(.25,1.4,.45,1) .18s;background:color-mix(in srgb,var(--c-bg) 55%,transparent)}
+.passport-stamp span{display:block;font-size:10px;font-weight:700;letter-spacing:.28em;text-transform:uppercase}
+.passport-stamp b{display:block;font-size:13px;letter-spacing:.08em}
+.cover.closed .passport-stamp{opacity:.92;transform:rotate(-11deg) scale(1)}
+/* Penimpa Hening untuk ritual: tanpa transisi — keadaan akhir
+   tercapai seketika bersamaan dengan pudar tirai Hening. */
+html[data-motion="hening"] .tonearm,html[data-motion="hening"] .env-letter,html[data-motion="hening"] .env-flap,html[data-motion="hening"] .env-seal .seal-l,html[data-motion="hening"] .env-seal .seal-r,html[data-motion="hening"] .env-seal .seal-core,html[data-motion="hening"] .passport-book,html[data-motion="hening"] .passport-stamp{transition:none}
+/* Sentuhan section Piringan: cerita menjadi TRACKLIST (nomor trek +
+   garis titik antar-entri, garis waktu hilang) dan kartu acara
+   menjadi TIKET (batas putus-putus + sobekan lingkaran di sisi kiri;
+   warna sobekan = surface karena ritme tema ini panel: section acara
+   beralas surface, kartunya beralas bg). */
+html[data-metaphor="piringan"] section#cerita .story{counter-reset:track}
+html[data-metaphor="piringan"] section#cerita .story .entry{border-left:none;margin-left:0;padding:0 0 14px;border-bottom:1px dotted color-mix(in srgb,var(--c-accent) 45%,transparent)}
+html[data-metaphor="piringan"] section#cerita .story .entry:before{display:none}
+html[data-metaphor="piringan"] section#cerita .story .entry h3:before{counter-increment:track;content:counter(track,decimal-leading-zero);display:inline-block;margin-right:10px;font-family:var(--f-display);color:var(--c-accent);font-size:.82em;letter-spacing:.06em}
+html[data-metaphor="piringan"] section#acara .card{position:relative;border:1.5px dashed color-mix(in srgb,var(--c-accent) 55%,transparent)}
+html[data-metaphor="piringan"] section#acara .card:before{content:"";position:absolute;left:-11px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:var(--c-surface)}
+/* Sentuhan section Amplop: rekening amplop digital memakai flap
+   segitiga di tepi atasnya — section ini memang bernama Amplop. */
+html[data-metaphor="amplop"] section#amplop .acct{position:relative;overflow:hidden;padding-top:32px}
+html[data-metaphor="amplop"] section#amplop .acct:before{content:"";position:absolute;left:0;right:0;top:0;height:22px;background:color-mix(in srgb,var(--c-accent) 16%,transparent);clip-path:polygon(0 0,100% 0,50% 100%)}
+/* Sentuhan section Paspor: kartu acara berstempel lencana melingkar,
+   dan kisah menjadi ITINERARI (garis jalur putus-putus + titik
+   persinggahan bercincin). */
+html[data-metaphor="paspor"] section#acara .card{position:relative}
+html[data-metaphor="paspor"] section#acara .card:after{content:"✈";position:absolute;top:12px;right:12px;width:38px;height:38px;border:2px solid var(--c-accent);border-radius:50%;color:var(--c-accent);font-size:17px;line-height:36px;text-align:center;transform:rotate(-12deg);opacity:.7}
+html[data-metaphor="paspor"] section#cerita .story .entry{border-left-style:dashed}
+html[data-metaphor="paspor"] section#cerita .story .entry:before{background:var(--c-bg);border:2px solid var(--sec-accent,var(--c-accent));width:9px;height:9px;left:-6.5px;top:5px}
 /* Motion system */
-html[data-motion="hening"] .char *,html[data-motion="hening"] .reveal{animation:none!important}
+html[data-motion="hening"] .char *,html[data-motion="hening"] .reveal,html[data-motion="hening"] .ritual-anim{animation:none!important}
 .js .reveal{opacity:0;transform:translateY(16px)}
 .js .reveal.in{opacity:1;transform:none;transition:opacity var(--dur-section) var(--ease-enter),transform var(--dur-section) var(--ease-enter)}
 html[data-motion="hening"] .js .reveal{opacity:1;transform:none;clip-path:none}
@@ -361,14 +432,14 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
        struktur — yang berbeda antarvarian hanyalah wadah & susunannya. */}}
   {{if eq $cl "belah"}}
   <div class="split-media" aria-hidden="true">
-    {{if $foto}}<img class="split-photo" src="{{$foto}}" alt="">{{else}}{{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}
+    {{if $foto}}<img class="split-photo" src="{{$foto}}" alt="">{{else}}{{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}{{$hero := $.MetaphorHero}}{{if $hero}}{{$hero}}{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}{{end}}
   </div>
   <div class="split-body">
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
     {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
-    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    <button class="btn open" id="open-invitation" type="button">{{$.OpenLabel}}</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
   {{else if eq $cl "penuh"}}
@@ -377,9 +448,9 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
     {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
-    <div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>
+    {{$hero := $.MetaphorHero}}{{if $hero}}{{$hero}}{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
-    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    <button class="btn open" id="open-invitation" type="button">{{$.OpenLabel}}</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
   {{else if eq $cl "lengkung"}}
@@ -389,9 +460,9 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
     {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
-    <div class="arch">{{if $foto}}<img src="{{$foto}}" alt="">{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}</div>
+    <div class="arch">{{if $foto}}<img src="{{$foto}}" alt="">{{else}}{{$hero := $.MetaphorHero}}{{if $hero}}{{$hero}}{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}{{end}}</div>
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
-    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    <button class="btn open" id="open-invitation" type="button">{{$.OpenLabel}}</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
   {{else}}
@@ -401,9 +472,9 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
     {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
-    <div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>
+    {{$hero := $.MetaphorHero}}{{if $hero}}{{$hero}}{{else}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
-    <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
+    <button class="btn open" id="open-invitation" type="button">{{$.OpenLabel}}</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
   {{end}}
@@ -668,7 +739,9 @@ document.querySelectorAll('.reveal').forEach(function(el){ if(io)io.observe(el);
 var charIO=('IntersectionObserver' in window)?new IntersectionObserver(function(es){
   es.forEach(function(e){ e.target.style.animationPlayState=e.isIntersecting?'running':'paused'; });
 },{threshold:.25}):null;
-document.querySelectorAll('.char').forEach(function(el){ if(charIO)charIO.observe(el); });
+/* .ritual-anim = animasi tak-hingga tema metafora (putaran cakram
+   Piringan Hitam): dijeda observer yang sama di luar layar. */
+document.querySelectorAll('.char,.ritual-anim').forEach(function(el){ if(charIO)charIO.observe(el); });
 document.addEventListener('visibilitychange',function(){ if(document.hidden){ var m=document.getElementById('bg-music'); if(m)m.pause(); }});
 /* Musik toggle */
 var mt=document.getElementById('music-toggle');

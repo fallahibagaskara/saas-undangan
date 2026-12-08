@@ -1505,6 +1505,155 @@ func TestRenderCoverStrukturG2(t *testing.T) {
 	}
 }
 
+// Token persis ketiga tema unggulan sesudah migrasi 00015 (seed) +
+// 00019 (struktural) + 00020 (layout/signature) + 00021 (metaphor).
+const (
+	tokenPiringanHitam = `{"colors":{"bg":"#1E2A26","surface":"#2A3833","text":"#FAF6EF","accent":"#D97E2B","muted":"#B9AFA2","accentText":"#221503"},"fonts":{"display":"Jost","body":"Inter"},"layout":"gelap","ornament":{"set":"cakram","density":"full","placement":"pembagi"},"photo":{"shape":"polaroid"},"rhythm":"panel","texture":"kertas","type":{"scale":"editorial"},"motion":{"signature":"putar"},"metaphor":"piringan","radius":"sharp"}`
+	tokenSuratGading   = `{"colors":{"bg":"#FAF6EC","surface":"#FFFFFF","text":"#37332A","accent":"#6E5A2E","muted":"#756D5C","accentText":"#FFFFFF"},"fonts":{"display":"Cormorant Garamond","body":"Lora","script":"Great Vibes"},"layout":"lengkung","ornament":{"set":"surat","density":"light","placement":"pembagi"},"photo":{"shape":"bingkai-ganda"},"rhythm":"polos","texture":"kertas","type":{"scale":"klasik"},"motion":{"signature":"tirai"},"metaphor":"amplop","radius":"soft"}`
+	tokenSenjaKota     = `{"colors":{"bg":"#F6F1E7","surface":"#FFFFFF","text":"#23211C","accent":"#9A4E14","muted":"#6D6858","accentText":"#FFFFFF"},"fonts":{"display":"Jost","body":"Inter"},"layout":"belah","ornament":{"set":"kota","density":"light","placement":"cover"},"photo":{"shape":"kotak"},"rhythm":"panel","texture":"none","type":{"scale":"editorial"},"motion":{"signature":"geser-tegas"},"metaphor":"paspor","radius":"sharp"}`
+)
+
+// TestRenderTemaMetaforaG9 membuktikan tema unggulan bermetafora
+// obyek (G9): token metaphor menggambar obyek ritual cover yang
+// menggantikan karakter, label tombol menjadi kata kerja ritualnya,
+// sentuhan section khasnya ada di CSS, dan ritual menumpang kelas
+// .closed + penimpa preset yang sama. Tema TANPA metaphor tidak
+// berubah sama sekali (tanpa atribut, tanpa markup ritual, label
+// bawaan), dan nilai metaphor asing gugur di allowlist renderer.
+func TestRenderTemaMetaforaG9(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	cfgOrnamen := map[string]any{"latar": "ornamen", "showCountdown": true}
+	render := func(tokenJSON string, cfg map[string]any) string {
+		html, size, _, err := r.RenderHTML(snapshotCoverV2(t, tokenJSON, cfg))
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		if size > MaxSnapshotBytes {
+			t.Errorf("snapshot %d byte melebihi anggaran %d", size, MaxSnapshotBytes)
+		}
+		return html
+	}
+
+	// --- Piringan Hitam: cakram berputar + jarum, label ritual,
+	// tracklist & tiket di CSS. Struktur covernya warisan (gelap). ---
+	piringan := render(tokenPiringanHitam, cfgOrnamen)
+	covP := coverHTML(t, piringan)
+	for _, want := range []string{
+		`data-metaphor="piringan"`, `class="ritual ritual-piringan"`,
+		`class="disc-spin ritual-anim"`, `class="tonearm"`,
+		`>SD</text>`, `>Putar Piringan</button>`,
+		`id="open-invitation"`, `data-cover="1"`, "html.locked .cover{",
+	} {
+		if !strings.Contains(piringan, want) && !strings.Contains(covP, want) {
+			t.Errorf("piringan: HTML tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(covP, `data-pose=`) {
+		t.Error("piringan: karakter cover harus digantikan cakram (tidak ada data-pose di cover)")
+	}
+	for _, want := range []string{
+		`html[data-metaphor="piringan"] section#cerita .story .entry h3:before`,
+		`html[data-metaphor="piringan"] section#acara .card{`,
+		`content:counter(track,decimal-leading-zero)`,
+		".disc-spin{", "@keyframes discspin", ".cover.closed .tonearm{",
+		// Penimpa preset: Hening mematikan animasi & transisi ritual;
+		// putaran dijeda observer yang sama seperti karakter.
+		`html[data-motion="hening"] .ritual-anim{animation:none!important}`,
+		`html[data-motion="hening"] .tonearm`, "'.char,.ritual-anim'",
+	} {
+		if !strings.Contains(piringan, want) {
+			t.Errorf("piringan: CSS/JS tidak memuat %q", want)
+		}
+	}
+
+	// --- Surat Gading: amplop bersegel di dalam panel lengkung. ---
+	amplop := render(tokenSuratGading, cfgOrnamen)
+	covA := coverHTML(t, amplop)
+	for _, want := range []string{
+		`data-metaphor="amplop"`, `<div class="arch">`, `class="ritual ritual-amplop"`,
+		`class="env-letter"`, `class="env-flap"`, `class="seal-l"`, `class="seal-r"`, `class="seal-core"`,
+		`>Buka Amplop</button>`,
+		".cover.closed .env-letter{", ".cover.closed .seal-l{", ".cover.closed .env-flap{",
+		`html[data-metaphor="amplop"] section#amplop .acct{`,
+	} {
+		if !strings.Contains(amplop, want) && !strings.Contains(covA, want) {
+			t.Errorf("amplop: HTML tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(covA, `data-pose=`) {
+		t.Error("amplop: karakter cover harus digantikan amplop (tidak ada data-pose di cover)")
+	}
+	// Foto cover pilihan pengguna tetap menang atas obyek ritual.
+	amplopFoto := coverHTML(t, render(tokenSuratGading, map[string]any{"latar": "foto", "bgAssetId": "foto-cover"}))
+	if !strings.Contains(amplopFoto, `<img src="/media/cover.jpg"`) || strings.Contains(amplopFoto, "ritual-amplop") {
+		t.Error("amplop + foto cover: foto harus tampil di panel lengkung, amplop tidak dirender")
+	}
+
+	// --- Senja Kota: paspor di panel media belah + stempel tanggal. ---
+	paspor := render(tokenSenjaKota, cfgOrnamen)
+	covS := coverHTML(t, paspor)
+	for _, want := range []string{
+		`data-metaphor="paspor"`, `<div class="split-media"`, `class="ritual ritual-paspor"`,
+		`class="passport-book"`, `class="passport-stamp"`, `<span>Tiba</span>`, `<b>20 JUN 2027</b>`,
+		`>Buka Paspor</button>`, "PASPOR",
+		".cover.closed .passport-stamp{", ".cover.closed .passport-book{",
+		`html[data-metaphor="paspor"] section#acara .card:after`,
+		`html[data-metaphor="paspor"] section#cerita .story .entry{border-left-style:dashed}`,
+	} {
+		if !strings.Contains(paspor, want) && !strings.Contains(covS, want) {
+			t.Errorf("paspor: HTML tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(covS, `data-pose=`) {
+		t.Error("paspor: karakter panel media harus digantikan paspor (tidak ada data-pose di cover)")
+	}
+	// Tanpa acara: stempel tampil tanpa baris tanggal (tidak crash).
+	sNoEvent := snapshotCoverV2(t, tokenSenjaKota, cfgOrnamen)
+	sNoEvent.Data.Events = nil
+	htmlNoEvent, _, _, err := r.RenderHTML(sNoEvent)
+	if err != nil {
+		t.Fatalf("RenderHTML tanpa acara: %v", err)
+	}
+	if !strings.Contains(htmlNoEvent, `class="passport-stamp"`) || strings.Contains(htmlNoEvent, "JUN 2027") {
+		t.Error("paspor tanpa acara: stempel harus tampil tanpa tanggal")
+	}
+
+	// --- Regresi: tema tanpa metaphor tidak berubah sama sekali. ---
+	warisan := render(`{`+tokenCoverV2+`}`, cfgOrnamen)
+	tagW := warisan
+	if i := strings.Index(tagW, ">"); i >= 0 {
+		tagW = tagW[:i]
+	}
+	if strings.Contains(tagW, "data-metaphor") {
+		t.Error("tema tanpa metaphor tidak boleh memuat data-metaphor")
+	}
+	// Markup ritual (atribut class) tidak boleh ada; aturan CSS-nya
+	// memang tinggal di blok <style> bersama seperti gelombang
+	// sebelumnya, tapi hanya terpicu oleh data-metaphor / kelas ritual
+	// yang tidak pernah ter-render di tema ini.
+	if strings.Contains(warisan, `class="ritual`) || strings.Contains(warisan, `class="passport-stamp"`) || strings.Contains(warisan, `class="env-letter"`) {
+		t.Error("tema tanpa metaphor memuat markup ritual — regresi")
+	}
+	covW := coverHTML(t, warisan)
+	if !strings.Contains(covW, `<div class="char-wrap">`) || !strings.Contains(covW, `data-pose="sapa"`) || !strings.Contains(covW, `>Buka Undangan</button>`) {
+		t.Error("tema tanpa metaphor: cover warisan (karakter + label bawaan) harus utuh")
+	}
+	// Nilai asing yang lolos ke struct (snapshot rusak) gugur di
+	// allowlist renderer — tidak bocor, tidak menggambar ritual.
+	sAsing := snapshotCoverV2(t, `{`+tokenCoverV2+`}`, cfgOrnamen)
+	sAsing.Token.Metaphor = "kereta"
+	htmlAsing, _, _, err := r.RenderHTML(sAsing)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	if strings.Contains(htmlAsing, "kereta") || strings.Contains(htmlAsing, `class="ritual`) {
+		t.Error("metaphor asing tidak boleh bocor ke HTML")
+	}
+}
+
 // TestRenderGerakTandaTanganG3 membuktikan gelombang 2 G3: token
 // motion.signature menjadi atribut + kelas animasi khas per tanda
 // tangan; tanpa token tidak ada tanda tangan; nilai asing gugur di
