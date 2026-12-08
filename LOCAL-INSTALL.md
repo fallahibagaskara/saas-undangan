@@ -13,7 +13,7 @@ Ada 3 aplikasi + 1 database yang perlu jalan:
 
 | Komponen | Teknologi | Port lokal |
 |---|---|---|
-| Database | PostgreSQL 16 via Docker | `5432` |
+| Database | PostgreSQL 16 via Docker **atau** DBngin (Mac) | `5432` (Docker) / sesuai DBngin |
 | Backend API + Worker | Go (satu binary, 3 mode) | `18080` |
 | Dashboard customer/admin | Vite + Svelte 5 (SPA) | `5173` (dev) / `4173` (preview) |
 | Landing page | SvelteKit (SSG) | `5174` (dev, saran) / `4174` (preview) |
@@ -31,6 +31,9 @@ Install sekali saja:
   PostgreSQL lokal; repo ini sudah menyediakan `infra/docker-compose.yml`.
   Cek: `docker --version` dan `docker compose version`.
   Di Linux bisa pakai Docker Engine + plugin Compose (tanpa Desktop).
+  Alternatif khusus Mac: **DBngin** (`brew install --cask dbngin`) — bila
+  database dijalankan pakai DBngin, Docker Desktop tidak wajib diinstall.
+  Lihat jalur DBngin di bagian 3B.
 - **Go 1.26** — versi mengikuti `services/api/go.mod` (`go 1.26.10`).
   Cek: `go version`
 - **Node.js 22 LTS** — tidak ada field `engines` di `package.json`, tapi
@@ -59,6 +62,13 @@ Semua perintah berikutnya dijalankan dari root repo ini (folder yang berisi
 `Makefile`, `apps/`, `services/`, `infra/`), kecuali disebut lain.
 
 ## 3. Nyalakan database lokal
+
+Ada **dua jalur** yang menghasilkan database yang persis sama (nama DB,
+peran, dan password dev sama): **3A Docker** (bawaan repo) atau
+**3B DBngin** (khusus Mac). **Pilih salah satu** — jangan jalankan keduanya
+bersamaan.
+
+### 3A. Jalur Docker
 
 ```bash
 make db-up
@@ -92,6 +102,55 @@ docker compose -f infra/docker-compose.yml down -v  # berhenti + HAPUS semua dat
 > Port 5432 bentrok? Berarti ada PostgreSQL lain di laptopmu (mis. dari
 > Homebrew). Hentikan dulu (`brew services stop postgresql@16`) atau matikan
 > aplikasi yang memakainya, lalu ulangi `make db-up`.
+
+### 3B. Jalur DBngin (alternatif, khusus Mac)
+
+DBngin menjalankan PostgreSQL asli di Mac tanpa Docker. Hasil akhirnya
+harus sama persis dengan jalur Docker: database `saas_undangan`, superuser
+`saas_migrate`, dan dua peran runtime — bedanya, di jalur ini kamu membuat
+semuanya sendiri sekali di awal.
+
+1. **Buat server baru.** Buka DBngin → tombol **+** → **PostgreSQL** →
+   pilih versi **16** → **Create**. Setelah dibuat, klik **Start** dan
+   tunggu statusnya menyala (running).
+2. **Catat port-nya.** DBngin menampilkan port server itu di jendelanya
+   (di detail server). Portnya **bisa bukan 5432** — catat angka persisnya;
+   semua DSN di `.env` (bagian 4) harus memakai port ini.
+3. **Buat database + peran.** Masuk sebagai superuser bawaan DBngin
+   (`postgres`) lewat `psql`:
+
+   ```bash
+   psql -h 127.0.0.1 -p <PORT_DBNGIN> -U postgres
+   ```
+
+   Lalu tempel blok SQL ini (password disamakan dengan password dev
+   Docker, supaya `.env` tidak perlu diubah selain port):
+
+   ```sql
+   CREATE ROLE saas_migrate LOGIN SUPERUSER PASSWORD 'dev-migrate-pass';
+   CREATE ROLE saas_api LOGIN PASSWORD 'dev-api-pass';
+   CREATE ROLE saas_worker LOGIN PASSWORD 'dev-worker-pass';
+   CREATE DATABASE saas_undangan OWNER saas_migrate;
+   ```
+
+   Keluar dengan `\q`. Bila peran sudah pernah dibuat (error
+   `role "..." already exists`), abaikan baris `CREATE ROLE` yang gagal —
+   cukup pastikan passwordnya terpasang, mis.
+   `ALTER ROLE saas_api PASSWORD 'dev-api-pass';` (dan setara untuk dua
+   peran lain). Grants untuk peran-peran ini dipasang otomatis oleh
+   migrasi aplikasi (migrasi 00003 juga membuat peran secara idempoten),
+   jadi langkah ini aman diulang.
+4. **Lanjut ke bagian 4** — satu-satunya penyesuaian: ganti port `5432`
+   di ketiga DSN `.env` menjadi port DBngin dari langkah 2. Migrasi dan
+   semua langkah setelahnya **sama persis** dengan jalur Docker.
+5. **Berhenti / reset:** klik **Stop** di DBngin untuk berhenti (data
+   tetap ada). Untuk reset total, hapus servernya dari DBngin lalu buat
+   ulang dari langkah 1.
+
+> `psql` tidak ditemukan? DBngin tidak membundel `psql` ke PATH. Install
+> lewat Homebrew: `brew install libpq`, lalu pakai path penuhnya
+> `/opt/homebrew/opt/libpq/bin/psql` (Mac Apple Silicon) atau tambahkan ke
+> PATH: `export PATH="/opt/homebrew/opt/libpq/bin:$PATH"`.
 
 ## 4. Konfigurasi env backend
 
@@ -128,7 +187,9 @@ langkah 3):
 - `APP_ENV=development`
 - Tiga DSN (`DATABASE_URL_API`, `DATABASE_URL_WORKER`,
   `DATABASE_URL_MIGRATE`) — sudah menunjuk ke `localhost:5432` dengan
-  password dev yang sama seperti docker-compose.
+  password dev yang sama seperti docker-compose. **Jalur DBngin:** ganti
+  angka `5432` di ketiga DSN menjadi port yang diberikan DBngin (lihat
+  bagian 3B); user, password, dan nama DB tetap sama.
 - `WA_PROVIDER=stub` dan `MAIL_PROVIDER=stub` — mode stub hanya mencatat
   awalan hash ke log server (tidak benar-benar mengirim WA/email). Di
   lokal ini memang yang diinginkan. Konsekuensi jujurnya: **verifikasi
@@ -270,6 +331,10 @@ Masuk ke database lokal:
 docker exec -it saas-undangan-pg psql -U saas_migrate -d saas_undangan
 ```
 
+> **Pengguna DBngin:** ganti perintah di atas dengan koneksi langsung:
+> `psql -h 127.0.0.1 -p <PORT_DBNGIN> -U saas_migrate -d saas_undangan`.
+> SQL-nya sama persis.
+
 Lalu jalankan (ganti email dengan email akunmu, dan pilih paket
 `tingkat-1` / `tingkat-2` / `tingkat-3`):
 
@@ -310,6 +375,9 @@ docker exec -it saas-undangan-pg psql -U saas_migrate -d saas_undangan \
   -c "UPDATE users SET role = 'admin' WHERE email = 'email-kamu@contoh.id';"
 ```
 
+> **Pengguna DBngin:** jalankan SQL yang sama lewat koneksi langsung:
+> `psql -h 127.0.0.1 -p <PORT_DBNGIN> -U saas_migrate -d saas_undangan -c "UPDATE users SET role = 'admin' WHERE email = 'email-kamu@contoh.id';"`.
+
 Lalu **logout dan login lagi** di dashboard (role dibaca saat sesi dibuat),
 buka menu **Admin**, dan ikuti gerbang setup TOTP di sana: pindai QR dengan
 aplikasi authenticator, masukkan kode 6 digit, dan **simpan 10 kode
@@ -345,6 +413,9 @@ Centang satu-satu setelah semua menyala:
 | Container PG gagal naik / port 5432 sudah dipakai | Ada PostgreSQL lain di laptop. Hentikan (`brew services stop postgresql@16`) atau ubah pemetaan port di `infra/docker-compose.yml` **dan** port di ketiga DSN `.env`. |
 | `make migrate` / API gagal tersambung ke DB | Paling sering: env belum di-export (lihat kotak penting bagian 4), atau DB belum `healthy`. Cek `docker ps` dan isi `.env`. |
 | Migrasi gagal soal password/role | Volume Docker lama menyimpan password dari konfigurasi sebelumnya (init script hanya jalan di volume kosong). Reset total: `docker compose -f infra/docker-compose.yml down -v`, lalu ulangi dari langkah 3. |
+| (DBngin) Koneksi ke DB ditolak / timeout | Server DBngin belum jalan, atau port di `.env` salah. Buka DBngin, pastikan server PostgreSQL 16 berstatus running, dan samakan port di ketiga DSN `.env` dengan port yang ditampilkan DBngin. |
+| (DBngin) `psql: command not found` | `psql` tidak ikut terinstall. `brew install libpq`, lalu pakai `/opt/homebrew/opt/libpq/bin/psql` atau tambahkan folder itu ke PATH (lihat catatan di bagian 3B). |
+| (DBngin) Server gagal Start / port bentrok | Port yang dipakai DBngin sudah ditempati PostgreSQL lain. Hentikan yang lain dulu (mis. `brew services stop postgresql@16`, atau `make db-down` bila container Docker masih jalan), lalu Start lagi di DBngin. |
 | API jalan di port 8080, dashboard tidak tersambung | `HTTP_ADDR` di `.env` belum diganti ke `:18080`, atau API di-restart sebelum `.env` diubah. Samakan port, atau set `VITE_API_TARGET` di `apps/dashboard/.env`. |
 | Dashboard terbuka tapi semua request API gagal | API/worker mati, atau proxy Vite menunjuk target yang salah. Cek `curl http://localhost:18080/healthz`; ubah `VITE_API_TARGET` lalu **restart** `npm run dev` (env Vite dibaca saat start). |
 | Login berputar-putar / langsung keluar lagi | Buka dashboard selalu lewat alamat yang sama: `http://localhost:5173` (cookie sesi bersifat host-only). Jangan campur `127.0.0.1` dan `localhost` di sesi yang sama. |
@@ -357,5 +428,6 @@ Centang satu-satu setelah semua menyala:
 ---
 
 *Terakhir diverifikasi terhadap kode repo: Makefile, `infra/docker-compose.yml`,
-`services/api/.env.example`, `internal/config`, `apps/dashboard/vite.config.ts`,
-dan `package.json` kedua app.*
+`infra/db/init/01-roles.sh`, `services/api/.env.example`, `internal/config`,
+`apps/dashboard/vite.config.ts`, dan `package.json` kedua app. Nilai jalur
+DBngin (3B) disamakan persis dengan konfigurasi Docker di file-file itu.*
