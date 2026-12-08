@@ -15,7 +15,11 @@
 	} from '$lib/data';
 
 	const readyThemes = THEMES.filter((t) => t.status === 'jadi');
-	const comingThemes = THEMES.filter((t) => t.status === 'produksi');
+	// Beranda menampilkan 6 tema jangkar saja; katalog lengkap 40 tema
+	// ada di /tema.
+	const homeThemes = readyThemes.filter((t) =>
+		['arunika', 'siger-emas', 'paes-ageng', 'suntiang-gadang', 'ulos-hangoluan', 'mega-mendung'].includes(t.slug)
+	);
 	const heroFeatures = FEATURES.slice(0, 6);
 
 	const jsonLd = {
@@ -107,14 +111,13 @@
 <section aria-labelledby="tema-title" style="background: #fff; border-block: 1px solid var(--garis);">
 	<div class="wrap">
 		<p class="eyebrow">Katalog tema</p>
-		<h2 id="tema-title">Dua tema sudah jadi, 38 lagi dalam produksi</h2>
+		<h2 id="tema-title">40 tema sudah bisa dipakai</h2>
 		<p class="lead">
-			Target kami 40 tema saat rilis. Yang tampil di bawah ini adalah tema yang benar-benar
-			sudah bisa dipakai — sisanya masih digambar, dan kami tidak akan menampilkan yang
-			belum jadi.
+			Katalog rilis kami lengkap: 40 tema aktif di dashboard — adat, floral, klasik,
+			modern, sampai moody. Di bawah ini enam tema jangkar kami; sisanya ada di katalog.
 		</p>
 		<div class="grid-2" style="margin-top: 32px;">
-			{#each readyThemes as theme}
+			{#each homeThemes as theme}
 				<article class="card theme-card">
 					<div class="theme-preview" style="background: {theme.tokens?.bg};">
 						<ThemePhone {theme} />
@@ -140,8 +143,9 @@
 			{/each}
 		</div>
 		<p style="margin-top: 28px;">
-			<strong>Dalam produksi:</strong> {comingThemes.map((t) => t.name).join(', ')} — dan
-			tema-tema berikutnya sampai 40 tema saat rilis.
+			<strong>Catatan jujur:</strong> sebagian set ornamen &amp; busana adat khas masih
+			digambar — tema terkait sementara tampil dengan ornamen garis minimal &amp; busana
+			modern, lalu otomatis berganti begitu set-nya jadi.
 		</p>
 		<p><a class="btn btn-ghost" href="/tema">Lihat Semua Tema</a></p>
 	</div>

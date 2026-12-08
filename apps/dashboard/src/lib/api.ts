@@ -19,7 +19,10 @@ import type {
 	CheckinResultDTO,
 	CreateOrderOutput,
 	CreatedGuest,
+	GiftRegistryItemDTO,
+	GiftRegistryItemInput,
 	GuestDTO,
+	GuestImportResult,
 	InvitationData,
 	InvitationDTO,
 	InvitationVersion,
@@ -36,6 +39,7 @@ import type {
 	SectionDTO,
 	TotpSetupOutput,
 	TotpStatus,
+	ThemeDTO,
 	TotpVerifySetupOutput,
 	UserDTO,
 	WishDTO
@@ -90,6 +94,7 @@ export const api = {
 
 	// ---- Paket & order ----
 	listPackages: () => request<{ packages: PackageDTO[] }>('/v1/packages'),
+	listThemes: () => request<{ items: ThemeDTO[] }>('/v1/themes'),
 	listOrders: () => request<{ orders: OrderDTO[]; total: number }>('/v1/orders'),
 	getOrder: (id: string) => request<OrderDTO>(`/v1/orders/${encodeURIComponent(id)}`),
 	createOrder: (package_code: string, receipt_email?: string) =>
@@ -186,6 +191,32 @@ export const api = {
 		post<{ id: string; is_hidden: boolean }>(
 			`/v1/invitations/${encodeURIComponent(id)}/wishes/${encodeURIComponent(wishId)}/moderate`,
 			{ visible }
+		),
+	importGuests: (id: string, content: string, filename?: string) =>
+		post<GuestImportResult>(`/v1/invitations/${encodeURIComponent(id)}/guests/import`, {
+			content,
+			...(filename ? { filename } : {})
+		}),
+
+	// ---- Gift Registry (owner) ----
+	listGiftRegistry: (id: string) =>
+		request<{ items: GiftRegistryItemDTO[]; total: number }>(
+			`/v1/invitations/${encodeURIComponent(id)}/gift-registry`
+		),
+	createGiftRegistryItem: (id: string, input: GiftRegistryItemInput) =>
+		post<GiftRegistryItemDTO>(
+			`/v1/invitations/${encodeURIComponent(id)}/gift-registry`,
+			input
+		),
+	updateGiftRegistryItem: (id: string, itemId: string, input: GiftRegistryItemInput) =>
+		request<GiftRegistryItemDTO>(
+			`/v1/invitations/${encodeURIComponent(id)}/gift-registry/${encodeURIComponent(itemId)}`,
+			{ method: 'PUT', body: JSON.stringify(input) }
+		),
+	deleteGiftRegistryItem: (id: string, itemId: string) =>
+		request<{ ok: boolean }>(
+			`/v1/invitations/${encodeURIComponent(id)}/gift-registry/${encodeURIComponent(itemId)}`,
+			{ method: 'DELETE' }
 		),
 
 	// ---- Media ----

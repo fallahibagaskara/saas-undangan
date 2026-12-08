@@ -14,14 +14,16 @@
 <script>document.documentElement.classList.add('js');if(document.documentElement.dataset.cover)document.documentElement.classList.add('locked')</script>
 <style>
 {{$c := .EffectiveColors}}
-:root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
+{{$f := .EffectiveFonts}}
+{{$r := .RadiusScale}}
+:root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--f-display:{{$f.display}};--f-body:{{$f.body}};--f-script:{{$f.script}};--r-frame:{{$r.frame}};--r-card:{{$r.card}};--r-media:{{$r.media}};--r-input:{{$r.input}};--r-photo:{{$r.photo}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{background:var(--c-bg);color:var(--c-text);font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;line-height:1.6;-webkit-text-size-adjust:100%}
+body{background:var(--c-bg);color:var(--c-text);font-family:var(--f-body);line-height:1.6;-webkit-text-size-adjust:100%}
 img,video{max-width:100%;display:block}
 a{color:var(--c-accent)}
-h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.25}
-.script{font-family:"Great Vibes",cursive;font-weight:400}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;line-height:1.25}
+.script{font-family:var(--f-script);font-weight:400}
 .wrap{max-width:560px;margin:0 auto;padding:0 20px}
 section{padding:56px 0;text-align:center}
 .eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--c-muted)}
@@ -31,9 +33,10 @@ h2{font-size:30px;margin:10px 0 6px}
 .btn{display:inline-block;background:var(--c-accent);color:var(--c-accent-text);border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;min-height:44px}
 .btn.ghost{background:transparent;color:var(--c-accent);border:1.5px solid var(--c-accent)}
 .muted{color:var(--c-muted);font-size:14px}
+.ornament{display:block;width:min(320px,82%);height:auto;margin:0 auto 10px}
 /* Cover */
 .cover{min-height:100svh;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;padding:32px 20px}
-.cover .frame{position:absolute;inset:14px;border:1.5px solid var(--c-accent);border-radius:18px;opacity:.55;pointer-events:none}
+.cover .frame{position:absolute;inset:14px;border:1.5px solid var(--c-accent);border-radius:var(--r-frame);opacity:.55;pointer-events:none}
 .cover h1{font-size:44px;margin:8px 0}
 .cover h1 .script{font-size:52px;display:block}
 .cover .date{font-size:18px;letter-spacing:.12em;margin-top:10px}
@@ -56,13 +59,13 @@ html.locked .cover{position:fixed;inset:0;width:100%;z-index:90;overflow-y:auto}
 html[data-motion="hening"] .cover{transition:opacity .25s linear}
 html[data-motion="hening"] .cover.closed{transform:none;opacity:0}
 /* Kartu */
-.card{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:16px;padding:22px;margin:14px 0;text-align:left}
+.card{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:var(--r-card);padding:22px;margin:14px 0;text-align:left}
 .card h3{font-size:21px;margin-bottom:4px}
 .card .when{font-weight:600;color:var(--c-accent)}
 .card .actions{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
 /* Galeri */
 .gallery{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
-.gallery img,.gallery .gitem{border-radius:12px;aspect-ratio:4/5;object-fit:cover;width:100%}
+.gallery img,.gallery .gitem{border-radius:var(--r-media);aspect-ratio:4/5;object-fit:cover;width:100%}
 .gitem{position:relative;overflow:hidden;background:#000}
 .gitem .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .gitem .play span{width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
@@ -74,19 +77,19 @@ html[data-motion="hening"] .cover.closed{transform:none;opacity:0}
 /* Form */
 form.rsvp,form.wishes{text-align:left;max-width:420px;margin:18px auto 0}
 label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
-input[type=text],input[type=tel],select,textarea{width:100%;padding:12px 14px;border:1.5px solid var(--c-muted);border-radius:12px;font:inherit;font-size:15px;background:var(--c-surface);color:var(--c-text);min-height:44px}
+input[type=text],input[type=tel],select,textarea{width:100%;padding:12px 14px;border:1.5px solid var(--c-muted);border-radius:var(--r-input);font:inherit;font-size:15px;background:var(--c-surface);color:var(--c-text);min-height:44px}
 textarea{min-height:96px;resize:vertical}
 .choices{display:flex;gap:10px}
-.choice{flex:1;border:1.5px solid var(--c-muted);border-radius:12px;padding:14px;cursor:pointer;text-align:center;font-weight:600}
+.choice{flex:1;border:1.5px solid var(--c-muted);border-radius:var(--r-input);padding:14px;cursor:pointer;text-align:center;font-weight:600}
 .choice input{position:absolute;opacity:0}
 .choice:has(input:checked){border-color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 12%,transparent)}
 .note{font-size:13px;color:var(--c-muted);margin-top:10px}
 /* Ucapan */
-.wish{background:var(--c-surface);border-radius:12px;padding:14px 16px;margin:10px 0;text-align:left}
+.wish{background:var(--c-surface);border-radius:var(--r-card);padding:14px 16px;margin:10px 0;text-align:left}
 .wish .who{font-weight:700}
 .wish .when{font-size:12px;color:var(--c-muted)}
 /* Amplop */
-.acct{background:var(--c-surface);border:1px dashed var(--c-accent);border-radius:12px;padding:14px;margin:10px 0}
+.acct{background:var(--c-surface);border:1px dashed var(--c-accent);border-radius:var(--r-card);padding:14px;margin:10px 0}
 .acct .num{font-size:20px;font-weight:700;letter-spacing:.04em}
 /* Karakter */
 .char-wrap{display:flex;justify-content:center;margin:10px 0}
@@ -130,6 +133,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   {{else if eq (cfgStr $cfg "latar") "foto"}}{{with $p := assetURL $ (cfgStr $cfg "bgAssetId")}}{{if $p}}<img class="bg" src="{{$p}}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2"><div class="scrim"></div>{{end}}{{end}}{{end}}
   <div class="frame"></div>
   <div class="wrap">
+    {{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</span></h1>
     {{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}
@@ -145,11 +149,11 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <p class="eyebrow">Mempelai</p>
     <h2>Dua Hati, Satu Tujuan</h2>
     <div class="divider"></div>
-    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai wanita" style="border-radius:16px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
+    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai wanita" style="border-radius:var(--r-photo);aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
     <h3 class="script" style="font-size:34px">{{$.Data.BrideFullName}}</h3>
     {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.BrideParents}}</p>{{end}}
     <p style="font-size:26px;color:var(--c-accent)">&amp;</p>
-    {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai pria" style="border-radius:16px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
+    {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img src="{{$p}}" alt="Foto mempelai pria" style="border-radius:var(--r-photo);aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;max-width:280px">{{end}}{{end}}
     <h3 class="script" style="font-size:34px">{{$.Data.GroomFullName}}</h3>
     {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}
     {{if and (eq (cfgStr $cfg "bridePhotoAssetId") "") (eq (cfgStr $cfg "groomPhotoAssetId") "")}}<div class="char-wrap">{{char "berdua" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
@@ -285,6 +289,12 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
       <p style="margin-top:8px"><button class="btn ghost" type="button" data-copy="{{.Number}}">Salin Nomor</button></p>
     </div>
     {{end}}{{end}}
+    <div id="gift-registry" data-slug="{{$.Slug}}" hidden>
+      <h3 style="margin-top:26px">Daftar Hadiah</h3>
+      <p class="muted">Bila berkenan memberi dalam bentuk barang, berikut yang kami harapkan. Tandai yang akan Anda beli agar tidak ganda.</p>
+      <div id="gift-registry-list"></div>
+      <p class="note" id="gift-registry-status" role="status"></p>
+    </div>
   </div>
 </section>
 {{else if eq .Type "livestream"}}
@@ -300,6 +310,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{else if eq .Type "closing"}}
 <section class="reveal" id="penutup">
   <div class="wrap">
+    {{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}
     {{if cfgBool $cfg "showCharacter"}}<div class="char-wrap">{{char (cfgStr $cfg "characterPose") (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
     <p>{{if cfgStr $cfg "text"}}{{cfgStr $cfg "text"}}{{else}}{{$.Data.ClosingText}}{{end}}</p>
     <p class="script" style="font-size:32px;margin-top:14px">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</p>
@@ -390,6 +401,44 @@ if(wf){wf.addEventListener('submit',function(ev){ ev.preventDefault();
     .then(function(res){ if(res.ok){st.textContent='Terima kasih! Ucapan Anda menunggu ditinjau mempelai.'; wf.reset();} else st.textContent=res.j.error||'Gagal mengirim. Coba lagi.'; })
     .catch(function(){ st.textContent='Gagal mengirim. Periksa koneksi Anda.'; });
 });}
+/* Gift Registry: muat daftar publik + klaim "akan dibeli" (nama pengklaim
+   hanya dikirim ke server untuk mempelai; tidak pernah ditampilkan). */
+var grc=document.getElementById('gift-registry');
+function rupiahFmt(n){return 'Rp'+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+function loadRegistry(){
+  if(!grc||!slug)return;
+  fetch('/v1/public/'+slug+'/gift-registry').then(function(r){return r.json();}).then(function(j){
+    var items=j.items||[]; var list=document.getElementById('gift-registry-list'); if(!list)return;
+    list.innerHTML='';
+    if(!items.length){grc.hidden=true;return;}
+    grc.hidden=false;
+    items.forEach(function(it){
+      var d=document.createElement('div'); d.className='acct';
+      var nm=document.createElement('p'); var strong=document.createElement('strong'); strong.textContent=it.name; nm.appendChild(strong); d.appendChild(nm);
+      if(it.estimated_price){var pr=document.createElement('p'); pr.className='muted'; pr.textContent='Perkiraan harga '+rupiahFmt(it.estimated_price); d.appendChild(pr);}
+      if(it.note){var nt=document.createElement('p'); nt.className='muted'; nt.textContent=it.note; d.appendChild(nt);}
+      if(it.store_url){var lp=document.createElement('p'); var a=document.createElement('a'); a.href=it.store_url; a.target='_blank'; a.rel='noopener'; a.textContent='Lihat di toko'; lp.appendChild(a); d.appendChild(lp);}
+      if(it.claimed){
+        var bd=document.createElement('p'); bd.className='note'; bd.textContent='Sudah dipilih tamu lain.'; d.appendChild(bd);
+      } else {
+        var form=document.createElement('form'); form.className='registry-claim';
+        var inp=document.createElement('input'); inp.type='text'; inp.maxLength=120; inp.required=true; inp.placeholder='Nama Anda'; inp.setAttribute('aria-label','Nama Anda');
+        var btn=document.createElement('button'); btn.className='btn ghost'; btn.type='submit'; btn.textContent='Akan saya beli';
+        form.appendChild(inp); form.appendChild(btn);
+        form.addEventListener('submit',function(ev){ ev.preventDefault();
+          var st=document.getElementById('gift-registry-status'); st.textContent='Mengirim…';
+          fetch('/v1/public/'+slug+'/gift-registry/'+it.id+'/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:inp.value})})
+            .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+            .then(function(res){ st.textContent=res.ok?'Terima kasih! Pilihan Anda tercatat.':(res.j.error||'Gagal mencatat. Coba lagi.'); if(res.ok)loadRegistry(); })
+            .catch(function(){ st.textContent='Gagal mencatat. Periksa koneksi Anda.'; });
+        });
+        d.appendChild(form);
+      }
+      list.appendChild(d);
+    });
+  }).catch(function(){});
+}
+loadRegistry();
 var wl=document.getElementById('wishes-list');
 if(wl&&slug){fetch('/v1/public/'+slug+'/wishes?limit=20').then(function(r){return r.json();}).then(function(j){
   (j.wishes||[]).forEach(function(w){ var d=document.createElement('div'); d.className='wish';

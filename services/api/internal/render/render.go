@@ -25,6 +25,7 @@ func NewRenderer() (*Renderer, error) {
 		"char":         CharacterSVG,
 		"charAttire":   CharacterAttire,
 		"charSize":     CharacterSizePx,
+		"ornament":     OrnamentSVG,
 		"dateLong":     DateLong,
 		"cfgStr":       cfgStr,
 		"cfgBool":      cfgBool,
@@ -107,6 +108,67 @@ func (v *renderView) PageURL() string {
 		return "/i/" + v.Slug
 	}
 	return base + "/i/" + v.Slug
+}
+
+// fontStacks memetakan nama font terkurasi (validate.curatedFonts) ke
+// font-family stack CSS lengkap. Nama di luar peta ini TIDAK PERNAH
+// diinterpolasi mentah ke CSS — ia jatuh ke stack bawaan (anti injeksi CSS
+// lewat token; token sendiri sudah divalidasi allowlist saat disimpan).
+var fontStacks = map[string]string{
+	"Fraunces":           `"Fraunces",Georgia,serif`,
+	"Cormorant Garamond": `"Cormorant Garamond",Georgia,serif`,
+	"Playfair Display":   `"Playfair Display",Georgia,serif`,
+	"Lora":               `"Lora",Georgia,serif`,
+	"Great Vibes":        `"Great Vibes",cursive`,
+	"Plus Jakarta Sans":  `"Plus Jakarta Sans",system-ui,-apple-system,sans-serif`,
+	"Inter":              `"Inter",system-ui,-apple-system,sans-serif`,
+	"Jost":               `"Jost","Plus Jakarta Sans",system-ui,sans-serif`,
+}
+
+// EffectiveFonts mengembalikan stack font efektif dari token tema
+// (fonts.display/body/script) sebagai template.CSS agar template bisa
+// memakainya tanpa escaping. Fallback aman untuk tema/snapshot lama:
+// display = Fraunces, body = Plus Jakarta Sans (tampilan sebelum token
+// font dikonsumsi), script mengikuti display bila kosong — sama seperti
+// default ParseDesignToken.
+func (v *renderView) EffectiveFonts() map[string]template.CSS {
+	stack := func(name, fallback string) template.CSS {
+		if s, ok := fontStacks[name]; ok {
+			return template.CSS(s)
+		}
+		return template.CSS(fontStacks[fallback])
+	}
+	display := stack(v.Token.Fonts.Display, "Fraunces")
+	script := display
+	if v.Token.Fonts.Script != "" {
+		script = stack(v.Token.Fonts.Script, "Fraunces")
+	}
+	return map[string]template.CSS{
+		"display": display,
+		"body":    stack(v.Token.Fonts.Body, "Plus Jakarta Sans"),
+		"script":  script,
+	}
+}
+
+// radiusScales memetakan token radius ke skala border-radius CSS.
+// "soft" adalah tampilan persis sebelum token radius dikonsumsi
+// (frame 18 / kartu 16 / media 12 / input 12 / foto 16) agar tema lama
+// tidak berubah tampang. Tombol pill (999px) & lingkaran (50%) tidak
+// ikut skala — bentuknya semantik, bukan dekorasi tema.
+var radiusScales = map[string]map[string]template.CSS{
+	"sharp": {"frame": "6px", "card": "6px", "media": "4px", "input": "6px", "photo": "6px"},
+	"soft":  {"frame": "18px", "card": "16px", "media": "12px", "input": "12px", "photo": "16px"},
+	"round": {"frame": "28px", "card": "24px", "media": "18px", "input": "16px", "photo": "20px"},
+}
+
+// RadiusScale mengembalikan skala radius efektif dari token tema.
+// Nilai kosong/asing jatuh ke "soft" (ParseDesignToken juga men-default
+// radius kosong ke "soft" saat token disimpan).
+func (v *renderView) RadiusScale() map[string]template.CSS {
+	if s, ok := radiusScales[v.Token.Radius]; ok {
+		return s
+	}
+	return radiusScales["soft"]
 }
 
 // EffectiveColors mengembalikan warna efektif dengan aturan layout gelap:

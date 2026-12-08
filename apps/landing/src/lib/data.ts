@@ -4,9 +4,12 @@
 // tim; harga final, nama paket final, dan masa aktif final diputuskan owner
 // setelah development selesai. Jangan sajikan angka di sini sebagai "harga
 // final" di materi apa pun.
-// TEMA: hanya Arunika & Siger Emas yang benar-benar ada (seed migrasi 00009).
-// Tema lain di bawah adalah nama dari design-direction §4.3, statusnya
-// "dalam produksi" — JANGAN digambar/diklaim sudah jadi.
+// TEMA: 40 tema benar-benar ada di dashboard (seed migrasi 00009 + 00015,
+// matriks design/theme-matrix-40.md) dan statusnya "jadi". Kejujuran yang
+// tetap berlaku: palet/font/layout/radius semua tema aktif penuh, tetapi
+// sebagian set ornamen & busana adat khas masih digambar (tema terkait
+// tampil dengan ornamen garis minimal & busana modern) — catatan per tema
+// TIDAK BOLEH mengklaim ornamen/busana yang belum digambar sebagai ada.
 // FITUR: status "jadi" = sudah dibangun & terverifikasi di sprint berjalan;
 // "segera" = masuk cakupan rilis awal PRD-v2 tapi belum dibangun.
 
@@ -129,7 +132,7 @@ export type Theme = {
 	name: string;
 	category: string;
 	variant: string;
-	// Token nyata dari seed migrasi 00009 (hanya untuk tema yang sudah ada).
+	// Token nyata dari seed migrasi 00009 + 00015 (semua tema di katalog).
 	tokens?: { bg: string; surface: string; text: string; accent: string; muted: string };
 	status: 'jadi' | 'produksi';
 	note: string;
@@ -154,19 +157,351 @@ export const THEMES: Theme[] = [
 		status: 'jadi',
 		note: 'Siger 7 kembang goyang, ronce melati, karakter pasangan bersiger SVG — tema jangkar kami.'
 	},
-	{ slug: 'senja-kota', name: 'Senja Kota', category: 'Modern', variant: 'Belah', status: 'produksi', note: 'Grid kota abstrak; untuk pasangan urban, banyak ruang kosong.' },
-	{ slug: 'kala-rindu', name: 'Kala Rindu', category: 'Klasik', variant: 'Lengkung', status: 'produksi', note: 'Bingkai lengkung dobel; rasa undangan cetak lama.' },
-	{ slug: 'puspa-kirana', name: 'Puspa Kirana', category: 'Klasik', variant: 'Lengkung', status: 'produksi', note: 'Ornamen bunga ukir garis; megah tapi tidak gelap.' },
-	{ slug: 'paes-ageng', name: 'Paes Ageng', category: 'Adat — Jawa', variant: 'Lengkung', status: 'produksi', note: 'Ornamen paes & ukiran keraton garis emas; cover gelap anggun.' },
-	{ slug: 'suntiang-gadang', name: 'Suntiang Gadang', category: 'Adat — Minang', variant: 'Penuh', status: 'produksi', note: 'Mahkota suntiang bertingkat; gonjong rumah gadang sebagai pembagi.' },
-	{ slug: 'ulos-hangoluan', name: 'Ulos Hangoluan', category: 'Adat — Batak', variant: 'Belah', status: 'produksi', note: 'Motif garis ulos sebagai border & pembagi.' },
-	{ slug: 'mega-mendung', name: 'Mega Mendung', category: 'Adat — Cirebon', variant: 'Penuh', status: 'produksi', note: 'Ombak awan mega mendung SVG berlapis.' },
-	{ slug: 'sekar-arum', name: 'Sekar Arum', category: 'Floral', variant: 'Penuh', status: 'produksi', note: 'Rangkaian bunga garis + titik air; ringan.' },
-	{ slug: 'melati-putih', name: 'Melati Putih', category: 'Floral', variant: 'Lengkung', status: 'produksi', note: 'Ronce melati vertikal; Islami-netral.' },
-	{ slug: 'ruang-hening', name: 'Ruang Hening', category: 'Minimal + Moody', variant: 'Belah/Gelap', status: 'produksi', note: 'Satu tema dua token: terang & gelap.' }
+	{
+		slug: 'paes-ageng',
+		name: 'Paes Ageng',
+		category: 'Adat — Jawa',
+		variant: 'Lengkung',
+		tokens: { bg: '#171310', surface: '#241B14', text: '#F3E7D3', accent: '#C9A24B', muted: '#B09A7C' },
+		status: 'jadi',
+		note: 'Cover beludru gelap; ornamen kawung & spiral ukiran keraton garis emas; karakter berpaes ageng hitam-emas.'
+	},
+	{
+		slug: 'suntiang-gadang',
+		name: 'Suntiang Gadang',
+		category: 'Adat — Minang',
+		variant: 'Penuh',
+		tokens: { bg: '#FDF6EE', surface: '#FFFFFF', text: '#4A1420', accent: '#8C2B2E', muted: '#806257' },
+		status: 'jadi',
+		note: 'Suntiang bertingkat di mahkota cover & karakter; gonjong rumah gadang mengapit ornamennya.'
+	},
+	{
+		slug: 'ulos-hangoluan',
+		name: 'Ulos Hangoluan',
+		category: 'Adat — Batak',
+		variant: 'Belah',
+		tokens: { bg: '#FAF5EC', surface: '#FFFFFF', text: '#2A2320', accent: '#7E2A20', muted: '#7C6A5C' },
+		status: 'jadi',
+		note: 'Pita zigzag tenun ulos sebagai ornamen; karakter bersalempang ulos. Geometris tegas, tanpa font script.'
+	},
+	{
+		slug: 'mega-mendung',
+		name: 'Mega Mendung',
+		category: 'Adat — Cirebon',
+		variant: 'Penuh',
+		tokens: { bg: '#EFF5FA', surface: '#FFFFFF', text: '#1E3A4C', accent: '#2E6DA4', muted: '#587182' },
+		status: 'jadi',
+		note: 'Ombak awan mega mendung SVG berlapis tiga nada biru; jembatan adat–modern yang paling ringan.'
+	},
+	{
+		slug: 'kamboja-bali',
+		name: 'Kamboja Bali',
+		category: 'Adat — Bali',
+		variant: 'Penuh',
+		tokens: { bg: '#FDF8EF', surface: '#FFFFFF', text: '#2E2A1A', accent: '#96690F', muted: '#716A59' },
+		status: 'jadi',
+		note: 'Bunga kamboja & sulur patra Bali di ornamen cover; karakter bergelung kamboja & anteng.'
+	},
+	{
+		slug: 'songket-palembang',
+		name: 'Songket Palembang',
+		category: 'Adat — Palembang',
+		variant: 'Lengkung',
+		tokens: { bg: '#FBF4EA', surface: '#FFFDF8', text: '#40222A', accent: '#8E2A3C', muted: '#80635B' },
+		status: 'jadi',
+		note: 'Marun-emas songket dengan bingkai lengkung lembut; Playfair yang anggun.'
+	},
+	{
+		slug: 'pinto-aceh',
+		name: 'Pinto Aceh',
+		category: 'Adat — Aceh',
+		variant: 'Lengkung',
+		tokens: { bg: '#F4F7F0', surface: '#FFFFFF', text: '#22331F', accent: '#1F6E43', muted: '#606C58' },
+		status: 'jadi',
+		note: 'Hijau-emas tenang, lengkung simetris; karakter berbusana muslim dengan peci & hijab draperi.'
+	},
+	{
+		slug: 'tapis-lampung',
+		name: 'Tapis Lampung',
+		category: 'Adat — Lampung',
+		variant: 'Belah',
+		tokens: { bg: '#F7F4EC', surface: '#FFFFFF', text: '#26221A', accent: '#3E4A7A', muted: '#716A5D' },
+		status: 'jadi',
+		note: 'Biru dongker tapis, varian belah geometris tegas; tanpa font script.'
+	},
+	{
+		slug: 'sulam-melayu',
+		name: 'Sulam Melayu',
+		category: 'Adat — Melayu',
+		variant: 'Lengkung',
+		tokens: { bg: '#F2F7F4', surface: '#FFFFFF', text: '#1F332C', accent: '#1E6E5C', muted: '#5D6D64' },
+		status: 'jadi',
+		note: 'Hijau sejuk Melayu dengan Cormorant yang anggun; karakter berbusana muslim.'
+	},
+	{
+		slug: 'enggang-dayak',
+		name: 'Enggang Dayak',
+		category: 'Adat — Dayak',
+		variant: 'Belah',
+		tokens: { bg: '#FAF6EF', surface: '#FFFFFF', text: '#26201C', accent: '#B03A2E', muted: '#77675A' },
+		status: 'jadi',
+		note: 'Merah-hitam Dayak yang tegas, varian belah geometris; tipografi Jost tanpa script.'
+	},
+	{
+		slug: 'ondel-betawi',
+		name: 'Ondel Betawi',
+		category: 'Adat — Betawi',
+		variant: 'Penuh',
+		tokens: { bg: '#FFF8EC', surface: '#FFFFFF', text: '#33302A', accent: '#A84A12', muted: '#746A5D' },
+		status: 'jadi',
+		note: 'Oranye ceria Betawi, sudut serba bulat; nuansa Semarak untuk pesta yang hidup.'
+	},
+	{
+		slug: 'sekar-arum',
+		name: 'Sekar Arum',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#FBF8F1', surface: '#FFFFFF', text: '#2F3A2E', accent: '#527A34', muted: '#646E5D' },
+		status: 'jadi',
+		note: 'Rangkaian bunga garis hijau segar; karakter berbusana muslim.'
+	},
+	{
+		slug: 'melati-putih',
+		name: 'Melati Putih',
+		category: 'Floral',
+		variant: 'Lengkung',
+		tokens: { bg: '#FAFAF6', surface: '#FFFFFF', text: '#2C332A', accent: '#47744A', muted: '#646E5F' },
+		status: 'jadi',
+		note: 'Putih bersih, lengkung lembut, hijau melati; karakter berbusana muslim.'
+	},
+	{
+		slug: 'anggrek-bulan',
+		name: 'Anggrek Bulan',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#FAF5FA', surface: '#FFFFFF', text: '#382A3C', accent: '#7E4A8C', muted: '#7A687C' },
+		status: 'jadi',
+		note: 'Ungu anggrek yang lembut di latar nyaris putih; Playfair anggun, ornamen hemat.'
+	},
+	{
+		slug: 'mawar-gading',
+		name: 'Mawar Gading',
+		category: 'Floral',
+		variant: 'Lengkung',
+		tokens: { bg: '#FBF4F1', surface: '#FFFFFF', text: '#402E2E', accent: '#A34A5E', muted: '#806A66' },
+		status: 'jadi',
+		note: 'Merah muda gading romantis; karakter berbusana klasik Eropa dengan renda & veil.'
+	},
+	{
+		slug: 'teratai-danau',
+		name: 'Teratai Danau',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#F4F8F5', surface: '#FFFFFF', text: '#24382F', accent: '#3E7A5E', muted: '#5E6D63' },
+		status: 'jadi',
+		note: 'Hijau danau yang teduh; Cormorant ringan, suasana Hening.'
+	},
+	{
+		slug: 'kamelia-putih',
+		name: 'Kamelia Putih',
+		category: 'Floral',
+		variant: 'Lengkung',
+		tokens: { bg: '#FAF7F4', surface: '#FFFFFF', text: '#33302C', accent: '#9E3B3B', muted: '#756B60' },
+		status: 'jadi',
+		note: 'Kamelia merah-putih dalam bingkai lengkung; karakter klasik Eropa, teks Lora.'
+	},
+	{
+		slug: 'flamboyan',
+		name: 'Flamboyan',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#FDF6EC', surface: '#FFFFFF', text: '#3A2A1E', accent: '#A84A1A', muted: '#7B6655' },
+		status: 'jadi',
+		note: 'Oranye flamboyan yang hangat; sudut bulat, suasana Semarak.'
+	},
+	{
+		slug: 'bugenvil',
+		name: 'Bugenvil',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#FBF4F6', surface: '#FFFFFF', text: '#3C2430', accent: '#A62B5E', muted: '#86626E' },
+		status: 'jadi',
+		note: 'Magenta bugenvil berani di latar merah muda pucat; untuk pesta taman yang hidup.'
+	},
+	{
+		slug: 'dahlia-merah',
+		name: 'Dahlia Merah',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#F9F1EE', surface: '#FFFFFF', text: '#3A2027', accent: '#8E2F42', muted: '#7E625F' },
+		status: 'jadi',
+		note: 'Merah dahlia yang dalam; Playfair tegas di latar krem mawar.'
+	},
+	{
+		slug: 'lavender-pagi',
+		name: 'Lavender Pagi',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#F5F4FA', surface: '#FFFFFF', text: '#322E44', accent: '#5E548E', muted: '#6D6882' },
+		status: 'jadi',
+		note: 'Ungu lavender pagi yang sejuk; Cormorant halus, suasana Hening.'
+	},
+	{
+		slug: 'sakura-senja',
+		name: 'Sakura Senja',
+		category: 'Floral',
+		variant: 'Penuh',
+		tokens: { bg: '#FBF3F2', surface: '#FFFFFF', text: '#3E2A2C', accent: '#AE5468', muted: '#806664' },
+		status: 'jadi',
+		note: 'Merah muda sakura senja; lembut & romantis dengan Fraunces.'
+	},
+	{
+		slug: 'alamanda',
+		name: 'Alamanda',
+		category: 'Floral',
+		variant: 'Lengkung',
+		tokens: { bg: '#FCF7E8', surface: '#FFFFFF', text: '#38301C', accent: '#87630C', muted: '#7A6E4E' },
+		status: 'jadi',
+		note: 'Kuning alamanda cerah, lengkung serba bulat; Semarak tapi tetap anggun.'
+	},
+	{
+		slug: 'kala-rindu',
+		name: 'Kala Rindu',
+		category: 'Klasik',
+		variant: 'Lengkung',
+		tokens: { bg: '#F7EFDF', surface: '#FFFBEF', text: '#3E2E1C', accent: '#7A4A2B', muted: '#74644F' },
+		status: 'jadi',
+		note: 'Bingkai lengkung kertas gading; rasa undangan cetak lama, karakter klasik Eropa.'
+	},
+	{
+		slug: 'puspa-kirana',
+		name: 'Puspa Kirana',
+		category: 'Klasik',
+		variant: 'Lengkung',
+		tokens: { bg: '#F9EFEA', surface: '#FFF9F4', text: '#46222A', accent: '#93394E', muted: '#85655F' },
+		status: 'jadi',
+		note: 'Merah muda megah tanpa gelap; karakter berbusana klasik Eropa.'
+	},
+	{
+		slug: 'surat-gading',
+		name: 'Surat Gading',
+		category: 'Klasik',
+		variant: 'Lengkung',
+		tokens: { bg: '#FAF6EC', surface: '#FFFFFF', text: '#37332A', accent: '#6E5A2E', muted: '#756D5C' },
+		status: 'jadi',
+		note: 'Editorial kertas gading, tipografi Cormorant & Lora; karakter klasik Eropa.'
+	},
+	{
+		slug: 'senja-kota',
+		name: 'Senja Kota',
+		category: 'Modern',
+		variant: 'Belah',
+		tokens: { bg: '#F6F1E7', surface: '#FFFFFF', text: '#23211C', accent: '#9A4E14', muted: '#6D6858' },
+		status: 'jadi',
+		note: 'Varian belah tegas khas urban, banyak ruang kosong; Jost & Inter tanpa script.'
+	},
+	{
+		slug: 'ruang-hening',
+		name: 'Ruang Hening',
+		category: 'Minimal',
+		variant: 'Belah',
+		tokens: { bg: '#F7F7F4', surface: '#FFFFFF', text: '#26282A', accent: '#3E4A44', muted: '#666A6D' },
+		status: 'jadi',
+		note: 'Satu garis aksen + tipografi besar; tanpa ornamen sama sekali — minimal & hening.'
+	},
+	{
+		slug: 'larut-malam',
+		name: 'Larut Malam',
+		category: 'Moody',
+		variant: 'Gelap',
+		tokens: { bg: '#1E2A26', surface: '#2A3833', text: '#FAF6EF', accent: '#C6A15B', muted: '#B9AFA2' },
+		status: 'jadi',
+		note: 'Gelap pinus dengan emas sampanye; elegan untuk resepsi malam.'
+	},
+	{
+		slug: 'teras-kaca',
+		name: 'Teras Kaca',
+		category: 'Modern',
+		variant: 'Penuh',
+		tokens: { bg: '#F2F7F7', surface: '#FFFFFF', text: '#1F3233', accent: '#1F6E6A', muted: '#586B6A' },
+		status: 'jadi',
+		note: 'Teal kaca yang bersih & arsitektural; sudut tajam, tipografi Jost.'
+	},
+	{
+		slug: 'nur-cahaya',
+		name: 'Nur Cahaya',
+		category: 'Spiritual',
+		variant: 'Lengkung',
+		tokens: { bg: '#F5F7F1', surface: '#FFFFFF', text: '#26332A', accent: '#2E6B30', muted: '#636F5B' },
+		status: 'jadi',
+		note: 'Hijau sejuk & lengkung lembut; karakter berbusana muslim, suasana Hening.'
+	},
+	{
+		slug: 'damai-sejahtera',
+		name: 'Damai Sejahtera',
+		category: 'Spiritual',
+		variant: 'Penuh',
+		tokens: { bg: '#F4F7FA', surface: '#FFFFFF', text: '#2A3440', accent: '#3D6391', muted: '#606F80' },
+		status: 'jadi',
+		note: 'Biru langit teduh, sudut serba bulat; Fraunces & Lora yang damai.'
+	},
+	{
+		slug: 'taman-syukur',
+		name: 'Taman Syukur',
+		category: 'Spiritual',
+		variant: 'Lengkung',
+		tokens: { bg: '#F1F6EF', surface: '#FFFFFF', text: '#22331F', accent: '#1E5B3F', muted: '#5E6C57' },
+		status: 'jadi',
+		note: 'Hijau taman subur, lengkung serba bulat; karakter berbusana muslim.'
+	},
+	{
+		slug: 'djakarta-tempo',
+		name: 'Djakarta Tempo',
+		category: 'Retro',
+		variant: 'Belah',
+		tokens: { bg: '#F7EEDD', surface: '#FFF9EC', text: '#33261A', accent: '#B4551D', muted: '#75624C' },
+		status: 'jadi',
+		note: 'Poster tempo dulu: varian belah tegas, oranye bakar, rasa ejaan lama.'
+	},
+	{
+		slug: 'piringan-hitam',
+		name: 'Piringan Hitam',
+		category: 'Moody',
+		variant: 'Gelap',
+		tokens: { bg: '#1E2A26', surface: '#2A3833', text: '#FAF6EF', accent: '#D97E2B', muted: '#B9AFA2' },
+		status: 'jadi',
+		note: 'Gelap dengan oranye retro & tipografi poster; untuk pesta malam bernuansa vinyl.'
+	},
+	{
+		slug: 'mei-hua',
+		name: 'Mei Hua',
+		category: 'Seasonal',
+		variant: 'Penuh',
+		tokens: { bg: '#FBF2EA', surface: '#FFFFFF', text: '#40231C', accent: '#B02A20', muted: '#86655A' },
+		status: 'jadi',
+		note: 'Merah keberuntungan & krem hangat; Fraunces meriah untuk momen Imlek.'
+	},
+	{
+		slug: 'fitri-kembali',
+		name: 'Fitri Kembali',
+		category: 'Seasonal',
+		variant: 'Lengkung',
+		tokens: { bg: '#F0F6F0', surface: '#FFFFFF', text: '#1F3325', accent: '#1E6B45', muted: '#5C6C58' },
+		status: 'jadi',
+		note: 'Hijau fitri yang sejuk untuk momen Lebaran; karakter berbusana muslim.'
+	},
+	{
+		slug: 'lukis-senja',
+		name: 'Lukis Senja',
+		category: 'Brush',
+		variant: 'Penuh',
+		tokens: { bg: '#FBF5EE', surface: '#FFFFFF', text: '#3A2C28', accent: '#A85634', muted: '#7C6858' },
+		status: 'jadi',
+		note: 'Terakota senja & krem puitis; Cormorant ringan untuk tema seni.'
+	},
 ];
 
-export const THEME_CATEGORIES = ['Modern', 'Klasik', 'Adat', 'Floral', 'Minimal', 'Moody'];
+export const THEME_CATEGORIES = ['Adat', 'Floral', 'Modern', 'Klasik', 'Spiritual', 'Minimal', 'Moody', 'Retro', 'Seasonal', 'Brush'];
 
 export type Feature = {
 	title: string;

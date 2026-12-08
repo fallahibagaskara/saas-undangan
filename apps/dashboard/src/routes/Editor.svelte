@@ -6,7 +6,7 @@
 	import { onMount } from 'svelte';
 	import { link } from '../lib/router';
 	import { api, ApiError } from '../lib/api';
-	import { MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, eventKindLabel, sectionLabel } from '../lib/sections';
+	import { MOTION_PRESETS, SECTION_TYPES, SECTION_TYPE_MAP, THEMES, eventKindLabel, sectionLabel, type ThemeDef } from '../lib/sections';
 	import { formatDateTime } from '../lib/format';
 	import SectionForm from '../lib/components/SectionForm.svelte';
 	import GuestManager from '../lib/components/GuestManager.svelte';
@@ -29,7 +29,8 @@
 		InvitationAccount,
 		InvitationVersion,
 		PackageDTO,
-		SectionDTO
+		SectionDTO,
+		ThemeDTO
 	} from '../lib/types';
 
 	interface Props {
@@ -55,6 +56,10 @@
 			libLoaded = true;
 		}
 	});
+
+	// Pemilih tema: daftar hidup dari katalog server (GET /v1/themes);
+	// THEMES statis hanya fallback bila fetch gagal.
+	let themeOptions = $state<ThemeDef[]>(THEMES);
 
 	let dataDirty = $state(false);
 	let sectionsDirty = $state(false);
@@ -90,6 +95,34 @@
 	const dualLanguage = $derived(quotaPkg?.limits.dual_language === true);
 	const sectionAssetIds = $derived(collectSectionAssetIds(sections));
 	const usage = $derived(countQuotaUsage(library, sectionAssetIds));
+
+	const THEME_CATEGORY_LABEL: Record<string, string> = {
+		adat: 'Adat',
+		floral: 'Floral',
+		klasik: 'Klasik',
+		modern: 'Modern',
+		spiritual: 'Spiritual',
+		retro: 'Retro',
+		seasonal: 'Seasonal',
+		brush: 'Brush'
+	};
+
+	async function loadThemes() {
+		try {
+			const res = await api.listThemes();
+			const items: ThemeDTO[] = res.items ?? [];
+			if (items.length > 0) {
+				themeOptions = items.map((t) => ({
+					slug: t.slug,
+					name: t.name,
+					category: t.category,
+					desc: `${THEME_CATEGORY_LABEL[t.category] ?? t.category} · ${t.is_premium ? 'Premium' : 'Standar'}`
+				}));
+			}
+		} catch {
+			/* fallback: daftar statis THEMES (2 tema awal) tetap tampil */
+		}
+	}
 
 	async function loadQuota() {
 		try {
@@ -446,6 +479,7 @@
 
 	onMount(async () => {
 		await loadAll();
+		await loadThemes();
 		await refreshPreview();
 	});
 </script>
@@ -609,11 +643,11 @@
 						<div class="field">
 							<label for="themeSlug">Tema</label>
 							<select id="themeSlug" value={data.themeSlug ?? 'arunika'} onchange={(e) => dataSet('themeSlug', (e.target as HTMLSelectElement).value)}>
-								{#each THEMES as t (t.slug)}
+								{#each themeOptions as t (t.slug)}
 									<option value={t.slug}>{t.name} — {t.desc}</option>
 								{/each}
 							</select>
-							<p class="hint">Daftar tema dari seed server (belum ada endpoint daftar tema).</p>
+							<p class="hint">Daftar tema dari katalog server ({themeOptions.length} tema). Busana karakter mengikuti tema otomatis.</p>
 						</div>
 						<div class="field">
 							<label for="motionPreset">Preset gerak</label>

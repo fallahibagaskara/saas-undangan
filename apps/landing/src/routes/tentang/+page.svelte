@@ -47,7 +47,8 @@
 			</li>
 			<li>
 				Kami <strong>tidak mengklaim tema yang belum jadi</strong>. Katalog hanya menampilkan
-				tema yang sudah bisa dipakai; sisanya ditandai "dalam produksi".
+				tema yang sudah bisa dipakai, dan bagian yang masih digambar (ornamen &amp; busana
+				khas sebagian tema) kami tulis apa adanya di katalog.
 			</li>
 			<li>
 				Kami <strong>tidak menyembunyikan batas</strong>. Kuota galeri, video, dan WA Blast

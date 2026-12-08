@@ -268,8 +268,9 @@ export function sectionLabel(type: string): string {
 	return SECTION_TYPE_MAP[type]?.label ?? type;
 }
 
-// ---- Tema & preset gerak (seed 00009; belum ada endpoint GET /v1/themes,
-// jadi daftar ini ditulis dari seed — samakan bila tema baru ditambahkan). ----
+// ---- Tema & preset gerak. Daftar tema hidup diambil editor dari
+// GET /v1/themes (katalog DB, 40 tema sejak seed 00015); THEMES di bawah
+// hanya FALLBACK statis (2 tema awal) bila fetch katalog gagal. ----
 export interface ThemeDef {
 	slug: string;
 	name: string;

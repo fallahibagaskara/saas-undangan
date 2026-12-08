@@ -125,6 +125,16 @@ export interface PackageLimits {
 	[key: string]: unknown;
 }
 
+export interface ThemeDTO {
+	id: string;
+	slug: string;
+	name: string;
+	category: string;
+	tokens: unknown;
+	is_premium: boolean;
+	sort_order: number;
+}
+
 export interface PackageDTO {
 	id: string;
 	code: string;
@@ -262,6 +272,40 @@ export interface RSVPDTO {
 	attendance: 'attending' | 'declined';
 	guest_count: number;
 	created_at: string;
+}
+
+export interface GiftRegistryItemDTO {
+	id: string;
+	name: string;
+	estimated_price?: number;
+	store_url?: string;
+	note?: string;
+	claimed: boolean;
+	claim_name?: string;
+	claimed_at?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface GiftRegistryItemInput {
+	name: string;
+	estimated_price?: number | null;
+	store_url?: string;
+	note?: string;
+	clear_claim?: boolean;
+}
+
+export interface GuestImportFailure {
+	row: number;
+	name?: string;
+	reason: string;
+}
+
+export interface GuestImportResult {
+	total_rows: number;
+	created: number;
+	duplicates: GuestImportFailure[];
+	failed: GuestImportFailure[];
 }
 
 export interface WishDTO {
