@@ -31,6 +31,27 @@
 		const v = config[key];
 		return typeof v === 'string' ? v : '';
 	}
+	// Select: nilai tampil selalu string; field numeric (skema integer,
+	// cth. gallery.columns) membaca angka tersimpan sebagai stringnya.
+	function getSelect(field: FieldSpec): string {
+		const v = config[field.key];
+		if (typeof v === 'string') return v;
+		if (field.numeric && typeof v === 'number') return String(v);
+		return '';
+	}
+	// Pilihan kosong ("— pilih —") = bawaan: kunci DIHAPUS dari config
+	// (pola yang sama dengan DisplayForm — renderer memakai nilai
+	// bawaannya). Field numeric menulis Number, bukan string, agar lolos
+	// skema integer di server.
+	function setSelect(field: FieldSpec, raw: string) {
+		if (raw === '') {
+			const next = { ...config };
+			delete next[field.key];
+			onChange(next);
+			return;
+		}
+		set(field.key, field.numeric ? Number(raw) : raw);
+	}
 	function getNum(key: string): number | '' {
 		const v = config[key];
 		return typeof v === 'number' ? v : '';
@@ -160,8 +181,8 @@
 			{:else if field.kind === 'select'}
 				<select
 					id="f-{def.type}-{field.key}"
-					value={getStr(field.key)}
-					onchange={(e) => set(field.key, (e.target as HTMLSelectElement).value)}
+					value={getSelect(field)}
+					onchange={(e) => setSelect(field, (e.target as HTMLSelectElement).value)}
 				>
 					<option value="">— pilih —</option>
 					{#each field.options ?? [] as opt (opt.value)}

@@ -34,6 +34,9 @@ export interface FieldSpec {
 	assetKind?: 'image' | 'video';
 	required?: boolean;
 	placeholder?: string;
+	/** Khusus select bernilai angka (cth. gallery.columns: skema menuntut
+	 *  integer, bukan string) — SectionForm menulis Number, bukan string. */
+	numeric?: boolean;
 }
 
 export interface SectionTypeDef {
@@ -82,6 +85,22 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 			{ key: 'bgAssetId', label: 'Foto latar', kind: 'asset', assetKind: 'image', hint: 'Dipakai bila latar = Foto.' },
 			{ key: 'videoAssetId', label: 'Video latar', kind: 'asset', assetKind: 'video', hint: 'Dipakai bila latar = Video. Wajib ada poster? Tidak — poster diatur di section Video.' },
 			{ key: 'characterPose', label: 'Pose karakter di cover', kind: 'select', options: POSES.filter((p) => ['sapa', 'sembah', 'berdua', 'dadah'].includes(p.value)) },
+			{
+				key: 'charSize', label: 'Ukuran karakter', kind: 'select',
+				options: [
+					{ value: 'kecil', label: 'Kecil' },
+					{ value: 'sedang', label: 'Sedang' },
+					{ value: 'besar', label: 'Besar' }
+				]
+			},
+			{
+				key: 'valign', label: 'Posisi vertikal', kind: 'select',
+				options: [
+					{ value: 'atas', label: 'Atas' },
+					{ value: 'tengah', label: 'Tengah' },
+					{ value: 'bawah', label: 'Bawah' }
+				]
+			},
 			{ key: 'showCountdown', label: 'Tampilkan hitung mundur', kind: 'checkbox' }
 		]
 	},
@@ -95,7 +114,15 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 				key: 'layout', label: 'Tata letak', kind: 'select',
 				options: [
 					{ value: 'potret', label: 'Potret (foto besar)' },
-					{ value: 'kartu', label: 'Kartu' }
+					{ value: 'kartu', label: 'Kartu' },
+					{ value: 'berdampingan', label: 'Berdampingan' }
+				]
+			},
+			{
+				key: 'order', label: 'Urutan', kind: 'select',
+				options: [
+					{ value: 'wanita-dulu', label: 'Wanita dulu' },
+					{ value: 'pria-dulu', label: 'Pria dulu' }
 				]
 			},
 			{ key: 'showParents', label: 'Tampilkan nama orang tua', kind: 'checkbox' },
@@ -109,6 +136,13 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 		desc: 'Rangkaian acara (akad, resepsi, …) beserta peta dan kalender.',
 		defaultConfig: { showMaps: true, showCalendar: true },
 		fields: [
+			{
+				key: 'style', label: 'Gaya kartu', kind: 'select',
+				options: [
+					{ value: 'kartu', label: 'Kartu' },
+					{ value: 'garis', label: 'Garis' }
+				]
+			},
 			{ key: 'kinds', label: 'Acara yang ditampilkan', kind: 'event-kinds', hint: 'Kosong = tampilkan semua acara dari tab Data.' },
 			{ key: 'showMaps', label: 'Tampilkan tombol peta', kind: 'checkbox' },
 			{ key: 'showCalendar', label: 'Tampilkan tombol simpan ke kalender', kind: 'checkbox' }
@@ -128,6 +162,21 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 					{ value: 'slider', label: 'Slider' }
 				]
 			},
+			{
+				key: 'columns', label: 'Jumlah kolom', kind: 'select', numeric: true,
+				options: [
+					{ value: '2', label: '2 kolom' },
+					{ value: '3', label: '3 kolom' }
+				]
+			},
+			{
+				key: 'ratio', label: 'Rasio foto', kind: 'select',
+				options: [
+					{ value: 'potret', label: 'Potret' },
+					{ value: 'landscape', label: 'Landscape' },
+					{ value: 'kotak', label: 'Kotak' }
+				]
+			},
 			{ key: 'assetIds', label: 'Foto galeri', kind: 'asset-multi', assetKind: 'image', hint: 'Jumlah foto dibatasi kuota galeri paketmu.' },
 			{ key: 'showCaptions', label: 'Tampilkan keterangan foto', kind: 'checkbox' }
 		]
@@ -138,6 +187,13 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 		desc: 'Linimasa perjalanan — sampai 20 entri.',
 		defaultConfig: { entries: [] },
 		fields: [
+			{
+				key: 'linePosition', label: 'Posisi garis', kind: 'select',
+				options: [
+					{ value: 'kiri', label: 'Kiri' },
+					{ value: 'tengah', label: 'Tengah' }
+				]
+			},
 			{ key: 'entries', label: 'Entri cerita', kind: 'story-entries', hint: 'Setiap entri: tahun, judul, dan isi cerita.' }
 		]
 	},
@@ -261,6 +317,11 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 ];
 
 // ---- Fase A "Atur Tampilan" (design/editor-evolution.md §3) ----
+// Enum per-tipe §3.3 (gelombang 2) juga sudah berkontrol di katalog di
+// atas: cover.charSize/valign, couple.layout "berdampingan" + couple.order,
+// gallery.columns (integer)/ratio, events.style, story.linePosition —
+// cerminan persis enum skema per tipe; tidak masuk defaultConfig, jadi
+// bawaan = kunci absen (= perilaku renderer bawaan).
 // Objek `display` bersama di config semua section + timpaan teks
 // eyebrow/heading di section berjudul. Cerminan
 // packages/schemas/section-config.schema.json ($defs.display) dan properti
