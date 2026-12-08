@@ -303,6 +303,12 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 		"key": "Keluarga!", "name": "Keluarga",
 	})
 	expect(t, st, 400, "kunci varian buruk harus ditolak", body)
+	// QA-LV-02: kunci cadangan "default" adalah kegagalan validasi -> 400,
+	// BUKAN 404.
+	st, body = user1.do("POST", "/v1/invitations/"+invID+"/variants", map[string]any{
+		"key": "default", "name": "Cadangan",
+	})
+	expect(t, st, 400, "kunci varian 'default' harus 400 (validasi), bukan 404", body)
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/variants", map[string]any{
 		"key": "keluarga", "name": "Keluarga Besar",
 	})
@@ -373,6 +379,45 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	// Tetapkan B ke varian keluarga; A tetap basis.
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/guests/"+gB+"/variant", map[string]any{"variant_id": variantID})
 	expect(t, st, 200, "tetapkan B ke varian", body)
+
+	// QA-LV-01: guest_count pada list & update varian harus jumlah nyata
+	// (B sudah ditetapkan ke keluarga -> 1), bukan literal 0.
+	st, body = user1.do("GET", "/v1/invitations/"+invID+"/variants", nil)
+	expect(t, st, 200, "list varian", body)
+	var listVarOut struct {
+		Items []struct {
+			ID         string `json:"id"`
+			GuestCount int64  `json:"guest_count"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &listVarOut); err != nil {
+		t.Fatalf("respons list varian bukan JSON: %v", err)
+	}
+	foundVariant := false
+	for _, it := range listVarOut.Items {
+		if it.ID == variantID {
+			foundVariant = true
+			if it.GuestCount != 1 {
+				t.Fatalf("guest_count varian keluarga harus 1 (B ditetapkan), dapat %d", it.GuestCount)
+			}
+		}
+	}
+	if !foundVariant {
+		t.Fatal("varian keluarga tidak ada di list varian")
+	}
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/variants/"+variantID, map[string]any{
+		"name": "Keluarga Besar", "is_default": false,
+	})
+	expect(t, st, 200, "update varian", body)
+	var updVarOut struct {
+		GuestCount int64 `json:"guest_count"`
+	}
+	if err := json.Unmarshal(body, &updVarOut); err != nil {
+		t.Fatalf("respons update varian bukan JSON: %v", err)
+	}
+	if updVarOut.GuestCount != 1 {
+		t.Fatalf("guest_count respons update varian harus 1, dapat %d", updVarOut.GuestCount)
+	}
 
 	// Publish v2: varian ikut dirender.
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/publish", map[string]any{})

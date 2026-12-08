@@ -1343,10 +1343,18 @@ func (h *handlers) listVariants(ctx context.Context, in *idInput) (*variantsOutp
 	if err != nil {
 		return nil, h.errStatus(err)
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, v := range rows {
+		ids = append(ids, v.ID)
+	}
+	counts, err := h.svc.VariantGuestCounts(ctx, userID, id, ids)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
 	out := &variantsOutput{}
 	out.Body.Items = make([]variantDTO, 0, len(rows))
 	for _, v := range rows {
-		out.Body.Items = append(out.Body.Items, toVariantDTO(v, 0))
+		out.Body.Items = append(out.Body.Items, toVariantDTO(v, counts[v.ID]))
 	}
 	out.Body.Total = len(rows)
 	return out, nil
@@ -1374,7 +1382,11 @@ func (h *handlers) updateVariant(ctx context.Context, in *updateVariantInput) (*
 	if err != nil {
 		return nil, h.errStatus(err)
 	}
-	return &variantOutput{Body: toVariantDTO(v, 0)}, nil
+	counts, err := h.svc.VariantGuestCounts(ctx, userID, id, []uuid.UUID{vid})
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &variantOutput{Body: toVariantDTO(v, counts[vid])}, nil
 }
 
 type deleteVariantOutput struct {

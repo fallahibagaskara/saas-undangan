@@ -71,6 +71,31 @@ func TestLoadProductionWALinkKeyRequired(t *testing.T) {
 	}
 }
 
+// QA-LV-03: WA_LINK_ENC_KEY tidak valid -> error menyebut WA_LINK_ENC_KEY
+// itu sendiri, BUKAN ADMIN_TOTP_KEY (parser tidak lagi berbagi pesan
+// dengan parser TOTP).
+func TestLoadWALinkKeyInvalidNamesItself(t *testing.T) {
+	for _, bad := range []string{"bukan-base64!!", base64.StdEncoding.EncodeToString(make([]byte, 16))} {
+		setBaseEnv(t, "development", "sid")
+		t.Setenv("WA_LINK_ENC_KEY", bad)
+		if _, err := Load(); err == nil {
+			t.Fatalf("WA_LINK_ENC_KEY %q harus DITOLAK", bad)
+		} else {
+			if !strings.Contains(err.Error(), "WA_LINK_ENC_KEY") {
+				t.Fatalf("error harus menyebut WA_LINK_ENC_KEY, dapat: %v", err)
+			}
+			if strings.Contains(err.Error(), "ADMIN_TOTP_KEY") {
+				t.Fatalf("error WA_LINK_ENC_KEY tidak boleh menyebut ADMIN_TOTP_KEY, dapat: %v", err)
+			}
+		}
+	}
+	// Jalur WALinkKeyBytes juga bersih.
+	c := Config{Env: "development", WALinkEncKey: "bukan-base64!!"}
+	if _, err := c.WALinkKeyBytes(); err == nil || !strings.Contains(err.Error(), "WA_LINK_ENC_KEY") || strings.Contains(err.Error(), "ADMIN_TOTP_KEY") {
+		t.Fatalf("WALinkKeyBytes harus gagal menyebut WA_LINK_ENC_KEY saja, dapat: %v", err)
+	}
+}
+
 // Production dengan konfigurasi lengkap + __Host-sid: diterima, cookie Secure.
 func TestLoadProductionHostPrefixSecure(t *testing.T) {
 	setBaseEnv(t, "production", "__Host-sid")

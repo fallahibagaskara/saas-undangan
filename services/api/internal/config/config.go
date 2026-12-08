@@ -5,6 +5,7 @@ package config
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -175,8 +176,8 @@ func Load() (Config, error) {
 		if c.Env == "production" {
 			return c, fmt.Errorf("WA_LINK_ENC_KEY wajib diisi di production (base64 32 byte; buat dengan: openssl rand -base64 32)")
 		}
-	} else if _, err := totp.ParseKey(c.WALinkEncKey); err != nil {
-		return c, fmt.Errorf("WA_LINK_ENC_KEY tidak valid: %w", err)
+	} else if _, err := parseEncodedKey32("WA_LINK_ENC_KEY", c.WALinkEncKey); err != nil {
+		return c, err
 	}
 	return c, nil
 }
@@ -212,9 +213,25 @@ const devWALinkKeySeed = "dev-only-wa-link-enc-key-jangan-dipakai-di-production"
 // diturunkan deterministik dari konstanta dev agar proses API (mengenkripsi
 // saat blast dibuat) dan worker (mendekripsi saat kirim) yang berjalan
 // sebagai proses terpisah tetap memakai kunci yang sama.
+// parseEncodedKey32 memvalidasi kunci base64 tepat 32 byte milik env
+// bernama name. Pesan kesalahannya menyebut name itu sendiri — JANGAN
+// memakai totp.ParseKey untuk env selain ADMIN_TOTP_KEY: pesan internal
+// parser itu menyebut ADMIN_TOTP_KEY dan akan membingungkan operator
+// (QA-LV-03).
+func parseEncodedKey32(name, b64 string) ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
+	if err != nil {
+		return nil, fmt.Errorf("%s bukan base64 yang valid", name)
+	}
+	if len(key) != 32 {
+		return nil, fmt.Errorf("%s harus 32 byte, dapat %d byte", name, len(key))
+	}
+	return key, nil
+}
+
 func (c Config) WALinkKeyBytes() ([]byte, error) {
 	if c.WALinkEncKey != "" {
-		return totp.ParseKey(c.WALinkEncKey)
+		return parseEncodedKey32("WA_LINK_ENC_KEY", c.WALinkEncKey)
 	}
 	if c.Env == "production" {
 		return nil, fmt.Errorf("WA_LINK_ENC_KEY wajib diisi di production")

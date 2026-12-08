@@ -59,7 +59,10 @@ func ValidateVariantKey(key string) error {
 		return fmt.Errorf("kunci varian tidak boleh diawali/diakhiri tanda hubung atau mengandung hubung ganda")
 	}
 	if key == "default" {
-		return fmt.Errorf("kunci varian %q tidak tersedia", key)
+		// Kegagalan VALIDASI -> harus terpetakan 400 oleh errStatus.
+		// JANGAN pakai frasa "tidak tersedia" di sini: frasa itu dipetakan
+		// 404 (untuk sumber daya yang memang tidak ada) — QA-LV-02.
+		return fmt.Errorf("kunci varian %q dicadangkan untuk section basis dan tidak boleh dipakai", key)
 	}
 	return nil
 }
@@ -157,6 +160,32 @@ func (s *Service) ListVariants(ctx context.Context, userID, invitationID uuid.UU
 		rows = []sqlc.InvitationVariant{}
 	}
 	return rows, nil
+}
+
+// VariantGuestCounts menghitung jumlah tamu yang ditetapkan ke tiap
+// varian dalam daftar (untuk field guest_count DTO). Semua hitungan
+// berjalan dalam SATU sesi baca tenant dengan query CountGuestsByVariant
+// per varian di dalamnya — jumlah varian dibatasi
+// MaxVariantsPerInvitation, jadi tidak ada N+1 tak terkendali.
+func (s *Service) VariantGuestCounts(ctx context.Context, userID, invitationID uuid.UUID, variantIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
+	if _, err := s.Get(ctx, userID, invitationID); err != nil {
+		return nil, err
+	}
+	counts := make(map[uuid.UUID]int64, len(variantIDs))
+	err := db.WithTenantRead(ctx, s.Pool, userID, func(q *sqlc.Queries) error {
+		for _, vid := range variantIDs {
+			n, err := q.CountGuestsByVariant(ctx, pgtype.UUID{Bytes: vid, Valid: true})
+			if err != nil {
+				return err
+			}
+			counts[vid] = n
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
 }
 
 // getVariantOwned mengambil varian + memastikan ia milik undangan ini
