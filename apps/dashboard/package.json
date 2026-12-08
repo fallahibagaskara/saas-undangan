@@ -9,7 +9,8 @@
     "preview": "vite preview --port 4173",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "smoke": "node scripts/smoke-test.mjs guest && node scripts/smoke-test.mjs authed && node scripts/smoke-test.mjs authed /paket",
-    "smoke:display": "node scripts/smoke-display.mjs"
+    "smoke:display": "node scripts/smoke-display.mjs",
+    "smoke:bebas": "node scripts/smoke-bebas.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

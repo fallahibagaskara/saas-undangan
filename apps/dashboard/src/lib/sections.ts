@@ -1,8 +1,9 @@
 // Katalog section editor — cerminan packages/schemas/*.json (server adalah
 // sumber kebenaran; skema di sini hanya untuk membangun form. Validasi akhir
 // selalu di server; pesan error server ditampilkan apa adanya).
-// 13 tipe: 9 default undangan baru + character, video, mixed-gallery,
-// livestream yang bisa ditambahkan dari editor.
+// 14 tipe: 9 default undangan baru + character, video, mixed-gallery,
+// livestream yang bisa ditambahkan dari editor, dan bebas (Block Bebas
+// Fase B) yang formnya digantikan FreeBandEditor — lihat lib/bebas.ts.
 
 export type FieldKind =
 	| 'text'
@@ -57,6 +58,9 @@ const POSES: FieldOption[] = [
 	{ value: 'senyum', label: 'Tersenyum' },
 	{ value: 'dadah', label: 'Melambai (dadah)' }
 ];
+
+/** Pose karakter untuk pemilih lain (mis. elemen stiker Block Bebas). */
+export const POSE_OPTIONS: FieldOption[] = POSES;
 
 export const EVENT_KINDS: FieldOption[] = [
 	{ value: 'akad', label: 'Akad' },
@@ -302,6 +306,17 @@ export const SECTION_TYPES: SectionTypeDef[] = [
 			{ key: 'items', label: 'Item galeri', kind: 'mixed-items', hint: 'Setiap item: jenis (foto/video), aset, dan keterangan. Item video memakai kuota video.' },
 			{ key: 'coverIndex', label: 'Indeks item sampul', kind: 'number', min: 0, hint: '0 = item pertama sebagai sampul.' }
 		]
+	},
+	{
+		// Block Bebas (Fase B): fields sengaja kosong — konfigurasi diedit
+		// FreeBandEditor (bidang seret + stepper), bukan SectionForm. Entri
+		// katalog tetap perlu agar label, penambahan block, dan hitungan
+		// batas 6 bidang bekerja lewat jalur yang sama.
+		type: 'bebas',
+		label: 'Block Bebas',
+		desc: 'Bidang elemen bebas — susun teks, foto, stiker, tombol dengan posisimu sendiri.',
+		defaultConfig: { ratio: 'potret', surface: 'dasar', elements: [] },
+		fields: []
 	},
 	{
 		type: 'livestream',

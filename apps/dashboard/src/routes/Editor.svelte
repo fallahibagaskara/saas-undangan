@@ -10,6 +10,8 @@
 	import { formatDateTime } from '../lib/format';
 	import SectionForm from '../lib/components/SectionForm.svelte';
 	import DisplayForm from '../lib/components/DisplayForm.svelte';
+	import FreeBandEditor from '../lib/components/FreeBandEditor.svelte';
+	import { MAX_BANDS_PER_INVITATION } from '../lib/bebas';
 	import GuestManager from '../lib/components/GuestManager.svelte';
 	import AssetThumb from '../lib/components/AssetThumb.svelte';
 	import {
@@ -595,9 +597,20 @@
 		dragOver = null;
 	}
 	let addType = $state('');
+	let addErr = $state('');
+	const bebasCount = $derived(sections.filter((s) => s.type === 'bebas').length);
 	function addSection() {
 		const def = SECTION_TYPE_MAP[addType];
 		if (!def) return;
+		// Kuota bidang bebas ditegakkan juga di UI (server tetap penegak
+		// akhir): pesan ramah di samping pemilih, bukan penolakan simpan.
+		if (def.type === 'bebas' && bebasCount >= MAX_BANDS_PER_INVITATION) {
+			addErr =
+				`Block Bebas maksimal ${MAX_BANDS_PER_INVITATION} per undangan — ` +
+				'hapus satu bidang bebas dulu bila ingin menambah lagi.';
+			return;
+		}
+		addErr = '';
 		pushUndo('struct');
 		sections = [
 			...sections,
@@ -635,6 +648,58 @@
 			return (
 				'Ada warna aksen section yang tidak tersedia di tema ini. Periksa grup ' +
 				'“Atur Tampilan” pada tiap section, lalu pilih warna aksen yang tersedia untuk tema ini.'
+			);
+		}
+		// Penolakan Block Bebas (Fase B): pesan server menyebut posisi
+		// bidang/elemen mentah ("section bebas ke-2 elemen teks ke-3: …")
+		// — petakan ke arahan konkret di editor bidang.
+		const msg = err.message;
+		if (msg.includes('block bebas maksimal')) {
+			return (
+				`Undangan sudah punya ${MAX_BANDS_PER_INVITATION} Block Bebas (maksimal per undangan). ` +
+				'Hapus satu bidang bebas dulu, lalu simpan lagi.'
+			);
+		}
+		const bandM = msg.match(/section bebas ke-(\d+)/);
+		const bandPrefix = bandM ? `Block Bebas ke-${bandM[1]}: ` : 'Block Bebas: ';
+		if (msg.includes('tumpang-tindih') && msg.includes('tombol')) {
+			return (
+				bandPrefix +
+				'ada tombol yang tertutup elemen lain sehingga tidak bisa diklik tamu. ' +
+				'Geser tombolnya atau elemen penutupnya — stiker dan pemisah boleh menimpa ' +
+				'tombol karena hanya dekorasi — lalu simpan lagi.'
+			);
+		}
+		const colorM = msg.match(/warna teks "(\w+)"/);
+		if (colorM && msg.includes('tidak didefinisikan tema')) {
+			return (
+				bandPrefix +
+				`warna teks “${colorM[1]}” tidak tersedia di tema ini. Buka elemen teks itu, ` +
+				'pilih warna lain (Warna teks, Aksen, atau Samar), atau ganti tema yang ' +
+				'menyediakan warna tersebut.'
+			);
+		}
+		if (msg.includes('melebihi maksimal') && msg.includes('per bidang')) {
+			return (
+				bandPrefix +
+				'elemennya melebihi 12 (maksimal per bidang). Hapus elemen yang tidak ' +
+				'perlu di bidang itu, lalu simpan lagi.'
+			);
+		}
+		if (
+			msg.includes('keluar bidang') ||
+			msg.includes('melebihi bidang') ||
+			msg.includes('di bawah minimum')
+		) {
+			const elM = msg.match(/elemen (\w+) ke-(\d+)/);
+			const elInfo = elM ? ` Elemen yang bermasalah: ${elM[1]} ke-${elM[2]} di bidang itu.` : '';
+			return (
+				bandPrefix +
+				'ada elemen yang posisinya keluar bidang atau lebarnya di bawah minimum.' +
+				elInfo +
+				' Atur lewat stepper Posisi X (0–100), Posisi Y (0–95), dan Lebar ' +
+				'(teks/gambar/pemisah minimal 10%, tombol minimal 30%; X + Lebar tidak ' +
+				'boleh lebih dari 100).'
 			);
 		}
 		return err.message;
@@ -1187,7 +1252,25 @@
 									</button>
 									<button class="btn btn-danger-ghost btn-sm" type="button" onclick={() => removeSection(i)}>Hapus</button>
 								</div>
-								{#if SECTION_TYPE_MAP[sec.type]}
+								{#if sec.type === 'bebas'}
+									<FreeBandEditor
+										config={sec.config}
+										invitationId={id}
+										{galleryQuota}
+										{sectionAssetIds}
+										extraColors={accentChoices
+											.filter((a) => a.key === 'sogan' || a.key === 'redup')
+											.map((a) => a.key)}
+										onChange={(cfg) => updateSectionConfig(i, cfg)}
+									/>
+									<DisplayForm
+										config={sec.config}
+										accents={accentChoices}
+										showTitles={false}
+										idPrefix="disp-{sec.id}"
+										onChange={(cfg) => updateSectionConfig(i, cfg)}
+									/>
+								{:else if SECTION_TYPE_MAP[sec.type]}
 									<SectionForm
 										def={SECTION_TYPE_MAP[sec.type]}
 										config={sec.config}
@@ -1215,13 +1298,14 @@
 							<div class="add-row">
 								<select id="add-type" bind:value={addType}>
 									<option value="">— pilih tipe block —</option>
-									{#each SECTION_TYPES.filter((t) => !sections.some((s) => s.type === t.type) || ['character', 'video', 'mixed-gallery', 'story'].includes(t.type)) as t (t.type)}
+									{#each SECTION_TYPES.filter((t) => !sections.some((s) => s.type === t.type) || ['character', 'video', 'mixed-gallery', 'story', 'bebas'].includes(t.type)) as t (t.type)}
 										<option value={t.type}>{t.label} — {t.desc}</option>
 									{/each}
 								</select>
 								<button class="btn btn-ghost" type="button" onclick={addSection} disabled={!addType}>+ Tambah</button>
 							</div>
-							<p class="hint">Karakter animasi maksimal 3 per undangan; video mengikuti kuota paket ({videoQuota}); live streaming butuh paket Tingkat 2+.</p>
+							{#if addErr}<div class="alert alert-error" role="alert">{addErr}</div>{/if}
+							<p class="hint">Karakter animasi maksimal 3 per undangan; Block Bebas maksimal {MAX_BANDS_PER_INVITATION} per undangan (sekarang {bebasCount}); video mengikuti kuota paket ({videoQuota}); live streaming butuh paket Tingkat 2+.</p>
 						</div>
 
 						<button class="btn btn-primary" type="button" onclick={saveSections} disabled={saving || !sectionsDirty}>

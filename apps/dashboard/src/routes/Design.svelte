@@ -1,6 +1,7 @@
 <!-- Design — daftar undangan milik user + masuk ke editor.
      Undangan dibuat otomatis saat order lunas; bila ada order lunas tanpa
-     undangan, tombol "Buat undangan" memanggil POST /v1/invitations. -->
+     undangan, tombol "Buat dari template" / "Mulai dari kosong" memanggil
+     POST /v1/invitations (yang kedua dengan mode "kosong", Fase B §4.4). -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { link } from '../lib/router';
@@ -36,11 +37,11 @@
 		}
 	}
 
-	async function createFromOrder(orderId: string) {
+	async function createFromOrder(orderId: string, mode?: 'kosong') {
 		creating = true;
 		error = '';
 		try {
-			await api.createInvitation(orderId);
+			await api.createInvitation(orderId, undefined, undefined, mode);
 			await load();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal membuat undangan.';
@@ -90,14 +91,22 @@
 				<h2>Pesanan lunas tanpa undangan</h2>
 				<p class="muted small">
 					Seharusnya undangan dibuat otomatis saat pembayaran lunas. Bila ada yang
-					terlewat, buat manual dari sini.
+					terlewat, buat manual dari sini. Pilih caranya: <strong>dari template</strong>
+					(susunan section bawaan, tinggal isi &amp; terbitkan) atau
+					<strong>mulai dari kosong</strong> (undangan lahir dengan cover saja —
+					susun sendiri section dan Block Bebas-mu dari nol).
 				</p>
 				{#each paidOrdersWithoutInvitation as o (o.id)}
 					<div class="order-row">
 						<span>{o.public_code} · {o.package_code}</span>
-						<button class="btn btn-ghost btn-sm" type="button" onclick={() => createFromOrder(o.id)} disabled={creating}>
-							Buat undangan
-						</button>
+						<span class="order-actions">
+							<button class="btn btn-ghost btn-sm" type="button" onclick={() => createFromOrder(o.id)} disabled={creating}>
+								Buat dari template
+							</button>
+							<button class="btn btn-ghost btn-sm" type="button" onclick={() => createFromOrder(o.id, 'kosong')} disabled={creating}>
+								Mulai dari kosong
+							</button>
+						</span>
 					</div>
 				{/each}
 			</section>
@@ -162,5 +171,10 @@
 		gap: 0.8rem;
 		padding: 0.6rem 0;
 		border-bottom: 1px solid var(--border);
+	}
+	.order-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 </style>

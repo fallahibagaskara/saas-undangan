@@ -109,11 +109,14 @@ export const api = {
 	listInvitations: () =>
 		request<{ items: InvitationDTO[]; total: number }>('/v1/invitations'),
 	getInvitation: (id: string) => request<InvitationDTO>(`/v1/invitations/${encodeURIComponent(id)}`),
-	createInvitation: (order_id: string, slug?: string, title?: string) =>
+	createInvitation: (order_id: string, slug?: string, title?: string, mode?: 'kosong') =>
 		post<InvitationDTO>('/v1/invitations', {
 			order_id,
 			...(slug ? { slug } : {}),
-			...(title ? { title } : {})
+			...(title ? { title } : {}),
+			// mode "kosong" (Fase B §4.4): undangan lahir dengan 1 section
+			// cover saja; tanpa mode = susunan template bawaan.
+			...(mode ? { mode } : {})
 		}),
 	// Meta undangan: PATCH partial bila server sudah menyediakannya (QA-RND-01);
 	// bila endpoint PATCH belum terdaftar (404/405), jatuh ke PUT full yang
