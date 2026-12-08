@@ -305,8 +305,15 @@ kapan saja, bahkan tanpa backend.
 Buka **http://localhost:5173**, lalu:
 
 1. **Daftar akun** dari halaman register dashboard (email + password).
+   Setelah daftar, dashboard memang mengarahkan ke halaman verifikasi
+   email — **abaikan saja** selama `MAIL_PROVIDER=stub`: tidak ada email
+   yang terkirim (tokennya pun sengaja tidak dicatat stub ke log), dan
+   verifikasi **tidak** menghalangi login.
 2. **Login** — langsung bisa, tanpa verifikasi email (lihat catatan stub
-   di bagian 4).
+   di bagian 4). Bila ingin akunnya ditandai terverifikasi juga (mis.
+   untuk menguji status verifikasi), jalankan sekali:
+   `docker exec -it saas-undangan-pg psql -U saas_migrate -d saas_undangan -c "UPDATE users SET email_verified_at = now() WHERE email = 'EMAIL_ANDA';"`
+   (jalur DBngin: hubungkan `psql` ke port DBngin, SQL-nya sama).
 3. **Lihat paket** di menu Paket — tiga paket (Tingkat 1/2/3,
    Rp149/299/449rb) tampil dari API.
 4. **Klik Beli** — di sinilah kejujurannya: selama env `DUITKU_*` kosong,
