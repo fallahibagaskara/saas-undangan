@@ -393,6 +393,86 @@ func TestInvitationsFlowEndToEnd(t *testing.T) {
 	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/sections", map[string]any{"sections": newSecs})
 	expect(t, st, 200, "update sections", body)
 
+	// --- Fase A (Atur Tampilan): display + eyebrow/heading + duplikat ---
+	// Tema undangan saat ini arunika (data bawaan fulfillment) yang TIDAK
+	// mendefinisikan swatch: accent "tema" sah, accent "sogan" ditolak.
+	faseA := make([]secIn, 0, len(newSecs)+1)
+	for _, s := range newSecs {
+		cfg := s.Config
+		if s.Type == "couple" {
+			cfg = json.RawMessage(`{"showParents":true,"layout":"potret","eyebrow":"Mempelai","heading":"Dua Hati, Satu Tujuan","display":{"align":"tengah","spacing":"longgar","accent":"tema","surface":"kartu","ornament":"ringan"}}`)
+		}
+		faseA = append(faseA, secIn{Type: s.Type, Variant: s.Variant, Enabled: s.Enabled, Config: cfg})
+	}
+	// Duplikat tipe yang sama (galeri kedua, isi & display berbeda).
+	faseA = append(faseA, secIn{Type: "gallery", Variant: "default", Enabled: true, Config: json.RawMessage(`{"layout":"grid","assetIds":[],"display":{"ornament":"penuh"}}`)})
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/sections", map[string]any{"sections": faseA})
+	expect(t, st, 200, "update sections Fase A (display + duplikat)", body)
+	// display tersimpan apa adanya (dibaca kembali utuh — pemeriksaan
+	// struktural karena jsonb menormalisasi teks config).
+	st, body = user1.do("GET", "/v1/invitations/"+invID+"/sections", nil)
+	expect(t, st, 200, "get sections Fase A", body)
+	var faseAOut struct {
+		Items []struct {
+			Type   string          `json:"type"`
+			Config json.RawMessage `json:"config"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &faseAOut); err != nil {
+		t.Fatalf("get sections Fase A tidak valid: %v (%s)", err, body)
+	}
+	galleryCount := 0
+	coupleOK := false
+	for _, it := range faseAOut.Items {
+		if it.Type == "gallery" {
+			galleryCount++
+		}
+		if it.Type == "couple" {
+			var cfg struct {
+				Heading string `json:"heading"`
+				Display struct {
+					Accent  string `json:"accent"`
+					Surface string `json:"surface"`
+				} `json:"display"`
+			}
+			if err := json.Unmarshal(it.Config, &cfg); err == nil &&
+				cfg.Heading == "Dua Hati, Satu Tujuan" && cfg.Display.Accent == "tema" && cfg.Display.Surface == "kartu" {
+				coupleOK = true
+			}
+		}
+	}
+	if galleryCount != 2 {
+		t.Fatalf("duplikat galeri harus tersimpan (2 galeri), dapat %d", galleryCount)
+	}
+	if !coupleOK {
+		t.Fatalf("display/heading couple harus tersimpan apa adanya: %s", body)
+	}
+	// Accent merujuk swatch yang tidak didefinisikan tema -> 400.
+	badAccent := make([]secIn, 0, len(faseA))
+	for _, s := range faseA {
+		cfg := s.Config
+		if s.Type == "couple" {
+			cfg = json.RawMessage(`{"showParents":true,"layout":"potret","display":{"accent":"sogan"}}`)
+		}
+		badAccent = append(badAccent, secIn{Type: s.Type, Variant: s.Variant, Enabled: s.Enabled, Config: cfg})
+	}
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/sections", map[string]any{"sections": badAccent})
+	expect(t, st, 400, "accent di luar swatch tema harus ditolak", body)
+	// Hex bebas sebagai accent -> ditolak skema (400).
+	hexAccent := make([]secIn, 0, len(faseA))
+	for _, s := range faseA {
+		cfg := s.Config
+		if s.Type == "couple" {
+			cfg = json.RawMessage(`{"showParents":true,"layout":"potret","display":{"accent":"#7A4A2B"}}`)
+		}
+		hexAccent = append(hexAccent, secIn{Type: s.Type, Variant: s.Variant, Enabled: s.Enabled, Config: cfg})
+	}
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/sections", map[string]any{"sections": hexAccent})
+	expect(t, st, 400, "accent hex bebas harus ditolak", body)
+	// Pulihkan daftar section persis seperti sebelum blok Fase A.
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/sections", map[string]any{"sections": newSecs})
+	expect(t, st, 200, "pulihkan sections pasca Fase A", body)
+
 	// --- publish ---
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/publish", map[string]any{})
 	expect(t, st, 200, "publish", body)

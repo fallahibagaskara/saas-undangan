@@ -17,3 +17,21 @@ Aturan main:
   Rizky v2 §1.1, berlaku juga di sini).
 - Skema per-tipe section (cover, couple, events, dst.) ditambahkan sebagai
   file tersendiri di sprint editor, dirujuk dari `section-config.schema.json`.
+
+Fase A editor — "Atur Tampilan" (design/editor-evolution.md §3):
+
+- **`display`** — objek tampilan bersama (align/spacing/titleSize/accent/
+  surface/ornament, semua enum) didefinisikan SEKALI di
+  `section-config.schema.json` (`$defs.display`) dan dirujuk `$ref` oleh
+  ke-13 skema `section-<type>`. Tidak ada nilai mentah: bukan hex, bukan
+  px, bukan CSS dari pengguna.
+- **`eyebrow`/`heading`** — timpaan teks judul section (maks 40/80 char)
+  di 11 tipe berjudul (semua kecuali cover & character).
+- **Swatch tema tinggal di design token** (`design-token.schema.json` →
+  `swatches`, slot tetap `aksen`/`sogan`/`redup`, nilai hex). Itu katalog
+  server, bukan data pengguna: kontras tiap swatch diuji ≥4,5:1 saat tema
+  dibuat. `display.accent` pengguna hanya membawa KUNCI (`tema` = aksen
+  bawaan tema, selalu sah). Validasi rujukannya dua lapis: skema membatasi
+  kunci ke enum, lalu `validateSectionList` (server) memuat token tema
+  undangan dan MENOLAK kunci yang tidak didefinisikan `swatches` tema itu
+  (`validate.DesignToken.AccentSwatchDefined`).

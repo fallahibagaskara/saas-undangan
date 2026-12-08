@@ -596,6 +596,12 @@ func (s *Service) GetSections(ctx context.Context, userID, id uuid.UUID) ([]sqlc
 // autosave per section tetap memakai endpoint ini dengan daftar lengkap).
 // Validasi: tipe dikenal, JSON Schema per tipe, kuota paket (video,
 // karakter, livestream), dan aset yang dirujuk harus ready + milik undangan.
+//
+// Tipe section BOLEH muncul lebih dari sekali — duplikat section Fase A
+// (design/editor-evolution.md §3.3: mis. dua galeri berbeda isi, dua
+// block karakter beda pose). Server tidak pernah punya aturan
+// tipe-tunggal; yang dulu membatasi hanya dropdown dashboard. Batas
+// kerasnya tetap: total 1–30 section + kuota paket di validateSectionList.
 func (s *Service) ReplaceSections(ctx context.Context, userID, id uuid.UUID, sections []SectionInput) ([]sqlc.InvitationSection, error) {
 	if len(sections) == 0 || len(sections) > 30 {
 		return nil, fmt.Errorf("jumlah section harus 1-30")
@@ -644,15 +650,48 @@ func (s *Service) ReplaceSections(ctx context.Context, userID, id uuid.UUID, sec
 func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv sqlc.Invitation, sections []SectionInput) error {
 	var lim media.Limits
 	var pkgLimits []byte
+	var themeSlug string
+	var themeTok validate.DesignToken
 	err := db.WithTenantRead(ctx, s.Pool, userID, func(q *sqlc.Queries) error {
-		if !inv.PackageID.Valid {
-			return nil
+		if inv.PackageID.Valid {
+			pkg, err := q.GetPackageByID(ctx, inv.PackageID.Bytes)
+			if err != nil {
+				return err
+			}
+			pkgLimits = pkg.Limits
 		}
-		pkg, err := q.GetPackageByID(ctx, inv.PackageID.Bytes)
-		if err != nil {
+		// Token tema dimuat untuk aturan rujukan display.accent Fase A:
+		// kunci aksen per section hanya boleh merujuk swatch yang
+		// didefinisikan tema undangan ini (lihat checkDisplayAccents).
+		// Tema varian Split = tema basis (themeSlug field struktural
+		// bersama, tidak bisa ditimpa per varian — migrasi 00018), jadi
+		// satu pemuatan ini melayani section basis maupun varian.
+		dataRaw := []byte("{}")
+		if d, err := q.GetInvitationData(ctx, inv.ID); err == nil {
+			dataRaw = d.Data
+		} else if err != pgx.ErrNoRows {
 			return err
 		}
-		pkgLimits = pkg.Limits
+		var d struct {
+			ThemeSlug string `json:"themeSlug"`
+		}
+		_ = json.Unmarshal(dataRaw, &d)
+		themeSlug = d.ThemeSlug
+		if themeSlug == "" {
+			themeSlug = "arunika"
+		}
+		theme, err := q.GetThemeBySlug(ctx, themeSlug)
+		if err != nil {
+			if err == pgx.ErrNoRows {
+				return fmt.Errorf("tema %q tidak ditemukan", themeSlug)
+			}
+			return err
+		}
+		tok, err := validate.ParseDesignToken(theme.Tokens)
+		if err != nil {
+			return fmt.Errorf("token tema %q tidak valid: %w", themeSlug, err)
+		}
+		themeTok = tok
 		return nil
 	})
 	if err != nil {
@@ -732,6 +771,11 @@ func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv
 			}
 		}
 	}
+	// Rujukan display.accent Fase A (semua section, aktif maupun tidak —
+	// data tersimpan harus sah, bukan hanya yang sedang tayang).
+	if err := checkDisplayAccents(sections, themeTok, themeSlug); err != nil {
+		return err
+	}
 	// Karakter: maksimal 1 per section — dijamin struktur (satu block
 	// character = satu section); hitungan total sudah di atas.
 	if lim.VideoAssets != nil && int64(videoCount) > *lim.VideoAssets {
@@ -749,6 +793,37 @@ func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv
 		}
 		if err := s.checkAssetsReady(ctx, userID, inv.ID, ids); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// checkDisplayAccents menegakkan aturan rujukan display.accent Fase A
+// (design/editor-evolution.md §3.1). Fungsi MURNI (tanpa DB) agar bisa
+// diuji langsung: untuk setiap section, kunci display.accent selain
+// "tema" WAJIB didefinisikan swatches tema undangan. Skema sudah
+// membatasi accent ke enum kunci — tidak ada hex dari pengguna yang
+// bisa sampai di sini; yang diperiksa di sini adalah RUJUKANNYA ke
+// tema yang sebenarnya dipakai undangan ini.
+func checkDisplayAccents(sections []SectionInput, tok validate.DesignToken, themeSlug string) error {
+	for _, sec := range sections {
+		if len(sec.Config) == 0 {
+			continue
+		}
+		var m struct {
+			Display *struct {
+				Accent string `json:"accent"`
+			} `json:"display"`
+		}
+		if err := json.Unmarshal(sec.Config, &m); err != nil {
+			continue // JSON rusak sudah ditolak validasi skema di hulu
+		}
+		if m.Display == nil || m.Display.Accent == "" {
+			continue
+		}
+		if !tok.AccentSwatchDefined(m.Display.Accent) {
+			return fmt.Errorf("section %s: display.accent %q tidak didefinisikan tema %q — tema ini tidak punya swatch %q; pakai \"tema\" atau tema yang mendefinisikannya",
+				sec.Type, m.Display.Accent, themeSlug, m.Display.Accent)
 		}
 	}
 	return nil
