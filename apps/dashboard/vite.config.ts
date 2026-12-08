@@ -33,6 +33,10 @@ export default defineConfig({
 	plugins: [svelte()],
 	server: {
 		port: 5173,
+		// Tunnel publik sesekali (mis. Cloudflare Quick Tunnel untuk
+		// peninjauan jarak jauh): host *.trycloudflare.com berubah tiap
+		// sesi, jadi diizinkan sebagai wildcard domain, bukan satu host.
+		allowedHosts: ['.trycloudflare.com'],
 		proxy: {
 			'/v1': apiProxy(),
 			'/media': apiProxy(),
@@ -42,6 +46,7 @@ export default defineConfig({
 	},
 	preview: {
 		port: 4173,
+		allowedHosts: ['.trycloudflare.com'],
 		proxy: {
 			'/v1': apiProxy(),
 			'/media': apiProxy(),
