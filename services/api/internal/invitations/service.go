@@ -109,6 +109,25 @@ func DefaultSections() []SectionInput {
 	}
 }
 
+// MinimalSections adalah susunan "Mulai dari Kosong" (Fase B,
+// design/editor-evolution.md §4.4): undangan lahir dengan cover
+// minimal SAJA. Cover tidak boleh absen — momen Buka Undangan adalah
+// pola inti produk dan HasCover mengunci halaman darinya; isinya
+// boleh diganti/ditambah block (termasuk block bebas) sesudahnya
+// lewat editor seperti biasa. Tema awal sama dengan jalur template
+// (arunika, netral bawaan — lihat CreateFromOrderTx).
+func MinimalSections() []SectionInput {
+	return []SectionInput{
+		{Type: "cover", Variant: "default", Enabled: true, Config: json.RawMessage(`{"latar":"ornamen"}`)},
+	}
+}
+
+// Mode pembuatan undangan dari order (kontrak POST /v1/invitations).
+const (
+	CreateModeTemplate = "template" // 9 section baku DefaultSections
+	CreateModeKosong   = "kosong"   // Mulai dari Kosong: cover minimal saja
+)
+
 // SectionInput adalah satu section dari klien (editor).
 type SectionInput struct {
 	Type    string          `json:"type"`
@@ -125,6 +144,14 @@ type SectionInput struct {
 // mengisi orders.invitation_id. Idempoten per order: bila order sudah punya
 // invitation_id, kembalikan undangan itu.
 func CreateFromOrderTx(ctx context.Context, q *sqlc.Queries, order sqlc.Order) (sqlc.Invitation, error) {
+	return createFromOrderTx(ctx, q, order, DefaultSections())
+}
+
+// createFromOrderTx adalah inti CreateFromOrderTx dengan set section
+// awal sebagai parameter — satu-satunya perbedaan jalur "Mulai dari
+// Kosong" (Fase B) dari jalur template: susunan section awalnya.
+// Hak undangan (paket, masa aktif, tautan order) identik.
+func createFromOrderTx(ctx context.Context, q *sqlc.Queries, order sqlc.Order, sections []SectionInput) (sqlc.Invitation, error) {
 	if order.InvitationID.Valid {
 		inv, err := q.GetInvitationByID(ctx, order.InvitationID.Bytes)
 		if err == nil {
@@ -173,7 +200,7 @@ func CreateFromOrderTx(ctx context.Context, q *sqlc.Queries, order sqlc.Order) (
 	}); err != nil {
 		return sqlc.Invitation{}, fmt.Errorf("data awal undangan: %w", err)
 	}
-	for i, sec := range DefaultSections() {
+	for i, sec := range sections {
 		if _, err := q.InsertSection(ctx, sqlc.InsertSectionParams{
 			InvitationID: inv.ID,
 			Type:         sec.Type,
@@ -201,6 +228,25 @@ func CreateFromOrderTx(ctx context.Context, q *sqlc.Queries, order sqlc.Order) (
 // (mis. order lunas sebelum fitur ini ada). Bila order sudah punya undangan,
 // kembalikan undangan itu (idempoten).
 func (s *Service) CreateFromOrder(ctx context.Context, userID, orderID uuid.UUID, slug, title string) (sqlc.Invitation, error) {
+	return s.CreateFromOrderMode(ctx, userID, orderID, slug, title, CreateModeTemplate)
+}
+
+// CreateFromOrderMode adalah CreateFromOrder dengan mode susunan awal:
+// CreateModeTemplate (bawaan, 9 section baku) atau CreateModeKosong
+// ("Mulai dari Kosong" Fase B — cover minimal saja, MinimalSections).
+// Mode hanya berarti saat undangan BENAR-BENAR dibuat: jalur idempoten
+// (order sudah punya undangan) mengembalikan undangan yang ada apa
+// adanya, mode diabaikan. Fulfillment pembayaran TIDAK memakai mode
+// ini — ia selalu jalur template lewat CreateFromOrderTx, agar order
+// yang lunas otomatis selalu menghasilkan undangan utuh.
+func (s *Service) CreateFromOrderMode(ctx context.Context, userID, orderID uuid.UUID, slug, title, mode string) (sqlc.Invitation, error) {
+	switch mode {
+	case "", CreateModeTemplate:
+		mode = CreateModeTemplate
+	case CreateModeKosong:
+	default:
+		return sqlc.Invitation{}, fmt.Errorf("mode pembuatan tidak dikenal: %q (pakai %q atau %q)", mode, CreateModeTemplate, CreateModeKosong)
+	}
 	if slug != "" {
 		if err := ValidateSlug(slug); err != nil {
 			return sqlc.Invitation{}, err
@@ -246,7 +292,11 @@ func (s *Service) CreateFromOrder(ctx context.Context, userID, orderID uuid.UUID
 				return fmt.Errorf("kuota undangan paket tercapai (%d)", *lim.Invitations)
 			}
 		}
-		inv, err := CreateFromOrderTx(ctx, q, order)
+		sections := DefaultSections()
+		if mode == CreateModeKosong {
+			sections = MinimalSections()
+		}
+		inv, err := createFromOrderTx(ctx, q, order, sections)
 		if err != nil {
 			return err
 		}
@@ -274,7 +324,7 @@ func (s *Service) CreateFromOrder(ctx context.Context, userID, orderID uuid.UUID
 	if err != nil {
 		return sqlc.Invitation{}, err
 	}
-	s.audit(ctx, &userID, "invitation.created", "invitation", out.ID.String(), map[string]any{"order_id": orderID.String(), "slug": out.Slug})
+	s.audit(ctx, &userID, "invitation.created", "invitation", out.ID.String(), map[string]any{"order_id": orderID.String(), "slug": out.Slug, "mode": mode})
 	return out, nil
 }
 
@@ -699,7 +749,7 @@ func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv
 	}
 	lim = media.ParseLimits(pkgLimits)
 
-	charCount, videoCount := 0, 0
+	charCount, videoCount, bandCount := 0, 0, 0
 	assetIDs := map[string]bool{}
 	for _, sec := range sections {
 		if !validate.KnownSectionType(sec.Type) {
@@ -741,6 +791,24 @@ func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv
 					}
 				}
 			}
+		case "bebas":
+			// Block Bebas Fase B (design/editor-evolution.md §4.5):
+			// kuota bidang per undangan + aset elemen gambar ikut cek
+			// kepemilikan + stiker pose karakter ikut kuota karakter.
+			// Geometri & aturan tombol ditegakkan validateBebasSections
+			// (semua section, aktif maupun tidak) di bawah.
+			bandCount++
+			if bandCount > maxBandPerInvitation {
+				return fmt.Errorf("block bebas maksimal %d per undangan", maxBandPerInvitation)
+			}
+			ids, chars, err := bebasStats(sec.Config)
+			if err != nil {
+				return err
+			}
+			for _, id := range ids {
+				assetIDs[id] = true
+			}
+			charCount += chars
 		case "livestream":
 			if !lim.LiveStreamEmbed {
 				return fmt.Errorf("section live streaming butuh paket Tingkat 2+")
@@ -775,6 +843,18 @@ func (s *Service) validateSectionList(ctx context.Context, userID uuid.UUID, inv
 	// data tersimpan harus sah, bukan hanya yang sedang tayang).
 	if err := checkDisplayAccents(sections, themeTok, themeSlug); err != nil {
 		return err
+	}
+	// Aturan block bebas Fase B (semua section bebas, aktif maupun
+	// tidak): geometri, tombol tak tertutup, rujukan swatch elemen teks.
+	if err := validateBebasSections(sections, themeTok, themeSlug); err != nil {
+		return err
+	}
+	// Kuota karakter total — sumbangan stiker pose karakter di block
+	// bebas dihitung di loop atas; cek di sini menangkap total akhir
+	// apa pun urutan section-nya (case character menegakkan di tengah
+	// loop untuk jalur murni section karakter).
+	if charCount > 3 {
+		return fmt.Errorf("karakter animasi maksimal 3 per undangan")
 	}
 	// Karakter: maksimal 1 per section — dijamin struktur (satu block
 	// character = satu section); hitungan total sudah di atas.

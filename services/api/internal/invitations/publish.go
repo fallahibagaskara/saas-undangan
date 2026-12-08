@@ -182,6 +182,16 @@ func collectAssetIDs(cfg map[string]any, out map[string]bool) {
 			}
 		}
 	}
+	// Block bebas Fase B: aset elemen gambar hidup di elements[].assetId.
+	if els, ok := cfg["elements"].([]any); ok {
+		for _, it := range els {
+			if m, ok := it.(map[string]any); ok {
+				if id, ok := m["assetId"].(string); ok && id != "" {
+					out[id] = true
+				}
+			}
+		}
+	}
 }
 
 // snapshotKey mengembalikan kunci storage snapshot HTML versi n.
@@ -192,6 +202,23 @@ func snapshotKey(invitationID uuid.UUID, version int) string {
 // ogKey mengembalikan kunci storage OG image versi n.
 func ogKey(invitationID uuid.UUID, version int) string {
 	return fmt.Sprintf("invitations/%s/v%d-og.png", invitationID.String(), version)
+}
+
+// checkSnapshotBudget menegakkan anggaran ukuran snapshot publish
+// (render.MaxSnapshotBytes = 100 KB, design §6 butir 7) sebagai
+// PENGAMAN terakhir (QA-BEBAS-01): dedup ornamen di renderer menahan
+// komposisi stiker yang wajar, tetapi config sah yang tetap melewati
+// anggaran sesudah dedup (mis. puluhan set ornamen berbeda sekaligus)
+// harus GAGAL publish dengan error yang jelas — bukan snapshot jebol
+// yang tersaji diam-diam. Pratinjau TIDAK ditegakkan (draft tetap bisa
+// dilihat); yang dilarang hanya membekukannya sebagai terbitan.
+// Pesan sengaja menghindari kata pemicu errStatus ("kuota"/"melebihi"
+// -> 403, "tidak bisa" -> 409): penolakan anggaran adalah 400.
+func checkSnapshotBudget(label string, size int) error {
+	if size > render.MaxSnapshotBytes {
+		return fmt.Errorf("%s %d byte melewati anggaran snapshot %d byte (100 KB) — kurangi elemen berat (mis. jumlah stiker ornamen di block bebas) lalu publish ulang", label, size, render.MaxSnapshotBytes)
+	}
+	return nil
 }
 
 // ---------- Publish ----------
@@ -252,6 +279,9 @@ func (s *Service) Publish(ctx context.Context, userID, id uuid.UUID) (*PublishRe
 	snap.Version = version
 	html, htmlBytes, renderDur, err := s.Renderer.RenderHTML(snap)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkSnapshotBudget("snapshot HTML", htmlBytes); err != nil {
 		return nil, err
 	}
 	ogBytes, err := render.RenderOG(snap)

@@ -737,8 +737,11 @@ func (s *Service) renderVariantSnapshots(ctx context.Context, inv sqlc.Invitatio
 			return nil, fmt.Errorf("varian %s: %w", v.Key, err)
 		}
 		snap.Version = version
-		html, _, _, err := s.Renderer.RenderHTML(snap)
+		html, htmlBytes, _, err := s.Renderer.RenderHTML(snap)
 		if err != nil {
+			return nil, fmt.Errorf("varian %s: %w", v.Key, err)
+		}
+		if err := checkSnapshotBudget("snapshot HTML", htmlBytes); err != nil {
 			return nil, fmt.Errorf("varian %s: %w", v.Key, err)
 		}
 		key := variantSnapshotKey(inv.ID, version, v.Key)

@@ -111,6 +111,46 @@ section.sf-kartu .wrap{background:var(--c-surface);border:1px solid color-mix(in
 section.sf-kartu .card,section.sf-kartu .wish,section.sf-kartu .acct{background:var(--c-bg)}
 section.sf-aksen .wrap{background:color-mix(in srgb,var(--sec-accent,var(--c-accent)) 10%,var(--c-bg));border-radius:var(--r-card);padding:26px 22px}
 .ornament{--c-accent:var(--sec-accent,var(--c-accent))}
+/* Fase B editor (design/editor-evolution.md §4): block bebas — bidang
+   berasio tetap, elemen berposisi absolut PERSEN (angka diformat Go,
+   terjepit 0-100; tidak ada nilai mentah pengguna di CSS ini). Bidang
+   overflow:hidden: elemen tidak bisa keluar bidang walau datanya
+   menyimpang. Elemen dekorasi (stiker/pemisah) pointer-events:none —
+   tidak pernah menghalangi klik tombol di bawahnya. */
+.bebas-band{position:relative;overflow:hidden;border-radius:var(--r-card);margin-top:18px;text-align:left}
+.bebas-band.rb-tinggi{aspect-ratio:4/5}
+.bebas-band.rb-potret{aspect-ratio:3/4}
+.bebas-band.rb-kotak{aspect-ratio:1/1}
+.bebas-band.rb-lebar{aspect-ratio:16/10}
+.bebas-band.bsf-kartu{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 22%,transparent)}
+.bebas-band.bsf-aksen{background:color-mix(in srgb,var(--sec-accent,var(--c-accent)) 10%,var(--c-bg))}
+.bebas-el{position:absolute}
+.bebas-el.el-dekor{pointer-events:none}
+.bebas-band .ornament{width:100%;margin:0}
+.el-teks{line-height:1.45;overflow-wrap:break-word}
+.elt-kecil{font-size:13px}
+.elt-normal{font-size:16px}
+.elt-besar{font-size:22px}
+.elt-raksasa{font-size:34px;line-height:1.3}
+.elf-display{font-family:var(--f-display)}
+.elf-body{font-family:var(--f-body)}
+.elf-script{font-family:var(--f-script)}
+.elal-kiri{text-align:left}
+.elal-tengah{text-align:center}
+.elal-kanan{text-align:right}
+.elb{font-weight:700}
+.elc-teks{color:var(--c-text)}
+.elc-aksen{color:var(--c-accent)}
+.elc-muted{color:var(--c-muted)}
+.bebas-el img{width:100%;height:auto}
+img.elg-tema{border-radius:var(--r-media)}
+img.elg-sharp{border-radius:4px}
+img.elg-round{border-radius:18px}
+img.elg-lingkaran{border-radius:50%;aspect-ratio:1/1;object-fit:cover}
+img.elb-aksen{border:2px solid var(--c-accent)}
+.bebas-el .btn{display:block;text-align:center}
+.el-sep-garis{border-top:2px solid var(--sec-accent,var(--c-accent));opacity:.6}
+.el-sep-titik{border-top:3px dotted var(--sec-accent,var(--c-accent));opacity:.6}
 /* §3.3 cover: posisi blok teks (valign) — tengah adalah bawaan flex. */
 .cover.va-atas{justify-content:flex-start}
 .cover.va-bawah{justify-content:flex-end}
@@ -254,8 +294,13 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   <div class="wrap">
     {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
     <p class="eyebrow">Undangan Pernikahan</p>
-    <h1><span class="script">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</span></h1>
-    {{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}
+    {{/* title/subtitle config cover = timpaan teks tampilan cover (pola yang
+         sama seperti eyebrow/heading section lain): title menggantikan baris
+         nama di h1, subtitle menggantikan baris tanggal otomatis. Keduanya
+         teks polos pengguna — lolos escape kontekstual html/template.
+         Kosong/absen -> bawaan persis seperti sebelum field ini dikonsumsi. */}}
+    <h1><span class="script">{{with $t := cfgStr $cfg "title"}}{{$t}}{{else}}{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}{{end}}</span></h1>
+    {{with $st := cfgStr $cfg "subtitle"}}<p class="date">{{$st}}</p>{{else}}{{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}{{end}}
     {{$csize := cfgEnum $cfg "charSize" "sedang" "kecil" "sedang" "besar"}}{{with $pose := cfgStr $cfg "characterPose"}}{{if $pose}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
     <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
@@ -444,6 +489,21 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <div class="divider"></div>
     {{with $e := youtubeEmbed (cfgStr $cfg "url")}}{{if $e}}<div style="position:relative;padding-top:56.25%"><iframe src="{{$e}}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Live streaming pernikahan"></iframe></div>{{end}}{{end}}
     {{with $f := cfgStr $cfg "fallbackUrl"}}{{if $f}}<p style="margin-top:12px"><a class="btn ghost" href="{{$f}}" target="_blank" rel="noopener">Buka di YouTube</a></p>{{end}}{{end}}
+  </div>
+</section>
+{{else if eq .Type "bebas"}}
+<section class="reveal{{$.DispClasses .}}"{{with $.DispStyle .}} style="{{.}}"{{end}}>
+  <div class="wrap">
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    <div class="bebas-band {{$.BandRatioClass .}}{{with $sc := $.BandSurfaceClass .}} {{$sc}}{{end}}">
+      {{range $el := $.BandElements .}}
+      {{if eq $el.Kind "teks"}}<div class="bebas-el el-teks {{$el.TeksClass}}" style="{{$el.Pos}}{{with $el.ColorStyle}};{{.}}{{end}}">{{$el.Text}}</div>
+      {{else if eq $el.Kind "gambar"}}<div class="bebas-el" style="{{$el.Pos}}"><img class="{{$el.ImgClass}}" src="{{$el.ImgURL}}" alt="" loading="lazy"></div>
+      {{else if eq $el.Kind "stiker"}}<div class="bebas-el el-dekor" style="{{$el.Pos}}" aria-hidden="true">{{$el.Sticker}}</div>
+      {{else if eq $el.Kind "tombol"}}<div class="bebas-el" style="{{$el.Pos}}"><a class="btn{{$el.BtnClass}}" href="{{$el.URL}}" target="_blank" rel="noopener">{{$el.Label}}</a></div>
+      {{else if eq $el.Kind "pemisah"}}<div class="bebas-el el-dekor el-sep-{{$el.SepStyle}}" style="{{$el.Pos}}" aria-hidden="true">{{if eq $el.SepStyle "ornamen"}}{{$el.Sticker}}{{end}}</div>
+      {{end}}{{end}}
+    </div>
   </div>
 </section>
 {{else if eq .Type "closing"}}

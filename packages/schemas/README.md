@@ -7,7 +7,7 @@ Satu sumber kebenaran untuk bentuk data yang dipakai lintas bahasa:
 | `section-config.schema.json` | Kerangka `config` setiap section undangan (divalidasi Go `santhosh-tekuri/jsonschema` sebelum disimpan; dashboard memakai skema yang sama via ajv untuk validasi form ringan — keputusan akhir selalu server). |
 | `invitation-data.schema.json` | Data faktual undangan (`invitation_data.data`): mempelai, acara, rekening, musik, preset gerak, string per-bahasa. |
 | `design-token.schema.json` | Design token tema (warna, font, ornamen, radius) — nilai token tetap lolos allowlist per-field di server (Rizky security-review-v2 §4/§6). |
-| `section-<type>.schema.json` | Skema ketat per tipe section/block: `cover`, `couple`, `events`, `gallery`, `story`, `rsvp`, `wishes`, `gift`, `closing`, `livestream`, `video`, `character`, `mixed-gallery`. Kuota paket (aset galeri, video, karakter) TIDAK ditegakkan skema — ditegakkan server saat simpan (kuota adalah data paket). |
+| `section-<type>.schema.json` | Skema ketat per tipe section/block: `cover`, `couple`, `events`, `gallery`, `story`, `rsvp`, `wishes`, `gift`, `closing`, `livestream`, `video`, `character`, `mixed-gallery`, `bebas`. Kuota paket (aset galeri, video, karakter) TIDAK ditegakkan skema — ditegakkan server saat simpan (kuota adalah data paket). |
 
 Aturan main:
 
@@ -42,3 +42,23 @@ Fase A editor — "Atur Tampilan" (design/editor-evolution.md §3):
   ber-allowlist `cfgEnum`/`cfgInt`/`DispClasses`/`DispStyle`) dan
   dikunci test render + test skema — tidak ada nilai skema tanpa
   konsumsi (pelajaran token fiktif diferensiasi tema v2).
+
+Fase B editor — "Block Bebas" (design/editor-evolution.md §4):
+
+- **`section-bebas.schema.json`** — tipe section ke-14: bidang berasio
+  (`ratio` 4:5/3:4/1:1/16:10) + `surface`, berisi `elements` (maks 12)
+  berposisi **persen relatif** (`x`/`y`/`w` 0–100; layer = urutan array;
+  `hidden` = tampil/sembunyi). Lima `kind` elemen dibedakan `oneOf`
+  ketat (`additionalProperties:false` per kind): `teks` (teks polos
+  ≤300, size/font/align enum, `color` = kunci warna token/swatch —
+  bukan hex), `gambar` (`assetId` UUID; kepemilikan+ready ditegakkan
+  server), `stiker` (tepat satu dari `set` — enum 35 set ornamen
+  renderer, dikunci sinkron oleh test — atau `pose` karakter; skala
+  lewat `size` enum, bukan `w`), `tombol` (`url` pola `^https://`
+  sama seperti tautan lain), `pemisah` (style garis/ornamen/titik).
+- **Yang hanya ditegakkan server** (bukan skema): geometri rinci
+  (`x+w≤100`, `y≤95`, lebar ≥10, tombol ≥30 dan tidak tumpang-tindih
+  elemen non-dekorasi), kuota maks 6 bidang/undangan, stiker pose
+  karakter ikut kuota karakter (maks 3), rujukan swatch warna elemen
+  teks — semuanya di `invitations.validateSectionList`/`validateBebasSections`,
+  satu pintu yang sama dengan 13 tipe lain (varian Split mewarisi).

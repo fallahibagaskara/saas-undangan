@@ -33,6 +33,7 @@ var sectionSchemaFile = map[string]string{
 	"video":         "section-video.schema.json",
 	"character":     "section-character.schema.json",
 	"mixed-gallery": "section-mixed-gallery.schema.json",
+	"bebas":         "section-bebas.schema.json",
 }
 
 // SectionTypes adalah daftar tipe section/block yang dikenal renderer.

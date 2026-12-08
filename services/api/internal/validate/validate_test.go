@@ -146,6 +146,47 @@ func TestValidateSectionEyebrowHeadingFaseA(t *testing.T) {
 	}
 }
 
+// Fase B editor (design/editor-evolution.md §4): skema block bebas —
+// bentuk 5 kind elemen diterima, semua nilai liar ditolak. Geometri
+// rinci & kuota BUKAN urusan skema (ditegakkan server, diuji di
+// invitations.TestValidateBebasSections).
+func TestValidateSectionBebasFaseB(t *testing.T) {
+	full := `{"ratio":"kotak","surface":"kartu","elements":[` +
+		`{"kind":"teks","x":10,"y":8,"w":80,"text":"Dua Hati, Satu Tujuan","size":"raksasa","font":"script","align":"tengah","color":"aksen","bold":true},` +
+		`{"kind":"gambar","x":30,"y":30,"w":40,"assetId":"123e4567-e89b-12d3-a456-426614174000","radius":"lingkaran","border":"aksen"},` +
+		`{"kind":"stiker","x":5,"y":60,"set":"siger","size":"sedang"},` +
+		`{"kind":"stiker","x":60,"y":55,"pose":"sembah","size":"kecil"},` +
+		`{"kind":"tombol","x":25,"y":85,"w":50,"label":"Lihat Lokasi","url":"https://maps.google.com/?q=Melati","style":"penuh"},` +
+		`{"kind":"pemisah","x":20,"y":50,"w":60,"style":"ornamen"}]}`
+	if err := ValidateSection("bebas", json.RawMessage(full)); err != nil {
+		t.Fatalf("bebas lengkap 5 kind harus valid: %v", err)
+	}
+	if err := ValidateSection("bebas", json.RawMessage(`{"elements":[]}`)); err != nil {
+		t.Fatalf("bebas tanpa elemen harus valid (bidang kosong aman): %v", err)
+	}
+	invalid := map[string]string{
+		"kind asing":            `{"elements":[{"kind":"video","x":0,"y":0,"w":50}]}`,
+		"elemen ke-13":          `{"elements":[` + strings.TrimSuffix(strings.Repeat(`{"kind":"pemisah","x":0,"y":0,"w":10},`, 13), ",") + `]}`,
+		"x di atas 100":         `{"elements":[{"kind":"teks","x":101,"y":0,"w":10,"text":"a"}]}`,
+		"url http":              `{"elements":[{"kind":"tombol","x":0,"y":0,"w":40,"label":"x","url":"http://contoh.id"}]}`,
+		"teks 301 char":         `{"elements":[{"kind":"teks","x":0,"y":0,"w":50,"text":"` + strings.Repeat("a", 301) + `"}]}`,
+		"properti asing elemen": `{"elements":[{"kind":"teks","x":0,"y":0,"w":50,"text":"a","css":"color:red"}]}`,
+		"stiker set asing":      `{"elements":[{"kind":"stiker","x":0,"y":0,"set":"hologram"}]}`,
+		"stiker set+pose":       `{"elements":[{"kind":"stiker","x":0,"y":0,"set":"siger","pose":"sapa"}]}`,
+		"stiker tanpa set/pose": `{"elements":[{"kind":"stiker","x":0,"y":0}]}`,
+		"gambar assetId rusak":  `{"elements":[{"kind":"gambar","x":0,"y":0,"w":50,"assetId":"bukan-uuid"}]}`,
+		"tombol label 41 char":  `{"elements":[{"kind":"tombol","x":0,"y":0,"w":40,"label":"` + strings.Repeat("a", 41) + `","url":"https://contoh.id"}]}`,
+		"ratio asing":           `{"ratio":"layar-penuh","elements":[]}`,
+		"tanpa elements":        `{"ratio":"kotak"}`,
+		"hex bebas di color":    `{"elements":[{"kind":"teks","x":0,"y":0,"w":50,"text":"a","color":"#7A4A2B"}]}`,
+	}
+	for name, cfg := range invalid {
+		if err := ValidateSection("bebas", json.RawMessage(cfg)); err == nil {
+			t.Errorf("bebas %s harus ditolak: %s", name, cfg)
+		}
+	}
+}
+
 func TestValidateInvitationData(t *testing.T) {
 	ok := `{"brideName":"Sela","groomName":"Dimas","musicUrl":"https://example.com/a.mp3","motionPreset":"lembut","events":[{"kind":"akad","venue":"Gedung A","date":"2027-06-20","time":"08:00","mapsUrl":"https://maps.google.com/?q=x"}]}`
 	if err := ValidateInvitationData(json.RawMessage(ok)); err != nil {

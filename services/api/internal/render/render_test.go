@@ -1106,3 +1106,254 @@ func TestRenderFaseALegasiTidakBerubah(t *testing.T) {
 		t.Error("heading timpaan mengubah keluaran di luar teks judul couple")
 	}
 }
+
+// TestRenderCoverTitleSubtitle mengunci konsumsi title/subtitle config
+// cover (sebelumnya nilai mati: ada di skema + editor, tak pernah dibaca
+// template). title = timpaan teks h1 cover (bawaan: nama pasangan dari
+// data undangan), subtitle = timpaan baris tanggal di bawahnya (bawaan:
+// tanggal acara utama). Keduanya teks pengguna -> wajib ter-escape, dan
+// cover tanpa keduanya (atau string kosong eksplisit) identik byte
+// dengan render lama.
+func TestRenderCoverTitleSubtitle(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	render := func(s *Snapshot) string {
+		html, _, _, err := r.RenderHTML(s)
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		return html
+	}
+	setCover := func(s *Snapshot, kv map[string]any) {
+		for i := range s.Sections {
+			if s.Sections[i].Type == "cover" {
+				for k, v := range kv {
+					s.Sections[i].Config[k] = v
+				}
+			}
+		}
+	}
+
+	lama := render(testSnapshot())
+	h1Lama := `<h1><span class="script">Sela &amp; Dimas</span></h1>`
+	dateLama := `<p class="date">20 Juni 2027 · 08:00</p>`
+	for _, want := range []string{h1Lama, dateLama} {
+		if !strings.Contains(lama, want) {
+			t.Fatalf("render bawaan tidak memuat %q", want)
+		}
+	}
+
+	// String kosong eksplisit = tidak diset (identik byte).
+	kosong := testSnapshot()
+	setCover(kosong, map[string]any{"title": "", "subtitle": ""})
+	if got := render(kosong); got != lama {
+		t.Error("title/subtitle kosong eksplisit mengubah keluaran — harus identik byte")
+	}
+
+	// title + subtitle diset (memuat HTML & ampersand mentah): tampil
+	// ter-escape menggantikan bawaan, dan perbedaan dari render lama
+	// TEPAT hanya pada dua fragmen itu.
+	kustom := testSnapshot()
+	setCover(kustom, map[string]any{
+		"title":    `Sela <b>&</b> Dimas`,
+		"subtitle": "20 Juni 2027 · Jakarta <3",
+	})
+	got := render(kustom)
+	h1Baru := `<h1><span class="script">Sela &lt;b&gt;&amp;&lt;/b&gt; Dimas</span></h1>`
+	dateBaru := `<p class="date">20 Juni 2027 · Jakarta &lt;3</p>`
+	for _, want := range []string{h1Baru, dateBaru} {
+		if !strings.Contains(got, want) {
+			t.Errorf("render timpaan tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(got, `Sela <b>&</b> Dimas`) || strings.Contains(got, "Jakarta <3") {
+		t.Error("title/subtitle mentah lolos tanpa escape — XSS")
+	}
+	dipulihkan := strings.Replace(got, h1Baru, h1Lama, 1)
+	dipulihkan = strings.Replace(dipulihkan, dateBaru, dateLama, 1)
+	if dipulihkan != lama {
+		t.Error("title/subtitle mengubah keluaran di luar h1 & baris tanggal cover")
+	}
+
+	// Hanya title: h1 tertimpa, baris tanggal tetap otomatis.
+	judulSaja := testSnapshot()
+	setCover(judulSaja, map[string]any{"title": "The Wedding of S & D"})
+	got = render(judulSaja)
+	if !strings.Contains(got, `<h1><span class="script">The Wedding of S &amp; D</span></h1>`) {
+		t.Error("title saja: h1 tidak tertimpa")
+	}
+	if !strings.Contains(got, dateLama) {
+		t.Error("title saja: baris tanggal otomatis hilang")
+	}
+
+	// Hanya subtitle: h1 tetap nama pasangan, baris tanggal tertimpa.
+	subSaja := testSnapshot()
+	setCover(subSaja, map[string]any{"subtitle": "Jakarta, 20 Juni 2027"})
+	got = render(subSaja)
+	if !strings.Contains(got, h1Lama) {
+		t.Error("subtitle saja: h1 bawaan berubah")
+	}
+	if !strings.Contains(got, `<p class="date">Jakarta, 20 Juni 2027</p>`) {
+		t.Error("subtitle saja: baris tanggal tidak tertimpa")
+	}
+}
+
+// Fase B editor (design/editor-evolution.md §4): block bebas ter-render
+// sebagai bidang berasio dengan elemen berposisi absolut persen; teks
+// ter-escape; gambar hanya dari peta aset snapshot (/media/); tombol
+// hanya https; elemen tersembunyi & referensi rusak dilewati aman.
+func TestRenderBebasFaseB(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	assetID := "123e4567-e89b-12d3-a456-426614174000"
+	s := testSnapshot()
+	s.Assets = map[string]AssetView{
+		assetID: {StorageKey: "foto/mempelai.png", Kind: "foto", ContentType: "image/png"},
+	}
+	s.Sections = []Section{
+		{Type: "cover", Variant: "default", Enabled: true, Config: map[string]any{"latar": "ornamen"}},
+		{Type: "bebas", Variant: "default", Enabled: true, Config: map[string]any{
+			"ratio": "kotak", "surface": "kartu",
+			"elements": []any{
+				map[string]any{"kind": "teks", "x": 10.0, "y": 8.0, "w": 80.0, "text": "<script>alert(1)</script>", "size": "raksasa", "font": "script", "color": "aksen", "bold": true},
+				map[string]any{"kind": "gambar", "x": 30.0, "y": 30.0, "w": 40.0, "assetId": assetID, "radius": "lingkaran", "border": "aksen"},
+				map[string]any{"kind": "stiker", "x": 5.0, "y": 60.0, "set": "siger", "size": "sedang"},
+				map[string]any{"kind": "stiker", "x": 60.0, "y": 55.0, "pose": "sembah", "size": "kecil"},
+				map[string]any{"kind": "tombol", "x": 25.0, "y": 85.0, "w": 50.0, "label": "Lihat Lokasi", "url": "https://maps.google.com/?q=Melati", "style": "penuh"},
+				map[string]any{"kind": "pemisah", "x": 20.0, "y": 50.0, "w": 60.0, "style": "ornamen"},
+				map[string]any{"kind": "teks", "x": 0.0, "y": 0.0, "w": 50.0, "text": "TEKS-TERSEMBUNYI", "hidden": true},
+				map[string]any{"kind": "gambar", "x": 0.0, "y": 0.0, "w": 20.0, "assetId": "123e4567-e89b-12d3-a456-426614174099"},
+				map[string]any{"kind": "tombol", "x": 0.0, "y": 0.0, "w": 40.0, "label": "TOMBOL-HTTP", "url": "http://contoh.id"},
+			},
+		}},
+		{Type: "bebas", Variant: "default", Enabled: true, Config: map[string]any{"elements": []any{}}},
+		{Type: "closing", Variant: "default", Enabled: true, Config: map[string]any{}},
+	}
+	html, size, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	for _, want := range []string{
+		// Bidang berasio + surface.
+		`bebas-band rb-kotak bsf-kartu`,
+		// Posisi persen elemen teks persis seperti config.
+		`left:10%;top:8%;z-index:1;width:80%`,
+		// Teks ter-escape (bukan script hidup).
+		`&lt;script&gt;alert(1)&lt;/script&gt;`,
+		// Gambar dari peta aset snapshot.
+		`src="/media/foto/mempelai.png"`,
+		`elg-lingkaran elb-aksen`,
+		// Stiker ornamen (lebar dari size sedang = 55%) & karakter.
+		`left:5%;top:60%;z-index:3;width:55%`,
+		`data-pose="sembah"`,
+		// Tombol https.
+		`href="https://maps.google.com/?q=Melati"`,
+		`>Lihat Lokasi</a>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML bebas tidak memuat %q", want)
+		}
+	}
+	for _, banned := range []string{
+		"<script>alert(1)</script>", // teks mentah tidak boleh hidup
+		"TEKS-TERSEMBUNYI",          // elemen hidden tidak dirender
+		"TOMBOL-HTTP",               // tombol http ditolak renderer
+		"426614174099",              // aset tak dikenal tidak dirender
+	} {
+		if strings.Contains(html, banned) {
+			t.Errorf("HTML bebas memuat yang dilarang: %q", banned)
+		}
+	}
+	if size > 100*1024 {
+		t.Errorf("HTML %d byte melebihi anggaran 100 KB", size)
+	}
+}
+
+// TestRenderBebasAnggaranSnapshot memakai komposisi SETARA bukti
+// QA-BEBAS-01 (Nadia) — versi lama test ini lolos palsu karena
+// campurannya ringan (stiker set kecil + banyak elemen murah):
+//
+//   - PADAT: snapshot baku + 6 bidang x 12 stiker ornamen SET
+//     TERPANJANG (lavender, 4.618 byte/blok). Sebelum dedup komposisi
+//     ini 388.856 byte; bukti Nadia untuk kelas komposisi yang sama
+//     235.710 byte.
+//   - MODERAT: 6 bidang x 8 elemen (3 stiker lavender + 5 teks
+//     pendek per bidang). Sebelum dedup 137.654 byte; bukti Nadia
+//     117.534 byte.
+//
+// Sesudah dedup ornamen (dedup.go) keduanya WAJIB di bawah anggaran
+// MaxSnapshotBytes. Komposisi yang tetap melewati anggaran sesudah
+// dedup (mis. 34 set berbeda sekaligus, 103.481 byte terukur) ditahan
+// penegakan publish — dibuktikan test alur httpapi, bukan di sini.
+func TestRenderBebasAnggaranSnapshot(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	stiker := func(x, y float64) map[string]any {
+		return map[string]any{"kind": "stiker", "x": x, "y": y, "set": "lavender", "size": "sedang"}
+	}
+	mkBand := func(els []any) Section {
+		return Section{Type: "bebas", Variant: "default", Enabled: true, Config: map[string]any{"ratio": "potret", "elements": els}}
+	}
+	withBands := func(bands ...Section) *Snapshot {
+		s := testSnapshot()
+		secs := make([]Section, 0, len(s.Sections)+len(bands))
+		secs = append(secs, s.Sections[0]) // cover
+		secs = append(secs, bands...)
+		secs = append(secs, s.Sections[1:]...)
+		s.Sections = secs
+		return s
+	}
+
+	// PADAT: 6 bidang x 12 stiker lavender.
+	var padat []Section
+	for b := 0; b < 6; b++ {
+		var els []any
+		for i := 0; i < 12; i++ {
+			els = append(els, stiker(float64((i%3)*22), float64((i/3)*24)))
+		}
+		padat = append(padat, mkBand(els))
+	}
+	html, size, _, err := r.RenderHTML(withBands(padat...))
+	if err != nil {
+		t.Fatalf("RenderHTML padat: %v", err)
+	}
+	t.Logf("snapshot padat stiker 6x12 lavender: %d byte (sebelum dedup 388.856)", size)
+	if size > MaxSnapshotBytes {
+		t.Errorf("snapshot padat %d byte melewati anggaran %d", size, MaxSnapshotBytes)
+	}
+	// Dedup benar-benar terjadi: motif lavender utuh hanya SATU kali
+	// (di <defs>), kemunculan lain berupa <use>.
+	fullLav := string(OrnamentSVG("lavender", "full"))
+	innerLav := strings.TrimSuffix(strings.TrimPrefix(fullLav,
+		`<svg class="ornament" viewBox="0 0 360 30" width="320" height="27" role="img" aria-hidden="true" focusable="false">`), "</svg>")
+	if n := strings.Count(html, innerLav); n != 1 {
+		t.Errorf("motif lavender utuh muncul %d kali, harap tepat 1 (defs)", n)
+	}
+	if n := strings.Count(html, `<use href="#orn-dedup-`); n < 70 {
+		t.Errorf("referensi <use> dedup = %d, harap >= 70 untuk 72 stiker", n)
+	}
+
+	// MODERAT: 6 bidang x 8 elemen (3 stiker lavender + 5 teks pendek).
+	var moderat []Section
+	for b := 0; b < 6; b++ {
+		els := []any{stiker(0, 2), stiker(22, 2), stiker(45, 2)}
+		for i := 0; i < 5; i++ {
+			els = append(els, map[string]any{"kind": "teks", "x": 10.0, "y": 30.0 + float64(i*12), "w": 80.0, "text": "Teks pendek", "size": "kecil"})
+		}
+		moderat = append(moderat, mkBand(els))
+	}
+	_, size, _, err = r.RenderHTML(withBands(moderat...))
+	if err != nil {
+		t.Fatalf("RenderHTML moderat: %v", err)
+	}
+	t.Logf("snapshot moderat 6x8 (3 stiker + 5 teks): %d byte (sebelum dedup 137.654)", size)
+	if size > MaxSnapshotBytes {
+		t.Errorf("snapshot moderat %d byte melewati anggaran %d", size, MaxSnapshotBytes)
+	}
+}

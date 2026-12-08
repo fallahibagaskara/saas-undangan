@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,7 +62,11 @@ func (r *Renderer) RenderHTML(s *Snapshot) (string, int, time.Duration, error) {
 	if err := r.tmpl.ExecuteTemplate(&buf, "page", view); err != nil {
 		return "", 0, 0, fmt.Errorf("render undangan %s: %w", s.Slug, err)
 	}
-	html := buf.String()
+	// Dedup SVG ornamen berulang (QA-BEBAS-01): satu set ornamen yang
+	// sama ditulis sekali di <defs>, kemunculan lain menjadi <use> —
+	// menjaga anggaran snapshot MaxSnapshotBytes untuk config sah
+	// padat stiker. Lihat dedup.go untuk batas keamanannya.
+	html := dedupOrnamentSVG(buf.String())
 	return html, len(html), time.Since(start), nil
 }
 
@@ -510,6 +515,195 @@ func (v *renderView) OwnOrnDensity(s Section) string {
 		return "light"
 	}
 	return v.Token.Ornament.Density
+}
+
+// ---------- Fase B editor: block Bebas (design/editor-evolution.md §4) ----------
+//
+// Section `bebas` dirender sebagai bidang berasio tetap (kelas rb-*)
+// berisi elemen berposisi ABSOLUT PERSEN terhadap bidang. Template
+// tidak menyentuh angka mentah config: BandElements menyiapkan struct
+// siap pakai — posisi diformat fungsi Go dari angka yang DIJEPIT ke
+// rentang sah (pctFmt), URL tombol hanya lolos bila https, aset gambar
+// hanya dari peta snapshot (URL /media/), stiker dari pustaka server
+// (OrnamentSVG/CharacterSVG). Teks tetap teks polos yang ter-escape
+// html/template di template. Elemen tersembunyi (hidden) tidak
+// dirender; elemen gambar yang asetnya tidak ada di snapshot dilewati
+// (pola fallback section lain: jangan tampilkan kotak rusak).
+
+// cfgNum membaca nilai angka config (JSON number tiba sebagai float64).
+func cfgNum(cfg map[string]any, key string) float64 {
+	if cfg == nil {
+		return 0
+	}
+	switch n := cfg[key].(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	}
+	return 0
+}
+
+// pctFmt memformat angka persen untuk atribut style: dijepit ke
+// 0..100 dan dicetak ringkas (10 -> "10", 10.5 -> "10.5"). Satu-satunya
+// jalan angka config masuk CSS — bukan interpolasi string mentah.
+func pctFmt(v float64) string {
+	if v < 0 {
+		v = 0
+	}
+	if v > 100 {
+		v = 100
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+// bandStickerWidthPct memetakan size stiker ornamen ke lebar persen
+// bidang. Peta yang sama dipakai invitations.validateBebasSections
+// untuk estimasi geometri — jaga keduanya tetap sama.
+func bandStickerWidthPct(size string) float64 {
+	switch size {
+	case "kecil":
+		return 30
+	case "besar":
+		return 85
+	default: // sedang
+		return 55
+	}
+}
+
+// BandEl adalah satu elemen block bebas yang sudah disiapkan untuk
+// template (semua nilai sudah divalidasi/dijepit di Go).
+type BandEl struct {
+	Kind string
+	// Pos adalah atribut style posisi (left/top/width/z-index) —
+	// template.CSS karena dibangun murni dari angka terjepit.
+	Pos template.CSS
+	// Teks
+	Text       string
+	TeksClass  string
+	ColorStyle template.CSS // color:#hex swatch tema (hanya kunci swatch)
+	// Gambar
+	ImgURL   string
+	ImgClass string
+	// Stiker (ornamen/karakter dari pustaka server)
+	Sticker template.HTML
+	// Tombol
+	Label    string
+	URL      string
+	BtnClass string // "" = penuh, " ghost" = garis
+	// Pemisah: garis | ornamen | titik
+	SepStyle string
+}
+
+// BandRatioClass memetakan config ratio ke kelas bidang (bawaan potret).
+func (v *renderView) BandRatioClass(s Section) string {
+	switch cfgEnum(s.Config, "ratio", "potret", "tinggi", "potret", "kotak", "lebar") {
+	case "tinggi":
+		return "rb-tinggi"
+	case "kotak":
+		return "rb-kotak"
+	case "lebar":
+		return "rb-lebar"
+	}
+	return "rb-potret"
+}
+
+// BandSurfaceClass memetakan config surface block bebas ke kelas
+// latar bidang (dasar = tanpa kelas, tampilan kolom apa adanya).
+func (v *renderView) BandSurfaceClass(s Section) string {
+	switch cfgEnum(s.Config, "surface", "dasar", "dasar", "kartu", "aksen-lembut") {
+	case "kartu":
+		return "bsf-kartu"
+	case "aksen-lembut":
+		return "bsf-aksen"
+	}
+	return ""
+}
+
+// BandElements menyiapkan elemen-elemen tampil satu section bebas.
+func (v *renderView) BandElements(s Section) []BandEl {
+	raw := cfgList(s.Config, "elements")
+	out := make([]BandEl, 0, len(raw))
+	for i, item := range raw {
+		m, ok := item.(map[string]any)
+		if !ok || cfgBool(m, "hidden") {
+			continue
+		}
+		kind := cfgStr(m, "kind")
+		x, y := cfgNum(m, "x"), cfgNum(m, "y")
+		pos := "left:" + pctFmt(x) + "%;top:" + pctFmt(y) + "%;z-index:" + strconv.Itoa(i+1)
+		withWidth := func(w float64) template.CSS {
+			return template.CSS(pos + ";width:" + pctFmt(w) + "%")
+		}
+		switch kind {
+		case "teks":
+			el := BandEl{Kind: kind, Pos: withWidth(cfgNum(m, "w")), Text: cfgStr(m, "text")}
+			size := cfgEnum(m, "size", "normal", "kecil", "normal", "besar", "raksasa")
+			font := cfgEnum(m, "font", "body", "display", "body", "script")
+			align := cfgEnum(m, "align", "tengah", "kiri", "tengah", "kanan")
+			el.TeksClass = "elt-" + size + " elf-" + font + " elal-" + align
+			if cfgBool(m, "bold") {
+				el.TeksClass += " elb"
+			}
+			switch color := cfgEnum(m, "color", "teks", "teks", "aksen", "muted", "sogan", "redup"); color {
+			case "aksen", "muted":
+				el.TeksClass += " elc-" + color
+			case "sogan", "redup":
+				// Kunci swatch tema: hex dipilih dari token (simpan
+				// sudah menolak kunci tak terdefinisi); fallback aksen.
+				hex := v.Token.Swatches[color]
+				if !hexWarnaSah(hex) {
+					hex = v.EffectiveColors()["accent"]
+				}
+				if hexWarnaSah(hex) {
+					el.ColorStyle = template.CSS("color:" + hex)
+				}
+			default:
+				el.TeksClass += " elc-teks"
+			}
+			out = append(out, el)
+		case "gambar":
+			u := v.AssetURL(cfgStr(m, "assetId"))
+			if u == "" {
+				continue // aset tidak siap/tidak ada: lewati, jangan kotak rusak
+			}
+			el := BandEl{Kind: kind, Pos: withWidth(cfgNum(m, "w")), ImgURL: u}
+			el.ImgClass = "elg-" + cfgEnum(m, "radius", "tema", "tema", "sharp", "round", "lingkaran")
+			if cfgEnum(m, "border", "tidak", "tidak", "aksen") == "aksen" {
+				el.ImgClass += " elb-aksen"
+			}
+			out = append(out, el)
+		case "stiker":
+			el := BandEl{Kind: kind}
+			size := cfgEnum(m, "size", "sedang", "kecil", "sedang", "besar")
+			if pose := cfgStr(m, "pose"); pose != "" {
+				el.Pos = template.CSS(pos) // karakter: ukuran dari size (px), bukan lebar %
+				el.Sticker = CharacterSVG(pose, CharacterAttire(v.ThemeSlug), size)
+			} else {
+				el.Pos = withWidth(bandStickerWidthPct(size))
+				el.Sticker = OrnamentSVG(cfgStr(m, "set"), "full")
+			}
+			out = append(out, el)
+		case "tombol":
+			u := cfgStr(m, "url")
+			if !strings.HasPrefix(u, "https://") {
+				continue // lapis kedua di atas pola skema ^https://
+			}
+			el := BandEl{Kind: kind, Pos: withWidth(cfgNum(m, "w")), Label: cfgStr(m, "label"), URL: u}
+			if cfgEnum(m, "style", "penuh", "penuh", "garis") == "garis" {
+				el.BtnClass = " ghost"
+			}
+			out = append(out, el)
+		case "pemisah":
+			style := cfgEnum(m, "style", "garis", "garis", "ornamen", "titik")
+			el := BandEl{Kind: kind, Pos: withWidth(cfgNum(m, "w")), SepStyle: style}
+			if style == "ornamen" {
+				el.Sticker = OrnamentSVG(v.Token.Ornament.Set, "light")
+			}
+			out = append(out, el)
+		}
+	}
+	return out
 }
 
 // inList melaporkan apakah string ada di daftar (untuk filter jenis acara).

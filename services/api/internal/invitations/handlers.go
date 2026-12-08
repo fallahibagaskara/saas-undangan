@@ -336,7 +336,12 @@ func (h *handlers) errStatus(err error) error {
 	switch {
 	case strings.Contains(msg, "tidak ditemukan"), strings.Contains(msg, "tidak tersedia"):
 		return huma.Error404NotFound(msg)
-	case strings.Contains(msg, "kuota"), strings.Contains(msg, "sudah dipakai"), strings.Contains(msg, "melebihi"),
+	// "melebihi" SENGAJA bukan pemicu 403 (QA-BEBAS-03): penolakan
+	// geometri block bebas ("x+lebar melebihi bidang") adalah 400.
+	// Penolakan kuota paket tetap 403 lewat kata "kuota" pada pesannya
+	// sendiri (mis. "video %d melebihi kuota paket" — terpicu "kuota",
+	// bukan "melebihi").
+	case strings.Contains(msg, "kuota"), strings.Contains(msg, "sudah dipakai"),
 		strings.Contains(msg, "tidak mendukung"), strings.Contains(msg, "ditangguhkan"):
 		return huma.Error403Forbidden(msg)
 	case strings.Contains(msg, "belum lunas"), strings.Contains(msg, "tidak bisa"), strings.Contains(msg, "hanya undangan"):
@@ -410,6 +415,11 @@ type createInput struct {
 	OrderID string `json:"order_id" required:"true" format:"uuid"`
 	Slug    string `json:"slug,omitempty"`
 	Title   string `json:"title,omitempty"`
+	// Mode susunan awal: "template" (bawaan — 9 section baku) atau
+	// "kosong" ("Mulai dari Kosong" Fase B — cover minimal saja).
+	// Kosong/absen = template. Hanya berarti saat undangan benar-benar
+	// dibuat; order yang sudah punya undangan mengembalikan yang ada.
+	Mode string `json:"mode,omitempty" enum:"template,kosong"`
 }
 
 type createOutput struct {
@@ -427,7 +437,7 @@ func (h *handlers) create(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, huma.Error400BadRequest("order_id tidak valid")
 	}
-	inv, err := h.svc.CreateFromOrder(ctx, userID, orderID, in.Body.Slug, in.Body.Title)
+	inv, err := h.svc.CreateFromOrderMode(ctx, userID, orderID, in.Body.Slug, in.Body.Title, in.Body.Mode)
 	if err != nil {
 		return nil, h.errStatus(err)
 	}
