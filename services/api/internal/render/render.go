@@ -67,6 +67,20 @@ type renderView struct {
 	*Snapshot
 }
 
+// HasCover melaporkan apakah snapshot punya section cover yang aktif.
+// Dipakai template untuk mode "terkunci": gulir dikunci dan cover menjadi
+// tirai layar-penuh sampai tamu menekan tombol "Buka Undangan" (sesuai
+// design-references-and-motion.md — momen Buka Undangan adalah satu-satunya
+// transisi besar undangan).
+func (v *renderView) HasCover() bool {
+	for _, s := range v.Sections {
+		if s.Type == "cover" && s.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
 // AssetURL mengembalikan URL publik satu aset ("" bila aset tidak ada di
 // peta — section harus fallback ke ornamen, bukan URL rusak).
 func (v *renderView) AssetURL(assetID string) string {

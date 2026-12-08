@@ -1,5 +1,5 @@
 {{define "page"}}<!DOCTYPE html>
-<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}">
+<html lang="{{.Lang}}" data-motion="{{.MotionPreset}}"{{if .HasCover}} data-cover="1"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +11,7 @@
 <meta property="og:url" content="{{.PageURL}}">
 <meta property="og:image" content="{{.OGImageURL}}">
 <meta name="twitter:card" content="summary_large_image">
-<script>document.documentElement.classList.add('js')</script>
+<script>document.documentElement.classList.add('js');if(document.documentElement.dataset.cover)document.documentElement.classList.add('locked')</script>
 <style>
 {{$c := .EffectiveColors}}
 :root{--c-bg:{{$c.bg}};--c-surface:{{$c.surface}};--c-text:{{$c.text}};--c-accent:{{$c.accent}};--c-muted:{{$c.muted}};--c-accent-text:{{$c.accentText}};--ease-enter:cubic-bezier(.22,1,.36,1);--dur-section:600ms}
@@ -44,6 +44,17 @@ h2{font-size:30px;margin:10px 0 6px}
 .cover .open{margin-top:28px}
 .cover.closed .after{display:none}
 .cover .after{margin-top:16px}
+/* Momen Buka Undangan: selama belum dibuka (html.locked, hanya bila JS aktif
+   dan ada cover), cover adalah tirai layar-penuh dan gulir terkunci. Klik
+   "Buka Undangan" menggeser tirai ke atas (900ms), lalu cover disembunyikan
+   dan gulir dibuka oleh skrip. Tanpa JS tidak ada kunci — halaman tampil
+   normal apa adanya. Preset Hening: cukup pudar sederhana. */
+html.locked{overflow:hidden}
+html.locked .cover{position:fixed;inset:0;width:100%;z-index:90;overflow-y:auto}
+.cover{transition:transform .9s var(--ease-enter),opacity .9s var(--ease-enter)}
+.cover.closed{transform:translateY(-101%);opacity:.3}
+html[data-motion="hening"] .cover{transition:opacity .25s linear}
+html[data-motion="hening"] .cover.closed{transform:none;opacity:0}
 /* Kartu */
 .card{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:16px;padding:22px;margin:14px 0;text-align:left}
 .card h3{font-size:21px;margin-bottom:4px}
@@ -305,12 +316,21 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 "use strict";
 var slug=document.querySelector('[data-slug]')?document.querySelector('[data-slug]').dataset.slug:null;
 var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* Buka undangan: kunci gulir dibuka, musik mulai (hanya setelah interaksi). */
+/* Buka undangan: tirai cover terangkat, kunci gulir dibuka, musik mulai
+   (hanya setelah interaksi). Durasi mengikuti preset gerak: Semarak/Lembut
+   900ms (tirai), Hening 250ms (pudar), reduced-motion langsung. */
 var openBtn=document.getElementById('open-invitation');
 if(openBtn){openBtn.addEventListener('click',function(){
-  document.getElementById('cover').classList.add('closed');
-  document.getElementById('cover').scrollIntoView();
   var m=document.getElementById('bg-music'); if(m&&!reduce){m.play().catch(function(){});}
+  var cover=document.getElementById('cover');
+  if(!cover){document.documentElement.classList.remove('locked');return;}
+  cover.classList.add('closed');
+  var dur=reduce?0:(document.documentElement.dataset.motion==='hening'?250:900);
+  setTimeout(function(){
+    cover.style.display='none';
+    document.documentElement.classList.remove('locked');
+    window.scrollTo(0,0);
+  },dur);
 });}
 /* Countdown */
 function tick(){

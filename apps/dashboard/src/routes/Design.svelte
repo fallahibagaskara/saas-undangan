@@ -119,6 +119,12 @@
 					<a class="btn btn-primary" href="/design/{inv.id}" use:link>Buka editor</a>
 					{#if inv.status === 'published'}
 						<a class="btn btn-ghost" href="/i/{inv.slug}" target="_blank" rel="noopener">Lihat publik ↗</a>
+					{:else if inv.status === 'suspended'}
+						<span class="small muted inv-note">Di-suspend — halaman publik nonaktif</span>
+					{:else if inv.status === 'expired'}
+						<span class="small muted inv-note">Kedaluwarsa — halaman publik sudah tidak aktif</span>
+					{:else}
+						<span class="small muted inv-note">Belum terbit — halaman publik belum aktif, terbitkan dari editor</span>
 					{/if}
 				</div>
 			</section>
@@ -144,6 +150,10 @@
 		display: flex;
 		gap: 0.6rem;
 		flex-wrap: wrap;
+		align-items: center;
+	}
+	.inv-note {
+		align-self: center;
 	}
 	.order-row {
 		display: flex;

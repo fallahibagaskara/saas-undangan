@@ -61,6 +61,8 @@ func TestRenderHTML(t *testing.T) {
 		"20 Juni 2027", "1234567890", "data-guest-name", "data-countdown",
 		"og:image", "Buka Undangan", "Kirim Konfirmasi", "Kirim Ucapan",
 		"data-motion=\"lembut\"", "data-pose=\"sapa\"", "data-pose=\"dadah\"",
+		// Momen Buka Undangan: cover aktif -> halaman mulai terkunci.
+		"data-cover=\"1\"", "classList.add('locked')", "html.locked .cover",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML tidak memuat %q", want)
@@ -68,6 +70,26 @@ func TestRenderHTML(t *testing.T) {
 	}
 	if size > 100*1024 {
 		t.Errorf("HTML %d byte melebihi target 100 KB", size)
+	}
+}
+
+func TestRenderTanpaCoverTidakMengunci(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	s := testSnapshot()
+	for i := range s.Sections {
+		if s.Sections[i].Type == "cover" {
+			s.Sections[i].Enabled = false
+		}
+	}
+	html, _, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	if strings.Contains(html, "data-cover") {
+		t.Error("tanpa cover aktif, HTML tidak boleh memuat data-cover (halaman tidak terkunci)")
 	}
 }
 

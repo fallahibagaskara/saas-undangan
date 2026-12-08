@@ -481,7 +481,7 @@
 		{#if saveMsg}<div class="alert alert-ok" role="status">{saveMsg}</div>{/if}
 		{#if saveErr}<div class="alert alert-error" role="alert">{saveErr}</div>{/if}
 
-		<div class="editor-grid">
+		<div class="editor-grid" class:preview-wide={device === 'desktop'}>
 			<div class="editor-main">
 				{#if tab === 'data'}
 					<section class="card" aria-label="Data undangan">
@@ -756,6 +756,13 @@
 							<p class="small muted">
 								OG image: <a href="{publicUrl}/og.png" target="_blank" rel="noopener">{publicUrl}/og.png</a>
 							</p>
+						{:else}
+							<p class="small muted">
+								Tautan publik (belum aktif): <code>{publicUrl}</code> —
+								alamat ini baru bisa dibuka setelah undangan diterbitkan.
+								Selama masih {invitation.status === 'suspended' ? 'di-suspend' : 'draf'},
+								tamu yang membukanya hanya akan melihat halaman tidak ditemukan.
+							</p>
 						{/if}
 						{#if publishMsg}<div class="alert alert-ok" role="status">{publishMsg}</div>{/if}
 						<div class="publish-actions">
@@ -842,16 +849,48 @@
 				<p class="small muted">
 					Render sungguhan dari renderer Go (sama dengan yang diterbitkan).
 					{previewSize > 0 ? `Ukuran HTML: ${(previewSize / 1024).toFixed(1)} KB.` : ''}
+					{#if device === 'phone'}
+						Mode HP: lebar 390px, seperti di ponsel tamu.
+					{:else}
+						Mode Desktop: lebar penuh. Undangan memang dirancang satu kolom
+						terpusat (maks 560px) di atas latar tema — persis seperti ini
+						tamu desktop melihatnya.
+					{/if}
 				</p>
 				{#if previewErr}
 					<div class="alert alert-error" role="alert">{previewErr}</div>
 				{:else if previewHtml}
-					<div class="preview-frame" class:phone={device === 'phone'}>
+					<div class="preview-frame" class:phone={device === 'phone'} class:desktop={device === 'desktop'}>
 						<iframe title="Pratinjau undangan" srcdoc={previewHtml}></iframe>
 					</div>
 				{:else}
 					<p class="muted" role="status">Memuat pratinjau…</p>
 				{/if}
+				<div class="preview-public">
+					{#if invitation.status === 'published'}
+						<a class="btn btn-ghost btn-sm" href={publicUrl} target="_blank" rel="noopener">
+							Buka halaman publik ↗
+						</a>
+					{:else if invitation.status === 'suspended'}
+						<p class="small muted">
+							Undangan sedang di-suspend — halaman publik nonaktif sampai
+							diaktifkan kembali.
+						</p>
+						<button class="btn btn-ghost btn-sm" type="button" onclick={() => (tab = 'publish')}>
+							Ke tab Terbitkan
+						</button>
+					{:else if invitation.status === 'expired'}
+						<p class="small muted">Undangan kedaluwarsa — halaman publik sudah tidak aktif.</p>
+					{:else}
+						<p class="small muted">
+							Undangan masih draf — halaman publik belum aktif (tautannya
+							akan menjawab 404). Terbitkan dulu untuk bisa membukanya.
+						</p>
+						<button class="btn btn-ghost btn-sm" type="button" onclick={() => (tab = 'publish')}>
+							Ke tab Terbitkan
+						</button>
+					{/if}
+				</div>
 			</aside>
 		</div>
 	{/if}
@@ -1012,11 +1051,35 @@
 	.preview-frame.phone {
 		max-width: 390px;
 	}
+	.preview-frame.desktop {
+		max-width: none;
+	}
 	.preview-frame iframe {
 		display: block;
 		width: 100%;
 		height: 72svh;
 		border: 0;
+	}
+	.preview-frame.desktop iframe {
+		height: 78svh;
+	}
+	/* Mode Desktop: panel pratinjau melebar mengisi seluruh lebar editor
+	   (keluar dari kolom 420px) agar lebarnya seperti jendela tamu desktop. */
+	.editor-grid.preview-wide {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.editor-grid.preview-wide .preview-pane {
+		position: static;
+	}
+	.preview-public {
+		margin-top: 0.8rem;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+	.preview-public p {
+		margin: 0;
 	}
 	.upload-row {
 		display: flex;
