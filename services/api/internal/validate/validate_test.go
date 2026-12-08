@@ -6,6 +6,50 @@ import (
 	"testing"
 )
 
+// TestValidateSectionEnumFaseA33 mengunci enum per-tipe §3.3 evolusi
+// editor (cover charSize/valign, couple layout berdampingan + order,
+// gallery columns/ratio, events style, story linePosition): nilai sah
+// lolos, nilai asing ditolak skema — renderer mengonsumsinya lewat
+// allowlist yang sama (tidak ada nilai skema tanpa konsumsi).
+func TestValidateSectionEnumFaseA33(t *testing.T) {
+	valid := map[string]string{
+		"cover":   `{"charSize":"besar","valign":"bawah"}`,
+		"couple":  `{"layout":"berdampingan","order":"pria-dulu"}`,
+		"gallery": `{"columns":3,"ratio":"kotak"}`,
+		"events":  `{"style":"garis"}`,
+		"story":   `{"linePosition":"tengah"}`,
+	}
+	for typ, cfg := range valid {
+		if err := ValidateSection(typ, json.RawMessage(cfg)); err != nil {
+			t.Errorf("%s %s harus lolos: %v", typ, cfg, err)
+		}
+	}
+	invalid := map[string]string{
+		"cover":   `{"valign":"samping"}`,
+		"couple":  `{"layout":"miring"}`,
+		"gallery": `{"ratio":"wide"}`,
+		"events":  `{"style":"tabel"}`,
+		"story":   `{"linePosition":"kanan"}`,
+	}
+	for typ, cfg := range invalid {
+		if err := ValidateSection(typ, json.RawMessage(cfg)); err == nil {
+			t.Errorf("%s %s harus ditolak", typ, cfg)
+		}
+	}
+	if err := ValidateSection("cover", json.RawMessage(`{"charSize":"raksasa"}`)); err == nil {
+		t.Error("cover charSize di luar enum harus ditolak")
+	}
+	if err := ValidateSection("couple", json.RawMessage(`{"order":"acak"}`)); err == nil {
+		t.Error("couple order di luar enum harus ditolak")
+	}
+	if err := ValidateSection("gallery", json.RawMessage(`{"columns":4}`)); err == nil {
+		t.Error("gallery columns=4 harus ditolak (hanya 2/3)")
+	}
+	if err := ValidateSection("gallery", json.RawMessage(`{"columns":"3"}`)); err == nil {
+		t.Error("gallery columns string harus ditolak (integer)")
+	}
+}
+
 func TestValidateSection(t *testing.T) {
 	if err := ValidateSection("cover", json.RawMessage(`{"latar":"foto","showCountdown":true}`)); err != nil {
 		t.Fatalf("cover valid ditolak: %v", err)

@@ -61,32 +61,51 @@ func OrnamentSVG(set, density string) template.HTML {
 // diulang sebagai tile tipis di latar section. Berbeda dari OrnamentSVG
 // (inline, memakai var(--c-accent) dari halaman), SVG di dalam url() CSS
 // adalah dokumen terpisah yang TIDAK mewarisi variabel halaman — jadi
-// var(--c-accent) diganti hex aksen tema yang sebenarnya, dan hasilnya
+// SEMUA variabel warna motif diganti hex tema yang sebenarnya:
+// var(--c-accent) → hexAccent dan var(--c-accent-text) → hexAccentText
+// (detail kecil di set ulos/cakram/floral/sakura/surat; tanpa substitusi
+// ini detailnya jatuh ke hitam bawaan SVG, temuan QA-T2-01). Hasilnya
 // di-encode untuk url("..."). Kelompok motif dibungkus opacity rendah
 // agar terbaca sebagai tekstur, bukan ornamen kedua. Set asing/kosong
-// jatuh ke "modern" seperti OrnamentSVG; hex tak sah → "" (tanpa tekstur).
-func OrnamentTileURI(set, hexAccent string) string {
+// jatuh ke "modern" seperti OrnamentSVG; hex tak sah → "" (tanpa
+// tekstur). Bila sesudah substitusi masih ada var(-- apa pun tersisa
+// (motif masa depan memakai variabel baru), fungsi juga mengembalikan
+// "" — tekstur hilang lebih aman daripada tekstur bocor variabel;
+// invarian ini dikunci TestOrnamentTileURITanpaVariabelCSS.
+func OrnamentTileURI(set, hexAccent, hexAccentText string) string {
 	if !OrnamentSets[set] {
 		set = "modern"
 	}
-	if len(hexAccent) != 7 || hexAccent[0] != '#' {
+	if !hexWarnaSah(hexAccent) || !hexWarnaSah(hexAccentText) {
 		return ""
-	}
-	for _, r := range hexAccent[1:] {
-		if !('0' <= r && r <= '9' || 'a' <= r && r <= 'f' || 'A' <= r && r <= 'F') {
-			return ""
-		}
 	}
 	body := ornamentMotif(set, true)
 	if body == "" {
 		body = ornamentMotif("modern", true)
 	}
+	body = strings.ReplaceAll(body, "var(--c-accent-text)", hexAccentText)
 	body = strings.ReplaceAll(body, "var(--c-accent)", hexAccent)
+	if strings.Contains(body, "var(--") {
+		return ""
+	}
 	svg := `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 30'><g opacity='0.5'>` + body + `</g></svg>`
 	enc := strings.NewReplacer(
 		"%", "%25", "#", "%23", "<", "%3C", ">", "%3E", `"`, "%22",
 	).Replace(svg)
 	return `url("data:image/svg+xml,` + enc + `")`
+}
+
+// hexWarnaSah melaporkan apakah s berbentuk hex warna CSS "#RRGGBB".
+func hexWarnaSah(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if !('0' <= r && r <= '9' || 'a' <= r && r <= 'f' || 'A' <= r && r <= 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 // ornamentMotif menggambar isi SVG satu set. full=false menggambar varian

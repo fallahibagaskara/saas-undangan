@@ -35,3 +35,10 @@ Fase A editor — "Atur Tampilan" (design/editor-evolution.md §3):
   kunci ke enum, lalu `validateSectionList` (server) memuat token tema
   undangan dan MENOLAK kunci yang tidak didefinisikan `swatches` tema itu
   (`validate.DesignToken.AccentSwatchDefined`).
+- **Enum per-tipe §3.3** — cover `charSize`/`valign`, couple `layout`
+  (+`berdampingan`) & `order`, gallery `columns`/`ratio`, events
+  `style`, story `linePosition`. Seluruhnya SUDAH dikonsumsi renderer
+  (`internal/render`: kelas/var per enum dari peta tetap + helper
+  ber-allowlist `cfgEnum`/`cfgInt`/`DispClasses`/`DispStyle`) dan
+  dikunci test render + test skema — tidak ada nilai skema tanpa
+  konsumsi (pelajaran token fiktif diferensiasi tema v2).

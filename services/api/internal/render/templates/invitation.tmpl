@@ -27,10 +27,10 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;line-height:1.25}
 .script{font-family:var(--f-script);font-weight:400}
 .wrap{max-width:560px;margin:0 auto;padding:0 20px}
 section{padding:56px 0;text-align:center}
-.eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--c-muted)}
+.eyebrow{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--sec-accent,var(--c-muted))}
 h2{font-size:var(--s-h2);margin:10px 0 6px}
-.divider{width:64px;height:2px;background:var(--c-accent);margin:18px auto;opacity:.8}
-.divider.orn{height:12px;background:none;border-top:2px solid var(--c-accent);border-bottom:2px solid var(--c-accent);opacity:.5}
+.divider{width:64px;height:2px;background:var(--sec-accent,var(--c-accent));margin:18px auto;opacity:.8}
+.divider.orn{height:12px;background:none;border-top:2px solid var(--sec-accent,var(--c-accent));border-bottom:2px solid var(--sec-accent,var(--c-accent));opacity:.5}
 .btn{display:inline-block;background:var(--c-accent);color:var(--c-accent-text);border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;min-height:44px}
 .btn.ghost{background:transparent;color:var(--c-accent);border:1.5px solid var(--c-accent)}
 .muted{color:var(--c-muted);font-size:14px}
@@ -52,14 +52,16 @@ html[data-scale="editorial"] section:not(.cover) .orn-divider .ornament{margin:0
 /* G4: bentuk bingkai foto per tema. .photo adalah perlakuan dasar foto
    mempelai (identik tampilan lama: radius token, rasio 4/5); bentuk tema
    menimpanya. Galeri hanya mewarisi radius bentuknya (bingkai penuh
-   polaroid/bingkai-ganda khusus foto mempelai). */
+   polaroid/bingkai-ganda khusus foto mempelai). bingkai-ganda (Klasik,
+   §7.2) = siluet OVAL (radius 50%) dikelilingi cincin ganda box-shadow —
+   bukan foto kotak bercincin (QA-T2-02). */
 .photo{display:block;width:100%;max-width:280px;aspect-ratio:4/5;object-fit:cover;margin:0 auto 10px;border-radius:var(--r-photo)}
 html[data-photo="lengkung"] .photo{border-radius:999px 999px var(--r-photo) var(--r-photo)}
 html[data-photo="oval"] .photo{border-radius:50%}
 html[data-photo="kotak"] .photo{border-radius:6px}
 html[data-photo="polaroid"] .photo{border-radius:4px;background:#fff;padding:10px 10px 36px;box-shadow:0 10px 24px rgba(0,0,0,.18);transform:rotate(-2deg)}
 html[data-photo="lingkaran"] .photo{border-radius:50%;aspect-ratio:1/1}
-html[data-photo="bingkai-ganda"] .photo{box-shadow:0 0 0 4px var(--c-bg),0 0 0 6px var(--c-accent)}
+html[data-photo="bingkai-ganda"] .photo{border-radius:50%;box-shadow:0 0 0 4px var(--c-bg),0 0 0 6px var(--c-accent)}
 html[data-photo="lengkung"] .gallery img{border-radius:90px 90px var(--r-media) var(--r-media)}
 html[data-photo="oval"] .gallery img,html[data-photo="lingkaran"] .gallery img{border-radius:50%}
 html[data-photo="kotak"] .gallery img{border-radius:6px}
@@ -76,9 +78,69 @@ html[data-rhythm="panel"] section#acara .card,html[data-rhythm="panel"] section#
    kertas = garis-garis kertas halus dari warna teks tema. */
 html[data-texture="motif"] section,html[data-texture="motif"] footer{background-image:var(--tx-motif);background-size:320px auto}
 html[data-texture="kertas"] body{background-image:repeating-linear-gradient(0deg,color-mix(in srgb,var(--c-text) 4%,transparent) 0 1px,transparent 1px 6px)}
+/* Fase A editor (design/editor-evolution.md §3.1/§3.3): display per
+   section + enum per-tipe. Kelas-kelas di bawah HANYA muncul pada
+   section yang propertinya diset pengguna (dirender Go dari peta tetap);
+   section tanpa display tidak tersentuh satu pun aturan ini.
+   --sec-accent dipasang Go sebagai style inline per section dari token
+   tema (swatch terkurasi / aksen tema) — bukan string pengguna; elemen
+   dekoratif section (pembagi, eyebrow, aksen kartu/acara/story/amplop,
+   bingkai cover, ornamen) membacanya lewat var(--sec-accent, fallback
+   bawaan) sehingga tanpa timpaan tampilannya persis seperti sebelumnya.
+   Aturan al-* diduplikasi dengan awalan editorial karena pola kepala
+   editorial (G6) memakai spesifisitas yang sama — pilihan eksplisit
+   pengguna harus menang atas bawaan tema. */
+section.al-kiri{text-align:left}
+section.al-tengah{text-align:center}
+section.al-kanan{text-align:right}
+section.al-kiri .divider{margin:18px 0}
+section.al-kanan .divider{margin:18px 0 18px auto}
+section.al-kiri .orn-head .ornament{margin:0 0 2px}
+section.al-kanan .orn-head .ornament{margin:0 0 2px auto}
+html[data-scale="editorial"] section.al-tengah{text-align:center}
+html[data-scale="editorial"] section.al-kanan{text-align:right}
+html[data-scale="editorial"] section.al-tengah .divider{margin:18px auto}
+html[data-scale="editorial"] section.al-kanan .divider{margin:18px 0 18px auto}
+html[data-scale="editorial"] section.al-tengah .orn-head .ornament{margin:0 auto 2px}
+html[data-scale="editorial"] section.al-kanan .orn-head .ornament{margin:0 0 2px auto}
+section.sp-rapat{padding-top:34px;padding-bottom:34px}
+section.sp-longgar{padding-top:92px;padding-bottom:92px}
+section.sz-kecil h2{font-size:calc(var(--s-h2)*.78)}
+section.sz-besar h2{font-size:calc(var(--s-h2)*1.28)}
+section.sf-kartu .wrap{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 22%,transparent);border-radius:var(--r-card);padding:26px 22px}
+section.sf-kartu .card,section.sf-kartu .wish,section.sf-kartu .acct{background:var(--c-bg)}
+section.sf-aksen .wrap{background:color-mix(in srgb,var(--sec-accent,var(--c-accent)) 10%,var(--c-bg));border-radius:var(--r-card);padding:26px 22px}
+.ornament{--c-accent:var(--sec-accent,var(--c-accent))}
+/* §3.3 cover: posisi blok teks (valign) — tengah adalah bawaan flex. */
+.cover.va-atas{justify-content:flex-start}
+.cover.va-bawah{justify-content:flex-end}
+/* §3.3 couple: jalur lentur hanya dirender bila layout/order bukan
+   bawaan; kartu = profil di atas permukaan, berdampingan = sejajar
+   mulai 640px dan bertumpuk rapi di bawahnya. Urutan pria-dulu lewat
+   flex order, DOM tetap wanita dulu (pembaca layar konsisten). */
+.couple-flex{display:flex;flex-direction:column}
+.couple-flex .amp{font-size:26px;color:var(--c-accent);text-align:center}
+.couple-flex.ord-pria .profile-g{order:-1}
+.couple-flex.ord-pria .profile-b{order:1}
+.cl-kartu .profile{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:var(--r-card);padding:20px 16px;margin:10px 0}
+@media (min-width:640px){.cl-berdampingan{flex-direction:row;align-items:flex-start}.cl-berdampingan .profile{flex:1;min-width:0}.cl-berdampingan .amp{align-self:center;padding:0 4px}}
+/* §3.3 gallery: kolom 3 + rasio alternatif (potret 4/5 adalah bawaan). */
+.gallery.gal-3{grid-template-columns:repeat(3,1fr)}
+.gallery.gal-landscape img,.gallery.gal-landscape .gitem{aspect-ratio:4/3}
+.gallery.gal-kotak img,.gallery.gal-kotak .gitem{aspect-ratio:1/1}
+/* §3.3 events: gaya garis = daftar minimal tanpa kotak; aturan ritme
+   diduplikasi agar latar surface ritme tidak mengkotaki ulang kartu. */
+section.ev-garis .card{background:none;border:none;border-bottom:1px solid color-mix(in srgb,var(--c-accent) 35%,transparent);border-radius:0;padding:20px 2px}
+html[data-rhythm] section.ev-garis .card{background:none}
+/* §3.3 story: garis waktu tengah — garis di sumbu tengah, entri
+   berpusat; kiri adalah bawaan (.story .entry ber-border kiri). */
+section.st-tengah .story{text-align:center;position:relative}
+section.st-tengah .story:before{content:"";position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;background:var(--sec-accent,var(--c-accent));opacity:.55}
+section.st-tengah .story .entry{border-left:none;margin-left:0;padding:0 0 22px}
+section.st-tengah .story .entry:before{left:50%;margin-left:-6px;top:0}
 /* Cover */
 .cover{min-height:100svh;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;padding:32px 20px}
-.cover .frame{position:absolute;inset:14px;border:1.5px solid var(--c-accent);border-radius:var(--r-frame);opacity:.55;pointer-events:none}
+.cover .frame{position:absolute;inset:14px;border:1.5px solid var(--sec-accent,var(--c-accent));border-radius:var(--r-frame);opacity:.55;pointer-events:none}
 .cover h1{font-size:var(--s-cover);margin:8px 0}
 .cover h1 .script{font-size:var(--s-script);display:block}
 .cover .date{font-size:18px;letter-spacing:.12em;margin-top:10px}
@@ -112,7 +174,7 @@ html[data-motion="hening"] .cover.closed{transform:none;opacity:0}
 /* Kartu */
 .card{background:var(--c-surface);border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);border-radius:var(--r-card);padding:22px;margin:14px 0;text-align:left}
 .card h3{font-size:21px;margin-bottom:4px}
-.card .when{font-weight:600;color:var(--c-accent)}
+.card .when{font-weight:600;color:var(--sec-accent,var(--c-accent))}
 .card .actions{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap}
 /* Galeri */
 .gallery{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
@@ -122,8 +184,8 @@ html[data-motion="hening"] .cover.closed{transform:none;opacity:0}
 .gitem .play span{width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
 /* Story */
 .story{text-align:left}
-.story .entry{border-left:2px solid var(--c-accent);padding:0 0 20px 18px;margin-left:8px;position:relative}
-.story .entry:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--c-accent)}
+.story .entry{border-left:2px solid var(--sec-accent,var(--c-accent));padding:0 0 20px 18px;margin-left:8px;position:relative}
+.story .entry:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--sec-accent,var(--c-accent))}
 .story .year{font-size:12px;letter-spacing:.15em;color:var(--c-muted);text-transform:uppercase}
 /* Form */
 form.rsvp,form.wishes{text-align:left;max-width:420px;margin:18px auto 0}
@@ -140,7 +202,7 @@ textarea{min-height:96px;resize:vertical}
 .wish .who{font-weight:700}
 .wish .when{font-size:12px;color:var(--c-muted)}
 /* Amplop */
-.acct{background:var(--c-surface);border:1px dashed var(--c-accent);border-radius:var(--r-card);padding:14px;margin:10px 0}
+.acct{background:var(--c-surface);border:1px dashed var(--sec-accent,var(--c-accent));border-radius:var(--r-card);padding:14px;margin:10px 0}
 .acct .num{font-size:20px;font-weight:700;letter-spacing:.04em}
 /* Karakter */
 .char-wrap{display:flex;justify-content:center;margin:10px 0}
@@ -183,47 +245,57 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
 {{$seenSection := false}}
 {{range .Sections}}{{if .Enabled}}
 {{$cfg := .Config}}
-{{if and $ornDiv $seenSection (ne .Type "cover")}}<div class="orn-divider" aria-hidden="true">{{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}</div>{{end}}
+{{if and $seenSection (ne .Type "cover")}}{{if $.ShowDivOrn .}}<div class="orn-divider" aria-hidden="true"{{with $.DispStyle .}} style="{{.}}"{{end}}>{{ornament $.Token.Ornament.Set ($.DivOrnDensity .)}}</div>{{end}}{{end}}
 {{if eq .Type "cover"}}
-<section class="cover" id="cover">
+<section class="cover{{$.DispClasses .}}{{with $va := cfgEnum $cfg "valign" "tengah" "atas" "tengah" "bawah"}}{{if eq $va "atas"}} va-atas{{else if eq $va "bawah"}} va-bawah{{end}}{{end}}" id="cover"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   {{if eq (cfgStr $cfg "latar") "video"}}{{with $v := assetURL $ (cfgStr $cfg "videoAssetId")}}{{if $v}}<video class="bg" autoplay muted loop playsinline preload="metadata" poster=""><source src="{{$v}}" type="video/mp4"></video><div class="scrim"></div>{{end}}{{end}}
   {{else if eq (cfgStr $cfg "latar") "foto"}}{{with $p := assetURL $ (cfgStr $cfg "bgAssetId")}}{{if $p}}<img class="bg" src="{{$p}}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2"><div class="scrim"></div>{{end}}{{end}}{{end}}
   <div class="frame"></div>
   <div class="wrap">
-    {{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}
+    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
     <p class="eyebrow">Undangan Pernikahan</p>
     <h1><span class="script">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</span></h1>
     {{with $.PrimaryEvent}}<p class="date">{{dateLong .Date}}{{if .Time}} · {{.Time}}{{end}}</p>{{end}}
-    {{with $pose := cfgStr $cfg "characterPose"}}{{if $pose}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) "sedang"}}</div>{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
+    {{$csize := cfgEnum $cfg "charSize" "sedang" "kecil" "sedang" "besar"}}{{with $pose := cfgStr $cfg "characterPose"}}{{if $pose}}<div class="char-wrap">{{char $pose (charAttire $.ThemeSlug) $csize}}</div>{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}{{else}}<div class="char-wrap">{{char "sapa" (charAttire $.ThemeSlug) $csize}}</div>{{end}}
     <p class="guest">Kepada Yth.<br><b><span data-guest-name>Bapak/Ibu/Saudara/i</span></b></p>
     <button class="btn open" id="open-invitation" type="button">Buka Undangan</button>
     {{if cfgBool $cfg "showCountdown"}}{{with $.EventDateISO}}<p class="muted after" style="margin-top:18px">Menghitung hari: <span data-countdown="{{.}}">—</span></p>{{end}}{{end}}
   </div>
 </section>
 {{else if eq .Type "couple"}}
-<section class="reveal" id="mempelai">
+<section class="reveal{{$.DispClasses .}}" id="mempelai"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Mempelai</p>
-    <h2>Dua Hati, Satu Tujuan</h2>
-    <div class="divider"></div>
-    {{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai wanita">{{end}}{{end}}
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Mempelai</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Dua Hati, Satu Tujuan</h2>{{end}}
+    <div class="divider"></div>{{$clayout := cfgEnum $cfg "layout" "potret" "potret" "kartu" "berdampingan"}}{{$cpria := eq (cfgEnum $cfg "order" "wanita-dulu" "wanita-dulu" "pria-dulu") "pria-dulu"}}
+    {{if and (eq $clayout "potret") (not $cpria)}}{{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai wanita">{{end}}{{end}}
     <h3 class="script" style="font-size:var(--s-name)">{{$.Data.BrideFullName}}</h3>
     {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.BrideParents}}</p>{{end}}
     <p style="font-size:26px;color:var(--c-accent)">&amp;</p>
     {{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai pria">{{end}}{{end}}
     <h3 class="script" style="font-size:var(--s-name)">{{$.Data.GroomFullName}}</h3>
-    {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}
+    {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}{{else}}<div class="couple-flex cl-{{$clayout}}{{if $cpria}} ord-pria{{end}}">
+      <div class="profile profile-b">{{with $p := assetURL $ (cfgStr $cfg "bridePhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai wanita">{{end}}{{end}}
+        <h3 class="script" style="font-size:var(--s-name)">{{$.Data.BrideFullName}}</h3>
+        {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.BrideParents}}</p>{{end}}
+      </div>
+      <p class="amp">&amp;</p>
+      <div class="profile profile-g">{{with $p := assetURL $ (cfgStr $cfg "groomPhotoAssetId")}}{{if $p}}<img class="photo" src="{{$p}}" alt="Foto mempelai pria">{{end}}{{end}}
+        <h3 class="script" style="font-size:var(--s-name)">{{$.Data.GroomFullName}}</h3>
+        {{if cfgBool $cfg "showParents"}}<p class="muted">{{$.Data.GroomParents}}</p>{{end}}
+      </div>
+    </div>{{end}}
     {{if and (eq (cfgStr $cfg "bridePhotoAssetId") "") (eq (cfgStr $cfg "groomPhotoAssetId") "")}}<div class="char-wrap">{{char "berdua" (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
     {{if $.Data.Quote}}<blockquote style="margin-top:22px;font-style:italic">“{{$.Data.Quote}}”{{if $.Data.QuoteSource}}<footer style="padding:8px 0 0">— {{$.Data.QuoteSource}}</footer>{{end}}</blockquote>{{end}}
   </div>
 </section>
 {{else if eq .Type "events"}}
-<section class="reveal" id="acara">
+<section class="reveal{{$.DispClasses .}}{{if eq (cfgEnum $cfg "style" "kartu" "kartu" "garis") "garis"}} ev-garis{{end}}" id="acara"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Rangkaian Acara</p>
-    <h2>Save the Date</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Rangkaian Acara</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Save the Date</h2>{{end}}
     <div class="divider"></div>
     {{$kinds := cfgList $cfg "kinds"}}
     {{range $.Data.Events}}{{if or (not $kinds) (inList $kinds .Kind)}}
@@ -242,23 +314,23 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "gallery"}}
-<section class="reveal" id="galeri">
+<section class="reveal{{$.DispClasses .}}" id="galeri"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Galeri</p>
-    <h2>Momen Bahagia</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Galeri</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Momen Bahagia</h2>{{end}}
     <div class="divider"></div>
-    <div class="gallery">
+    <div class="gallery{{if eq (cfgInt $cfg "columns") 3}} gal-3{{end}}{{with $gr := cfgEnum $cfg "ratio" "" "landscape" "kotak"}} gal-{{$gr}}{{end}}">
       {{range $id := cfgList $cfg "assetIds"}}{{with $u := assetURL $ (printf "%v" $id)}}{{if $u}}<img src="{{$u}}" alt="Foto galeri" loading="lazy">{{end}}{{end}}{{end}}
     </div>
   </div>
 </section>
 {{else if eq .Type "story"}}
-<section class="reveal" id="cerita">
+<section class="reveal{{$.DispClasses .}}{{if eq (cfgEnum $cfg "linePosition" "kiri" "kiri" "tengah") "tengah"}} st-tengah{{end}}" id="cerita"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Love Story</p>
-    <h2>Kisah Kami</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Love Story</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Kisah Kami</h2>{{end}}
     <div class="divider"></div>
     <div class="story">
       {{range $e := cfgList $cfg "entries"}}<div class="entry"><p class="year">{{index $e "year"}}</p><h3>{{index $e "title"}}</h3><p>{{index $e "text"}}</p></div>{{end}}
@@ -266,12 +338,12 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
     <div class="char-wrap">{{char "berjalan" (charAttire $.ThemeSlug) "kecil"}}</div>
   </div>
 </section>
-{{else if eq .Type "video"}}
-<section class="reveal" id="video-{{cfgStr $cfg "peran"}}">
+{{else if eq .Type "video"}}{{$sec := .}}
+<section class="reveal{{$.DispClasses .}}" id="video-{{cfgStr $cfg "peran"}}"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
     {{with $u := assetURL $ (cfgStr $cfg "assetId")}}{{if $u}}
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <h2>{{cfgStr $cfg "title"}}</h2>
+    {{with $hd := $.HeadOrnDensity $sec}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}{{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>{{cfgStr $cfg "title"}}</h2>{{end}}
     <div class="divider"></div>
     <div class="gitem" style="aspect-ratio:16/9">
       {{with $p := assetURL $ (cfgStr $cfg "posterAssetId")}}{{if $p}}<img src="{{$p}}" alt="Poster video" style="width:100%;height:100%;object-fit:cover">{{end}}{{end}}
@@ -282,11 +354,11 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "mixed-gallery"}}
-<section class="reveal" id="galeri-campuran">
+<section class="reveal{{$.DispClasses .}}" id="galeri-campuran"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Galeri</p>
-    <h2>Momen Bahagia</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Galeri</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Momen Bahagia</h2>{{end}}
     <div class="divider"></div>
     <div class="gallery">
       {{range $it := cfgList $cfg "items"}}{{with $u := assetURL $ (printf "%v" (index $it "assetId"))}}{{if $u}}
@@ -298,11 +370,11 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "rsvp"}}
-<section class="reveal" id="rsvp">
+<section class="reveal{{$.DispClasses .}}" id="rsvp"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">RSVP</p>
-    <h2>{{if eq $.Lang "en"}}Will You Attend?{{else}}Konfirmasi Kehadiran{{end}}</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">RSVP</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>{{if eq $.Lang "en"}}Will You Attend?{{else}}Konfirmasi Kehadiran{{end}}</h2>{{end}}
     <div class="divider"></div>
     {{if cfgStr $cfg "note"}}<p class="muted">{{cfgStr $cfg "note"}}</p>{{end}}
     <form class="rsvp" id="rsvp-form" data-slug="{{$.Slug}}">
@@ -321,11 +393,11 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "wishes"}}
-<section class="reveal" id="ucapan">
+<section class="reveal{{$.DispClasses .}}" id="ucapan"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Ucapan</p>
-    <h2>{{if eq $.Lang "en"}}Wishes{{else}}Kirim Ucapan{{end}}</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Ucapan</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>{{if eq $.Lang "en"}}Wishes{{else}}Kirim Ucapan{{end}}</h2>{{end}}
     <div class="divider"></div>
     <form class="wishes" id="wishes-form" data-slug="{{$.Slug}}">
       <label for="wish-name">Nama</label>
@@ -340,11 +412,11 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "gift"}}
-<section class="reveal" id="amplop">
+<section class="reveal{{$.DispClasses .}}" id="amplop"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Amplop Digital</p>
-    <h2>Tanda Kasih</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Amplop Digital</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>Tanda Kasih</h2>{{end}}
     <div class="divider"></div>
     <div class="char-wrap">{{char "beri" (charAttire $.ThemeSlug) "kecil"}}</div>
     {{if cfgStr $cfg "note"}}<p class="muted">{{cfgStr $cfg "note"}}</p>{{end}}
@@ -364,21 +436,21 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
   </div>
 </section>
 {{else if eq .Type "livestream"}}
-<section class="reveal" id="live">
+<section class="reveal{{$.DispClasses .}}" id="live"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{if $ornHead}}<div class="orn-head">{{$ornHeadSVG}}</div>{{end}}
-    <p class="eyebrow">Live Streaming</p>
-    <h2>{{if cfgStr $cfg "title"}}{{cfgStr $cfg "title"}}{{else}}Saksikan Secara Langsung{{end}}</h2>
+    {{with $hd := $.HeadOrnDensity .}}<div class="orn-head">{{ornament $.Token.Ornament.Set $hd}}</div>{{end}}
+    {{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{else}}<p class="eyebrow">Live Streaming</p>{{end}}
+    {{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2>{{else}}<h2>{{if cfgStr $cfg "title"}}{{cfgStr $cfg "title"}}{{else}}Saksikan Secara Langsung{{end}}</h2>{{end}}
     <div class="divider"></div>
     {{with $e := youtubeEmbed (cfgStr $cfg "url")}}{{if $e}}<div style="position:relative;padding-top:56.25%"><iframe src="{{$e}}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Live streaming pernikahan"></iframe></div>{{end}}{{end}}
     {{with $f := cfgStr $cfg "fallbackUrl"}}{{if $f}}<p style="margin-top:12px"><a class="btn ghost" href="{{$f}}" target="_blank" rel="noopener">Buka di YouTube</a></p>{{end}}{{end}}
   </div>
 </section>
 {{else if eq .Type "closing"}}
-<section class="reveal" id="penutup">
+<section class="reveal{{$.DispClasses .}}" id="penutup"{{with $.DispStyle .}} style="{{.}}"{{end}}>
   <div class="wrap">
-    {{ornament $.Token.Ornament.Set $.Token.Ornament.Density}}
-    {{if cfgBool $cfg "showCharacter"}}<div class="char-wrap">{{char (cfgStr $cfg "characterPose") (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}
+    {{ornament $.Token.Ornament.Set ($.OwnOrnDensity .)}}
+    {{if cfgBool $cfg "showCharacter"}}<div class="char-wrap">{{char (cfgStr $cfg "characterPose") (charAttire $.ThemeSlug) "sedang"}}</div>{{end}}{{with $e := cfgStr $cfg "eyebrow"}}<p class="eyebrow">{{$e}}</p>{{end}}{{with $h := cfgStr $cfg "heading"}}<h2>{{$h}}</h2><div class="divider"></div>{{end}}
     <p>{{if cfgStr $cfg "text"}}{{cfgStr $cfg "text"}}{{else}}{{$.Data.ClosingText}}{{end}}</p>
     <p class="script" style="font-size:var(--s-closing);margin-top:14px">{{$.Data.BrideName}} &amp; {{$.Data.GroomName}}</p>
   </div>

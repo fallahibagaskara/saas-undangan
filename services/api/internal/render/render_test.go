@@ -284,6 +284,52 @@ func TestOrnamentSets(t *testing.T) {
 	}
 }
 
+// TestOrnamentTileURITanpaVariabelCSS mengunci perbaikan QA-T2-01:
+// data-URI tekstur motif adalah dokumen SVG terpisah yang TIDAK
+// mewarisi variabel CSS halaman, jadi hasil OrnamentTileURI untuk
+// SEMUA set tidak boleh memuat "var(--" apa pun — var(--c-accent) dan
+// var(--c-accent-text) (detail kecil set ulos/cakram/floral/sakura/
+// surat) harus sudah terganti hex tema. "#" ter-encode menjadi "%23".
+func TestOrnamentTileURITanpaVariabelCSS(t *testing.T) {
+	const aksen, aksenTeks = "#7A4A2B", "#FBF3EC"
+	// Peta berisi 34 set matriks §5.1 + "modern" (fallback) = 35 entri;
+	// invarian berlaku untuk semuanya, fallback ikut diperiksa.
+	if len(OrnamentSets) != 35 {
+		t.Fatalf("OrnamentSets berisi %d set, mau 35 (34 matriks §5.1 + modern)", len(OrnamentSets))
+	}
+	for set := range OrnamentSets {
+		uri := OrnamentTileURI(set, aksen, aksenTeks)
+		if uri == "" {
+			t.Errorf("OrnamentTileURI(%q) kosong — tekstur hilang", set)
+			continue
+		}
+		if strings.Contains(uri, "var(--") {
+			t.Errorf("OrnamentTileURI(%q) masih memuat variabel CSS — bocor ke data-URI", set)
+		}
+		if !strings.Contains(uri, "%237A4A2B") {
+			t.Errorf("OrnamentTileURI(%q) tidak memuat hex aksen ter-encode", set)
+		}
+	}
+	// Lima set berdetail accent-text: hex accentText harus benar-benar
+	// muncul di hasil, bukan sekadar variabelnya yang hilang.
+	for _, set := range []string{"ulos", "cakram", "floral", "sakura", "surat"} {
+		if uri := OrnamentTileURI(set, aksen, aksenTeks); !strings.Contains(uri, "%23FBF3EC") {
+			t.Errorf("OrnamentTileURI(%q) tidak memuat hex accentText ter-encode — detail accent-text belum tersubstitusi", set)
+		}
+	}
+	// Hex tak sah → "" (tanpa tekstur), untuk kedua warna.
+	if uri := OrnamentTileURI("siger", "merah", aksenTeks); uri != "" {
+		t.Error("aksen tak sah harus menghasilkan \"\" (tanpa tekstur)")
+	}
+	if uri := OrnamentTileURI("siger", aksen, "#FFF"); uri != "" {
+		t.Error("accentText tak sah harus menghasilkan \"\" (tanpa tekstur)")
+	}
+	// Set asing jatuh ke modern, tetap bersih dari variabel.
+	if uri := OrnamentTileURI("set-ngawur", aksen, aksenTeks); uri == "" || strings.Contains(uri, "var(--") {
+		t.Error("set asing harus jatuh ke tile modern yang bersih variabel")
+	}
+}
+
 // TestRenderSnapshotBatchTema2 merender snapshot penuh untuk tema-tema
 // yang sebelum batch 2 tampil dengan ornamen/busana fallback modern
 // (songket-palembang, melati-putih, enggang-dayak, ondel-betawi,
@@ -486,8 +532,10 @@ func TestRenderDiferensiasiStrukturalV2(t *testing.T) {
 	if !strings.Contains(adat, `html[data-photo="lengkung"] .photo{border-radius:999px 999px`) {
 		t.Error("aturan CSS bingkai lengkung tidak ada")
 	}
-	if !strings.Contains(klasik, `html[data-photo="bingkai-ganda"] .photo{box-shadow:0 0 0 4px`) {
-		t.Error("aturan CSS bingkai-ganda tidak ada")
+	// Bingkai-ganda Klasik (§7.2, QA-T2-02): siluet oval radius 50%
+	// dikelilingi cincin ganda box-shadow — bukan foto kotak bercincin.
+	if !strings.Contains(klasik, `html[data-photo="bingkai-ganda"] .photo{border-radius:50%;box-shadow:0 0 0 4px var(--c-bg),0 0 0 6px var(--c-accent)}`) {
+		t.Error("aturan CSS bingkai-ganda (oval + cincin ganda) tidak ada")
 	}
 	// Atribut data-photo hanya diperiksa di tag <html> — string yang sama
 	// sah muncul di aturan CSS untuk tema yang memang berbentuk.
@@ -518,8 +566,8 @@ func TestRenderDiferensiasiStrukturalV2(t *testing.T) {
 	if !strings.Contains(tx, `url("data:image/svg+xml,`) || !strings.Contains(tx, "%23") {
 		t.Errorf("adat: tile tekstur motif bukan data-URI SVG ter-encode: %.80s", tx)
 	}
-	if strings.Contains(tx, "var(--c-accent)") {
-		t.Error("adat: data-URI tekstur masih memuat var(--c-accent) — variabel CSS tidak berlaku di dalam url()")
+	if strings.Contains(tx, "var(--") {
+		t.Error("adat: data-URI tekstur masih memuat variabel CSS — variabel tidak berlaku di dalam url()")
 	}
 	if strings.Contains(modern, "--tx-motif:") || strings.Contains(klasik, "--tx-motif:") {
 		t.Error("tekstur none/kertas tidak boleh memuat --tx-motif")
@@ -677,5 +725,384 @@ func TestRenderCoverTiraiKedapSebelumDibuka(t *testing.T) {
 	}
 	if strings.Contains(html2, `data-cover="1"`) {
 		t.Errorf("cover nonaktif tidak boleh memicu data-cover=\"1\"")
+	}
+}
+
+// ---------- Fase A editor: konsumsi display + eyebrow/heading + §3.3 ----------
+
+// sectionHTML memotong potongan satu section dari HTML utuh (dari
+// tag <section pemilik id itu sampai section berikutnya) untuk asersi
+// terarah. Pencarian mundur diperlukan karena atribut class — yang
+// justru diperiksa — mendahului atribut id di dalam tag.
+func sectionHTML(t *testing.T, html, id string) string {
+	t.Helper()
+	i := strings.Index(html, `id="`+id+`"`)
+	if i < 0 {
+		t.Fatalf("section id=%q tidak ditemukan", id)
+	}
+	start := strings.LastIndex(html[:i], "<section")
+	if start < 0 {
+		t.Fatalf("tag <section untuk id=%q tidak ditemukan", id)
+	}
+	rest := html[start:]
+	if j := strings.Index(rest[1:], "<section"); j >= 0 {
+		return rest[:j+1]
+	}
+	return rest
+}
+
+// TestRenderFaseADisplayTerkonsumsi membuktikan SETIAP properti
+// display §3.1 + eyebrow/heading §3.2 + enum §3.3 benar-benar mengubah
+// keluaran render pada sumbu yang diklaim (pelajaran token fiktif:
+// tidak ada nilai skema tanpa konsumsi yang teruji).
+func TestRenderFaseADisplayTerkonsumsi(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	tok, err := validate.ParseDesignToken([]byte(`{"colors":{"bg":"#FBF3EC","surface":"#FFF9F2","text":"#3B2413","accent":"#7A4A2B","muted":"#8A6B4F","accentText":"#FFFFFF"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans"},"layout":"lengkung","radius":"soft","ornament":{"set":"siger","density":"full","placement":"penuh"},"swatches":{"aksen":"#B08D57","sogan":"#5B3A29","redup":"#8A7360"}}`))
+	if err != nil {
+		t.Fatalf("ParseDesignToken: %v", err)
+	}
+	s := testSnapshot()
+	s.Token = tok
+	s.Sections = []Section{
+		{Type: "cover", Variant: "default", Enabled: true, Config: map[string]any{"latar": "ornamen", "charSize": "besar", "valign": "bawah"}},
+		{Type: "couple", Variant: "default", Enabled: true, Config: map[string]any{
+			"showParents": true, "eyebrow": "Pengantin", "heading": "Dua Insan Satu Tujuan",
+			"display": map[string]any{"align": "kiri", "spacing": "longgar", "titleSize": "besar", "accent": "sogan", "surface": "kartu", "ornament": "penuh"},
+		}},
+		{Type: "events", Variant: "default", Enabled: true, Config: map[string]any{
+			"style":   "garis",
+			"display": map[string]any{"align": "kanan", "ornament": "sembunyi"},
+		}},
+		{Type: "gallery", Variant: "default", Enabled: true, Config: map[string]any{
+			"assetIds": []any{}, "columns": float64(3), "ratio": "landscape",
+			"display": map[string]any{"surface": "aksen-lembut", "accent": "aksen"},
+		}},
+		{Type: "story", Variant: "default", Enabled: true, Config: map[string]any{
+			"entries":      []any{map[string]any{"year": "2020", "title": "Awal", "text": "Kami bertemu di kampus."}},
+			"linePosition": "tengah",
+			"display":      map[string]any{"titleSize": "kecil"},
+		}},
+		{Type: "wishes", Variant: "default", Enabled: true, Config: map[string]any{"heading": "Kirim <b>Ucapan</b>"}},
+		{Type: "closing", Variant: "default", Enabled: true, Config: map[string]any{
+			"eyebrow": "Sampai Jumpa", "heading": "Penutup Kami",
+			"display": map[string]any{"ornament": "sembunyi"},
+		}},
+	}
+	html, size, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	if size > 100*1024 {
+		t.Errorf("HTML %d byte melebihi anggaran 100 KB", size)
+	}
+
+	// Aturan CSS Fase A harus ada di blok gaya.
+	for _, want := range []string{
+		"section.al-kiri{text-align:left}",
+		"section.al-kanan{text-align:right}",
+		"section.sp-longgar{padding-top:92px;padding-bottom:92px}",
+		"section.sz-besar h2{font-size:calc(var(--s-h2)*1.28)}",
+		"section.sz-kecil h2{font-size:calc(var(--s-h2)*.78)}",
+		"section.sf-kartu .wrap{background:var(--c-surface)",
+		"section.sf-aksen .wrap{background:color-mix(in srgb,var(--sec-accent,var(--c-accent)) 10%",
+		".ornament{--c-accent:var(--sec-accent,var(--c-accent))}",
+		"background:var(--sec-accent,var(--c-accent))",
+		".cover.va-bawah{justify-content:flex-end}",
+		".gallery.gal-3{grid-template-columns:repeat(3,1fr)}",
+		".gallery.gal-landscape img",
+		"section.ev-garis .card{background:none",
+		"section.st-tengah .story{text-align:center",
+		".cl-kartu .profile{",
+		".cl-berdampingan{flex-direction:row",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("CSS Fase A tidak memuat %q", want)
+		}
+	}
+
+	// Cover §3.3: valign bawah + karakter besar (208px).
+	cover := sectionHTML(t, html, "cover")
+	if !strings.Contains(cover, "va-bawah") {
+		t.Error("cover: kelas va-bawah tidak ada pada section cover")
+	}
+	if !strings.Contains(cover, "height:208px") {
+		t.Error("cover: charSize besar tidak terkonsumsi (karakter harus 208px)")
+	}
+
+	// Couple: semua sumbu display + timpaan judul.
+	couple := sectionHTML(t, html, "mempelai")
+	for _, want := range []string{
+		`class="reveal al-kiri sp-longgar sz-besar sf-kartu"`,
+		`style="--sec-accent:#5B3A29"`,
+		`<p class="eyebrow">Pengantin</p>`,
+		`<h2>Dua Insan Satu Tujuan</h2>`,
+	} {
+		if !strings.Contains(couple, want) {
+			t.Errorf("couple: tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(html, "Dua Hati, Satu Tujuan") {
+		t.Error("heading bawaan couple masih tampil walau ditimpa pengguna")
+	}
+
+	// Events: rata kanan + gaya garis; ornamen sembunyi meniadakan
+	// kepala DAN pembagi untuk section ini walau placement tema penuh.
+	events := sectionHTML(t, html, "acara")
+	if !strings.Contains(events, "al-kanan") || !strings.Contains(events, "ev-garis") {
+		t.Error("events: kelas al-kanan / ev-garis tidak ada")
+	}
+	if strings.Contains(events, "orn-head") {
+		t.Error("events: display.ornament=sembunyi harus meniadakan ornamen kepala")
+	}
+	if n := strings.Count(html, `class="orn-divider"`); n != 4 {
+		t.Errorf("orn-divider = %d, mau 4 (5 antar-section dikurangi 1 yang disembunyikan events)", n)
+	}
+
+	// Gallery: permukaan aksen-lembut + swatch aksen + kolom/rasio §3.3.
+	gallery := sectionHTML(t, html, "galeri")
+	for _, want := range []string{`sf-aksen`, `style="--sec-accent:#B08D57"`, `gal-3`, `gal-landscape`} {
+		if !strings.Contains(gallery, want) {
+			t.Errorf("gallery: tidak memuat %q", want)
+		}
+	}
+
+	// Story: garis tengah + judul kecil.
+	story := sectionHTML(t, html, "cerita")
+	if !strings.Contains(story, "st-tengah") || !strings.Contains(story, "sz-kecil") {
+		t.Error("story: kelas st-tengah / sz-kecil tidak ada")
+	}
+
+	// Wishes: heading pengguna ter-escape (bukan HTML mentah).
+	wishes := sectionHTML(t, html, "ucapan")
+	if !strings.Contains(wishes, `Kirim &lt;b&gt;Ucapan&lt;/b&gt;`) {
+		t.Error("wishes: heading pengguna tidak tampil ter-escape")
+	}
+	if strings.Contains(wishes, "Kirim <b>Ucapan</b>") {
+		t.Error("wishes: heading pengguna bocor sebagai HTML mentah (XSS)")
+	}
+
+	// Closing: eyebrow/heading tampil; ornamen miliknya disembunyikan.
+	closing := sectionHTML(t, html, "penutup")
+	if !strings.Contains(closing, `<p class="eyebrow">Sampai Jumpa</p>`) || !strings.Contains(closing, `<h2>Penutup Kami</h2>`) {
+		t.Error("closing: eyebrow/heading timpaan tidak tampil")
+	}
+	if strings.Contains(closing, `class="ornament"`) {
+		t.Error("closing: display.ornament=sembunyi harus meniadakan ornamen penutup")
+	}
+}
+
+// TestRenderFaseAOrnamenDipaksaDanFallbackAksen membuktikan dua tepi:
+// (1) display.ornament memaksa ornamen kepala tampil walau placement
+// tema hanya cover; (2) kunci swatch yang tidak terdefinisi tema tidak
+// merusak render — renderer jatuh ke aksen tema (simpan menolaknya,
+// renderer memilih tidak patah).
+func TestRenderFaseAOrnamenDipaksaDanFallbackAksen(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	s := testSnapshot() // token tanpa placement (cover) & tanpa swatches
+	s.Sections = []Section{
+		{Type: "cover", Variant: "default", Enabled: true, Config: map[string]any{"latar": "ornamen"}},
+		{Type: "couple", Variant: "default", Enabled: true, Config: map[string]any{
+			"display": map[string]any{"ornament": "penuh", "accent": "sogan"},
+		}},
+		{Type: "gallery", Variant: "default", Enabled: true, Config: map[string]any{"assetIds": []any{}}},
+	}
+	html, _, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	couple := sectionHTML(t, html, "mempelai")
+	if !strings.Contains(couple, `class="orn-head"`) {
+		t.Error("couple: display.ornament=penuh harus memaksa ornamen kepala walau placement tema cover")
+	}
+	if !strings.Contains(couple, `style="--sec-accent:#7A4A2B"`) {
+		t.Error("couple: swatch tak terdefinisi harus jatuh ke aksen tema (#7A4A2B) di --sec-accent")
+	}
+	gallery := sectionHTML(t, html, "galeri")
+	if strings.Contains(gallery, "orn-head") {
+		t.Error("gallery: tanpa timpaan tidak boleh ada ornamen kepala pada placement cover")
+	}
+}
+
+// TestRenderFaseACoupleLayoutOrder membuktikan enum §3.3 couple:
+// layout kartu/berdampingan + order pria-dulu dirender lewat jalur
+// lentur (.couple-flex), sementara potret + wanita-dulu adalah markup
+// lama persis (diuji di TestRenderFaseALegasiTidakBerubah).
+func TestRenderFaseACoupleLayoutOrder(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	renderCouple := func(cfg map[string]any) string {
+		s := testSnapshot()
+		s.Sections = []Section{
+			{Type: "couple", Variant: "default", Enabled: true, Config: cfg},
+		}
+		html, _, _, err := r.RenderHTML(s)
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		return sectionHTML(t, html, "mempelai")
+	}
+	samping := renderCouple(map[string]any{"layout": "berdampingan", "order": "pria-dulu", "showParents": true})
+	for _, want := range []string{
+		`class="couple-flex cl-berdampingan ord-pria"`,
+		`class="profile profile-b"`, `class="profile profile-g"`,
+		`<p class="amp">&amp;</p>`,
+		"Sela Ayu Lestari", "Dimas Arya Pratama",
+	} {
+		if !strings.Contains(samping, want) {
+			t.Errorf("berdampingan+pria-dulu: tidak memuat %q", want)
+		}
+	}
+	kartu := renderCouple(map[string]any{"layout": "kartu"})
+	if !strings.Contains(kartu, `class="couple-flex cl-kartu"`) || strings.Contains(kartu, "ord-pria") {
+		t.Error("kartu: harus couple-flex cl-kartu tanpa ord-pria")
+	}
+}
+
+// TestRenderFaseALegasiVideoCampuranLive menutup cakupan cabang yang
+// tidak ada di testSnapshot(): video, mixed-gallery, livestream tanpa
+// properti Fase A harus ter-render dengan tag & teks bawaan persis
+// (termasuk jalur video yang membungkus isinya dalam {{with}} aset).
+func TestRenderFaseALegasiVideoCampuranLive(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	vidID := uuid.New().String()
+	s := testSnapshot()
+	s.Assets = map[string]AssetView{
+		vidID: {StorageKey: "video/uji.mp4", Kind: "video", ContentType: "video/mp4"},
+	}
+	s.Sections = []Section{
+		{Type: "video", Variant: "default", Enabled: true, Config: map[string]any{"assetId": vidID, "peran": "story", "title": "Film Kami"}},
+		{Type: "mixed-gallery", Variant: "default", Enabled: true, Config: map[string]any{"items": []any{map[string]any{"assetId": vidID, "kind": "foto"}}}},
+		{Type: "livestream", Variant: "default", Enabled: true, Config: map[string]any{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}},
+	}
+	html, _, _, err := r.RenderHTML(s)
+	if err != nil {
+		t.Fatalf("RenderHTML: %v", err)
+	}
+	for _, want := range []string{
+		`<section class="reveal" id="video-story">`,
+		`<h2>Film Kami</h2>`,
+		`<p class="eyebrow">Galeri</p>`, `<h2>Momen Bahagia</h2>`,
+		`<p class="eyebrow">Live Streaming</p>`, `<h2>Saksikan Secara Langsung</h2>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("cabang legasi tidak memuat %q", want)
+		}
+	}
+	body := html[strings.Index(html, "</head>"):]
+	for _, marker := range []string{"al-kiri", "sp-longgar", "sz-besar", "sf-kartu", "--sec-accent:", "va-bawah"} {
+		if strings.Contains(body, marker) {
+			t.Errorf("markup legasi video/campuran/live memuat penanda Fase A %q", marker)
+		}
+	}
+}
+
+// TestRenderFaseALegasiTidakBerubah adalah gerbang regresi Fase A:
+// snapshot TANPA satu pun properti baru (keadaan semua data lama)
+// tidak boleh memperoleh satu pun penanda Fase A, teks bawaan section
+// tetap tampil, dan perbedaan keluaran untuk snapshot yang sama
+// terkungkung persis pada titik timpaan (dibuktikan dengan menukar
+// kembali titik itu → byte identik). Nilai bawaan yang diset eksplisit
+// (charSize sedang, layout potret, order wanita-dulu, columns 2,
+// ratio potret, style kartu, linePosition kiri) juga harus gratis —
+// keluaran identik dengan tanpa properti sama sekali.
+func TestRenderFaseALegasiTidakBerubah(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	render := func(s *Snapshot) string {
+		html, _, _, err := r.RenderHTML(s)
+		if err != nil {
+			t.Fatalf("RenderHTML: %v", err)
+		}
+		return html
+	}
+	lama := render(testSnapshot())
+	// Penanda dicari di MARKUP body saja: blok <style> bersama memang
+	// memuat aturan Fase A untuk semua snapshot (satu-satunya perubahan
+	// byte yang tak terhindarkan bagi data lama — tampilannya tidak
+	// berubah karena aturan itu hanya menyentuh kelas yang tidak ada).
+	bodyLama := lama[strings.Index(lama, "</head>"):]
+	for _, marker := range []string{
+		"al-kiri", "al-tengah", "al-kanan", "sp-rapat", "sp-longgar",
+		"sz-kecil", "sz-besar", "sf-kartu", "sf-aksen", "--sec-accent:",
+		"va-atas", "va-bawah", "gal-3", "gal-landscape", "gal-kotak",
+		"ev-garis", "st-tengah", "couple-flex", "cl-kartu",
+		"cl-berdampingan", "ord-pria",
+	} {
+		if strings.Contains(bodyLama, marker) {
+			t.Errorf("markup snapshot lama memuat penanda Fase A %q — regresi", marker)
+		}
+	}
+	for _, want := range []string{
+		`<p class="eyebrow">Mempelai</p>`, `<h2>Dua Hati, Satu Tujuan</h2>`,
+		`<p class="eyebrow">Rangkaian Acara</p>`, `<h2>Save the Date</h2>`,
+		`<p class="eyebrow">Galeri</p>`, `<h2>Momen Bahagia</h2>`,
+		`<p class="eyebrow">Love Story</p>`, `<h2>Kisah Kami</h2>`,
+		`<h2>Konfirmasi Kehadiran</h2>`, `<h2>Kirim Ucapan</h2>`,
+		`<p class="eyebrow">Amplop Digital</p>`, `<h2>Tanda Kasih</h2>`,
+	} {
+		if !strings.Contains(lama, want) {
+			t.Errorf("snapshot lama kehilangan teks bawaan %q", want)
+		}
+	}
+
+	// Nilai bawaan eksplisit = gratis (identik byte).
+	eksplisit := testSnapshot()
+	for i := range eksplisit.Sections {
+		switch eksplisit.Sections[i].Type {
+		case "cover":
+			eksplisit.Sections[i].Config["charSize"] = "sedang"
+			eksplisit.Sections[i].Config["valign"] = "tengah"
+		case "couple":
+			eksplisit.Sections[i].Config["layout"] = "potret"
+			eksplisit.Sections[i].Config["order"] = "wanita-dulu"
+		case "events":
+			eksplisit.Sections[i].Config["style"] = "kartu"
+		case "gallery":
+			eksplisit.Sections[i].Config["columns"] = float64(2)
+			eksplisit.Sections[i].Config["ratio"] = "potret"
+		case "story":
+			eksplisit.Sections[i].Config["linePosition"] = "kiri"
+		}
+	}
+	if got := render(eksplisit); got != lama {
+		t.Error("nilai bawaan §3.3 yang diset eksplisit mengubah keluaran — harus identik byte")
+	}
+
+	// Pengungkungan beda: display align kiri pada couple SAJA →
+	// perbedaan tepat satu-satunya adalah kelas pada tag section itu.
+	s1 := testSnapshot()
+	for i := range s1.Sections {
+		if s1.Sections[i].Type == "couple" {
+			s1.Sections[i].Config["display"] = map[string]any{"align": "kiri"}
+		}
+	}
+	b1 := render(s1)
+	if strings.Replace(b1, `class="reveal al-kiri" id="mempelai"`, `class="reveal" id="mempelai"`, 1) != lama {
+		t.Error("display align kiri mengubah keluaran di luar tag section couple")
+	}
+	// Pengungkungan beda: heading couple SAJA → perbedaan tepat pada
+	// teks judul itu.
+	s2 := testSnapshot()
+	for i := range s2.Sections {
+		if s2.Sections[i].Type == "couple" {
+			s2.Sections[i].Config["heading"] = "Judul Kustom"
+		}
+	}
+	b2 := render(s2)
+	if strings.Replace(b2, `<h2>Judul Kustom</h2>`, `<h2>Dua Hati, Satu Tujuan</h2>`, 1) != lama {
+		t.Error("heading timpaan mengubah keluaran di luar teks judul couple")
 	}
 }

@@ -30,6 +30,8 @@ func NewRenderer() (*Renderer, error) {
 		"cfgStr":       cfgStr,
 		"cfgBool":      cfgBool,
 		"cfgList":      cfgList,
+		"cfgEnum":      cfgEnum,
+		"cfgInt":       cfgInt,
 		"inList":       inList,
 		"assetURL":     assetURL,
 		"assetKind":    assetKind,
@@ -260,7 +262,8 @@ func (v *renderView) TextureMotifURI() template.CSS {
 	if v.Texture() != "motif" || v.Token.Ornament.Density == "none" || v.Token.Ornament.Set == "" {
 		return ""
 	}
-	return template.CSS(OrnamentTileURI(v.Token.Ornament.Set, v.EffectiveColors()["accent"]))
+	colors := v.EffectiveColors()
+	return template.CSS(OrnamentTileURI(v.Token.Ornament.Set, colors["accent"], colors["accentText"]))
 }
 
 // EffectiveColors mengembalikan warna efektif dengan aturan layout gelap:
@@ -310,6 +313,203 @@ func cfgList(cfg map[string]any, key string) []any {
 		return v
 	}
 	return nil
+}
+
+// cfgEnum membaca nilai string config dan menegakkan allowlist di sisi
+// renderer (lapis kedua di atas JSON Schema — snapshot rusak/tua tidak
+// pernah menginterpolasi nilai asing ke HTML/CSS). Nilai di luar
+// allowlist jatuh ke def.
+func cfgEnum(cfg map[string]any, key, def string, allowed ...string) string {
+	v := cfgStr(cfg, key)
+	for _, a := range allowed {
+		if v == a {
+			return v
+		}
+	}
+	return def
+}
+
+// cfgInt membaca nilai angka config (JSON number tiba sebagai float64).
+// 0 bila tidak ada / bukan angka.
+func cfgInt(cfg map[string]any, key string) int {
+	if cfg == nil {
+		return 0
+	}
+	switch n := cfg[key].(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	}
+	return 0
+}
+
+// ---------- Fase A editor: objek display per section ----------
+//
+// Konsumsi renderer untuk properti `display` (design/editor-evolution.md
+// §3.1) + eyebrow/heading (§3.2) + enum per-tipe (§3.3). Semua nilai
+// sudah divalidasi skema + rujukan swatch di invitations.validateSectionList
+// saat disimpan; helper di sini tetap ber-allowlist (snapshot adalah data
+// tersimpan — renderer tidak percaya buta). Prinsip regresi: section
+// TANPA display (dan tanpa enum §3.3) menghasilkan markup persis seperti
+// sebelum Fase A — kelas/gaya hanya ditambahkan bila pengguna mengeset
+// nilainya, dan nilai bawaan (tengah/normal/dasar/warisan) tidak
+// menghasilkan kelas apa pun.
+
+// displayOf mengekstrak objek display dari config section (nil bila
+// tidak ada / bentuknya rusak).
+func displayOf(cfg map[string]any) map[string]any {
+	if cfg == nil {
+		return nil
+	}
+	if d, ok := cfg["display"].(map[string]any); ok {
+		return d
+	}
+	return nil
+}
+
+// displayEnum membaca satu field enum dari objek display ber-allowlist.
+func displayEnum(cfg map[string]any, key string, allowed ...string) string {
+	d := displayOf(cfg)
+	if d == nil {
+		return ""
+	}
+	v, _ := d[key].(string)
+	for _, a := range allowed {
+		if v == a {
+			return v
+		}
+	}
+	return ""
+}
+
+// displayClasses memetakan display ke kelas CSS template (string diawali
+// spasi, siap disisipkan ke atribut class section; "" = tanpa display /
+// semua bawaan). Kelas-kelas ini dipasangkan aturan di invitation.tmpl
+// blok "Fase A".
+var displayClasses = []struct {
+	key, value, class string
+}{
+	{"align", "kiri", "al-kiri"},
+	{"align", "tengah", "al-tengah"},
+	{"align", "kanan", "al-kanan"},
+	{"spacing", "rapat", "sp-rapat"},
+	{"spacing", "longgar", "sp-longgar"},
+	{"titleSize", "kecil", "sz-kecil"},
+	{"titleSize", "besar", "sz-besar"},
+	{"surface", "kartu", "sf-kartu"},
+	{"surface", "aksen-lembut", "sf-aksen"},
+}
+
+// DispClasses mengembalikan kelas display untuk satu section.
+func (v *renderView) DispClasses(s Section) string {
+	var b strings.Builder
+	for _, m := range displayClasses {
+		if displayEnum(s.Config, m.key, m.value) == m.value {
+			b.WriteString(" ")
+			b.WriteString(m.class)
+		}
+	}
+	return b.String()
+}
+
+// DispStyle mengembalikan deklarasi variabel CSS per-section untuk
+// atribut style (template.CSS agar lolos konteks style template), atau
+// "" bila section tidak menimpa aksen. --sec-accent adalah SATU-SATUNYA
+// nilai warna per-section: hex-nya dipilih di sini dari token tema
+// (colors.accent untuk "tema", swatches tema untuk kunci lain) — string
+// pengguna tidak pernah masuk CSS. Kunci swatch yang tidak terdefinisi /
+// hex rusak (snapshot lama, tema berganti) jatuh ke aksen tema: simpan
+// sudah menolaknya, renderer memilih tidak patah.
+func (v *renderView) DispStyle(s Section) template.CSS {
+	key := displayEnum(s.Config, "accent", "aksen", "sogan", "redup")
+	if key == "" {
+		return ""
+	}
+	hex := v.Token.Swatches[key]
+	if !hexWarnaSah(hex) {
+		hex = v.EffectiveColors()["accent"]
+	}
+	if !hexWarnaSah(hex) {
+		return ""
+	}
+	return template.CSS("--sec-accent:" + hex)
+}
+
+// ornamentOverride membaca display.ornament satu section:
+// penuh | ringan | sembunyi | "" (warisan tema).
+func ornamentOverride(cfg map[string]any) string {
+	return displayEnum(cfg, "ornament", "penuh", "ringan", "sembunyi")
+}
+
+// HeadOrnDensity mengembalikan density ornamen KEPALA untuk section ini
+// ("" = tidak ada ornamen kepala). Warisan tema: placement header/penuh
+// → versi ringan (perilaku gelombang tema v2). Timpaan per section:
+// penuh/ringan memaksa ornamen kepala tampil dengan density itu walau
+// placement tema hanya cover/pembagi; sembunyi meniadakannya walau
+// placement tema memintanya.
+func (v *renderView) HeadOrnDensity(s Section) string {
+	switch ornamentOverride(s.Config) {
+	case "sembunyi":
+		return ""
+	case "penuh":
+		return "full"
+	case "ringan":
+		return "light"
+	}
+	switch v.OrnamentPlacement() {
+	case "header", "penuh":
+		return "light"
+	}
+	return ""
+}
+
+// ShowDivOrn melaporkan apakah ornamen PEMBAGI mendahului section ini.
+// Keputusan render dipisah dari density-nya (DivOrnDensity) karena
+// density tema boleh "" — perilaku lama tetap menggambar div pembagi
+// (kosong) selama placement tema pembagi/penuh; hanya timpaan
+// "sembunyi" yang meniadakannya.
+func (v *renderView) ShowDivOrn(s Section) bool {
+	switch v.OrnamentPlacement() {
+	case "pembagi", "penuh":
+	default:
+		return false
+	}
+	return ornamentOverride(s.Config) != "sembunyi"
+}
+
+// DivOrnDensity mengembalikan density ornamen PEMBAGI yang mendahului
+// section ini (dipakai bila ShowDivOrn true). Warisan = density tema.
+func (v *renderView) DivOrnDensity(s Section) string {
+	switch v.OrnamentPlacement() {
+	case "pembagi", "penuh":
+	default:
+		return ""
+	}
+	switch ornamentOverride(s.Config) {
+	case "sembunyi":
+		return ""
+	case "penuh":
+		return "full"
+	case "ringan":
+		return "light"
+	}
+	return v.Token.Ornament.Density
+}
+
+// OwnOrnDensity mengembalikan density ornamen MILIK section itu sendiri
+// (cover & penutup menggambar ornamennya langsung, bukan lewat
+// kepala/pembagi). Warisan = density tema persis seperti sebelum Fase A.
+func (v *renderView) OwnOrnDensity(s Section) string {
+	switch ornamentOverride(s.Config) {
+	case "sembunyi":
+		return "none"
+	case "penuh":
+		return "full"
+	case "ringan":
+		return "light"
+	}
+	return v.Token.Ornament.Density
 }
 
 // inList melaporkan apakah string ada di daftar (untuk filter jenis acara).
