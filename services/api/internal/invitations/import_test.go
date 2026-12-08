@@ -92,6 +92,48 @@ func TestParseGuestCSVBOMAndQuoted(t *testing.T) {
 	}
 }
 
+func TestParseGuestCSVVariantColumn(t *testing.T) {
+	// Header memuat kolom varian opsional: baris boleh mengisinya atau
+	// mengosongkannya (kosong = basis).
+	rows, failures, err := ParseGuestCSV("nama,telepon,grup,varian\nBudi,0812,Keluarga,keluarga\nSari,,Teman,\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failures) != 0 || len(rows) != 2 {
+		t.Fatalf("harap 2 baris valid tanpa kegagalan: rows=%+v failures=%+v", rows, failures)
+	}
+	if rows[0].VariantKey != "keluarga" {
+		t.Fatalf("kolom varian harus terbaca: %+v", rows[0])
+	}
+	if rows[1].VariantKey != "" {
+		t.Fatalf("varian kosong harus tetap kosong (basis): %+v", rows[1])
+	}
+	// Header EN "variant" juga dikenali, urutan bebas.
+	rows, _, err = ParseGuestCSV("variant,name\nteman,Andi\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].VariantKey != "teman" || rows[0].Name != "Andi" {
+		t.Fatalf("pemetaan header variant EN salah: %+v", rows)
+	}
+	// Tanpa header: kolom posisi ke-4 = varian.
+	rows, _, err = ParseGuestCSV("Andi,0812,Keluarga,keluarga\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].VariantKey != "keluarga" {
+		t.Fatalf("varian posisional kolom ke-4 salah: %+v", rows)
+	}
+	// Kunci varian > 30 karakter -> kegagalan per baris.
+	_, failures, err = ParseGuestCSV("nama,varian\nAndi," + strings.Repeat("k", 31) + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failures) != 1 || failures[0].Row != 2 {
+		t.Fatalf("kunci varian panjang harus gagal di baris 2: %+v", failures)
+	}
+}
+
 func TestValidateRegistryInput(t *testing.T) {
 	price := int64(750000)
 	ok, err := validateRegistryInput(RegistryItemInput{

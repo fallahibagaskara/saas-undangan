@@ -43,6 +43,7 @@ import type {
 	ThemeDTO,
 	TotpVerifySetupOutput,
 	UserDTO,
+	VariantDataOverride,
 	WishDTO
 } from './types';
 
@@ -178,6 +179,15 @@ export const api = {
 		post<PreviewOutput>(
 			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/preview`,
 			{}
+		),
+	getVariantData: (id: string, variantId: string) =>
+		request<VariantDataOverride>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/data`
+		),
+	updateVariantData: (id: string, variantId: string, data: VariantDataOverride) =>
+		request<VariantDataOverride>(
+			`/v1/invitations/${encodeURIComponent(id)}/variants/${encodeURIComponent(variantId)}/data`,
+			{ method: 'PUT', body: JSON.stringify(data) }
 		),
 	assignGuestVariant: (id: string, guestId: string, variantId: string | null) =>
 		post<{ guest_id: string; variant_id?: string }>(

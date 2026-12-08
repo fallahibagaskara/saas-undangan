@@ -9,25 +9,38 @@ package invitations
 // varian lewat guests.variant_id; tautan personal tamu adalah jalur
 // masuk segmen — penyaji publik menyajikan snapshot varian tamu itu.
 //
-// Yang SUDAH selesai di fondasi ini:
+// Yang SUDAH selesai:
 //   - CRUD varian + section per varian (validasi skema/kuota/aset yang
 //     sama persis dengan section basis — validateSectionList dipakai ulang).
-//   - Penetapan varian per tamu (endpoint khusus; impor CSV belum membawa
-//     kolom varian — penetapan massal per grup adalah pekerjaan lanjutan).
+//   - Penetapan varian per tamu (endpoint khusus + kolom `varian` pada
+//     impor CSV).
 //   - Pratinjau varian di editor (renderer yang sama, tanpa menyimpan).
 //   - Publish merender snapshot HTML per varian ke
 //     invitations/{id}/v{versi}-{key}.html dan penyaji publik
 //     menyajikannya untuk tamu bertoken yang ditetapkan ke varian itu.
-// Yang BELUM (dicatat jujur sebagai lanjutan):
-//   - Data undangan (invitation_data) masih bersama — varian hanya
-//     membedakan SECTION, belum nama acara/teks per segmen.
-//   - OG image per varian (OG tetap memakai snapshot basis).
-//   - Rollback versi hanya memulihkan basis; section varian tidak ikut
-//     ter-versioning (varian selalu dirender dari section terkininya
-//     pada publish berikutnya).
+//   - Data teks inti PER VARIAN (migrasi 00018): varian menyimpan
+//     timpaan (data_override) atas subset teks invitation_data — nama
+//     mempelai, orang tua, kutipan, teks penutup, blok en — yang
+//     digabung di atas data basis saat snapshot varian dirakit. Basis
+//     tidak pernah diubah operasi varian; varian tanpa timpaan memakai
+//     data basis apa adanya. Field struktural (events, accounts,
+//     themeSlug, motionPreset, musicUrl) tetap bersama untuk semua
+//     segmen — batasan yang disengaja, lihat docs/backlog.md.
+//   - OG image PER VARIAN: publish merender OG dari snapshot varian ke
+//     invitations/{id}/v{versi}-{key}-og.png; HTML varian menunjuk
+//     /i/{slug}/og.png?v={key} dan penyaji publik melayani berkas itu.
+// Yang MASIH menjadi batasan yang disengaja (docs/backlog.md):
+//   - Rollback versi hanya memulihkan BASIS; section + timpaan data
+//     varian tidak ikut ter-versioning (invitation_versions hanya
+//     menyimpan snapshot basis) — varian selalu dirender dari keadaan
+//     terkininya pada publish berikutnya, termasuk publish hasil
+//     rollback. Memulihkannya butuh skema versioning per varian baru;
+//     tidak dipaksakan agar riwayat basis tidak rusak.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
@@ -39,7 +52,9 @@ import (
 
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db/sqlc"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/media"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/render"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/validate"
 )
 
 // MaxVariantsPerInvitation membatasi jumlah varian per undangan (fondasi:
@@ -70,6 +85,229 @@ func ValidateVariantKey(key string) error {
 // variantSnapshotKey adalah kunci storage snapshot HTML varian versi n.
 func variantSnapshotKey(invitationID uuid.UUID, version int, key string) string {
 	return fmt.Sprintf("invitations/%s/v%d-%s.html", invitationID.String(), version, key)
+}
+
+// variantSnapshotJSONKey adalah kunci storage snapshot JSON varian versi n
+// (dipakai data publik + fallback render OG per varian).
+func variantSnapshotJSONKey(invitationID uuid.UUID, version int, key string) string {
+	return fmt.Sprintf("invitations/%s/v%d-%s.json", invitationID.String(), version, key)
+}
+
+// variantOGKey adalah kunci storage OG image varian versi n.
+func variantOGKey(invitationID uuid.UUID, version int, key string) string {
+	return fmt.Sprintf("invitations/%s/v%d-%s-og.png", invitationID.String(), version, key)
+}
+
+// ---------- Timpaan data teks per varian (migrasi 00018) ----------
+
+// variantDataTextFields adalah field invitation_data yang BOLEH ditimpa
+// varian: teks inti yang tampil di cover, section mempelai, dan penutup —
+// yang paling sering dibedakan per segmen (mis. sapaan keluarga memakai
+// nama lengkap + orang tua, segmen teman cukup nama panggilan). Field di
+// luar daftar ini (events, accounts, themeSlug, motionPreset, musicUrl)
+// ditolak: fakta acara & tampilan tetap satu untuk semua segmen.
+var variantDataTextFields = map[string]bool{
+	"brideName": true, "brideFullName": true, "brideParents": true,
+	"groomName": true, "groomFullName": true, "groomParents": true,
+	"quote": true, "quoteSource": true, "closingText": true,
+}
+
+// NormalizeVariantDataOverride memvalidasi bentuk timpaan mentah dari
+// klien dan mengembalikannya dalam bentuk kanonis: hanya field teks yang
+// diizinkan, semua nilai string, string kosong DIBUANG (kosong ≡ tidak
+// menimpa — varian memakai nilai basis), blok en hanya boleh berisi
+// quote/closingText. Selain itu ditolak dengan pesan jelas (bukan diam-
+// diam disimpan sebagian).
+func NormalizeVariantDataOverride(raw json.RawMessage) (json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return json.RawMessage("{}"), nil
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &m); err != nil {
+		return nil, fmt.Errorf("timpaan data varian harus objek JSON: %w", err)
+	}
+	out := map[string]any{}
+	for k, v := range m {
+		if k == "en" {
+			var en map[string]json.RawMessage
+			if err := json.Unmarshal(v, &en); err != nil {
+				return nil, fmt.Errorf("timpaan data varian: blok en harus objek")
+			}
+			enOut := map[string]any{}
+			for ek, ev := range en {
+				if ek != "quote" && ek != "closingText" {
+					return nil, fmt.Errorf("timpaan data varian: field en.%s di luar daftar teks inti varian", ek)
+				}
+				var s string
+				if err := json.Unmarshal(ev, &s); err != nil {
+					return nil, fmt.Errorf("timpaan data varian: en.%s harus teks", ek)
+				}
+				if s != "" {
+					enOut[ek] = s
+				}
+			}
+			if len(enOut) > 0 {
+				out["en"] = enOut
+			}
+			continue
+		}
+		if !variantDataTextFields[k] {
+			return nil, fmt.Errorf("timpaan data varian: field %q di luar daftar teks inti varian (hanya nama mempelai/orang tua/kutipan/penutup)", k)
+		}
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			return nil, fmt.Errorf("timpaan data varian: field %q harus teks", k)
+		}
+		if s != "" {
+			out[k] = s
+		}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(b), nil
+}
+
+// MergeVariantDataOverride menggabungkan timpaan kanonis DI ATAS data
+// basis dan mengembalikan JSON gabungan. Basis tidak diubah (fungsi
+// murni); blok en digabung per sub-field. Timpaan kosong mengembalikan
+// data basis apa adanya.
+func MergeVariantDataOverride(baseRaw, overrideRaw []byte) ([]byte, error) {
+	if len(bytes.TrimSpace(overrideRaw)) == 0 || string(bytes.TrimSpace(overrideRaw)) == "{}" || string(bytes.TrimSpace(overrideRaw)) == "null" {
+		return baseRaw, nil
+	}
+	base := map[string]json.RawMessage{}
+	if len(bytes.TrimSpace(baseRaw)) > 0 {
+		if err := json.Unmarshal(baseRaw, &base); err != nil {
+			return nil, fmt.Errorf("data undangan basis bukan JSON valid: %w", err)
+		}
+	}
+	var override map[string]json.RawMessage
+	if err := json.Unmarshal(overrideRaw, &override); err != nil {
+		return nil, fmt.Errorf("timpaan data varian bukan JSON valid: %w", err)
+	}
+	for k, v := range override {
+		if k == "en" {
+			en := map[string]json.RawMessage{}
+			if existing, ok := base["en"]; ok {
+				_ = json.Unmarshal(existing, &en)
+			}
+			var enOverride map[string]json.RawMessage
+			if err := json.Unmarshal(v, &enOverride); err != nil {
+				return nil, fmt.Errorf("timpaan data varian: blok en tidak valid: %w", err)
+			}
+			for ek, ev := range enOverride {
+				en[ek] = ev
+			}
+			b, err := json.Marshal(en)
+			if err != nil {
+				return nil, err
+			}
+			base["en"] = b
+			continue
+		}
+		base[k] = v
+	}
+	return json.Marshal(base)
+}
+
+// GetVariantData mengambil timpaan data teks milik satu varian ({} bila
+// varian belum menimpa apa pun — artinya ia memakai data basis).
+func (s *Service) GetVariantData(ctx context.Context, userID, invitationID, variantID uuid.UUID) (json.RawMessage, error) {
+	if _, err := s.Get(ctx, userID, invitationID); err != nil {
+		return nil, err
+	}
+	var raw []byte
+	err := db.WithTenantRead(ctx, s.Pool, userID, func(q *sqlc.Queries) error {
+		v, err := s.getVariantOwned(ctx, q, invitationID, variantID)
+		if err != nil {
+			return err
+		}
+		raw = v.DataOverride
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	canonical, err := NormalizeVariantDataOverride(json.RawMessage(raw))
+	if err != nil {
+		return nil, err
+	}
+	return canonical, nil
+}
+
+// UpdateVariantData MENGGANTI seluruh timpaan data teks satu varian
+// (semantik PUT yang sama seperti section). invitation_data basis TIDAK
+// pernah ditulis di sini. Hasil gabungan timpaan+basis divalidasi penuh
+// dengan skema invitation-data sebelum disimpan, jadi publish tidak
+// pernah menemukan data varian yang tidak lolos skema. Blok en dibuang
+// diam-diam bila paket tidak mendukung dual_language — perilaku yang
+// sama persis dengan UpdateData basis.
+func (s *Service) UpdateVariantData(ctx context.Context, userID, invitationID, variantID uuid.UUID, raw json.RawMessage) (json.RawMessage, error) {
+	inv, err := s.Get(ctx, userID, invitationID)
+	if err != nil {
+		return nil, err
+	}
+	canonical, err := NormalizeVariantDataOverride(raw)
+	if err != nil {
+		return nil, err
+	}
+	baseRaw, err := s.GetData(ctx, userID, invitationID)
+	if err != nil {
+		return nil, err
+	}
+	// Dual bahasa: cerminkan aturan UpdateData basis.
+	if strings.Contains(string(canonical), `"en"`) && inv.PackageID.Valid {
+		dual, err := s.packageDualLanguage(ctx, userID, inv.PackageID.Bytes)
+		if err != nil {
+			return nil, err
+		}
+		if !dual {
+			var m map[string]json.RawMessage
+			if err := json.Unmarshal(canonical, &m); err == nil {
+				delete(m, "en")
+				b, _ := json.Marshal(m)
+				canonical = b
+			}
+		}
+	}
+	merged, err := MergeVariantDataOverride(baseRaw, canonical)
+	if err != nil {
+		return nil, err
+	}
+	if err := validate.ValidateInvitationData(merged); err != nil {
+		return nil, fmt.Errorf("gabungan data basis + timpaan varian tidak valid: %w", err)
+	}
+	err = db.WithTenantTx(ctx, s.Pool, userID, func(q *sqlc.Queries) error {
+		if _, err := s.getVariantOwned(ctx, q, invitationID, variantID); err != nil {
+			return err
+		}
+		_, err := q.UpdateInvitationVariantDataOverride(ctx, sqlc.UpdateInvitationVariantDataOverrideParams{
+			ID: variantID, DataOverride: canonical,
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, &userID, "invitation.variant_data_updated", "invitation_variant", variantID.String(), map[string]any{"invitation_id": invitationID.String()})
+	return canonical, nil
+}
+
+// packageDualLanguage melaporkan apakah paket mendukung dual_language.
+func (s *Service) packageDualLanguage(ctx context.Context, userID, packageID uuid.UUID) (bool, error) {
+	var dual bool
+	err := db.WithTenantRead(ctx, s.Pool, userID, func(q *sqlc.Queries) error {
+		pkg, err := q.GetPackageByID(ctx, packageID)
+		if err != nil {
+			return err
+		}
+		dual = media.ParseLimits(pkg.Limits).DualLanguage
+		return nil
+	})
+	return dual, err
 }
 
 // ---------- CRUD varian (owner) ----------
@@ -396,8 +634,9 @@ func (s *Service) AssignGuestVariant(ctx context.Context, userID, invitationID, 
 
 // ---------- Snapshot & pratinjau varian ----------
 
-// buildVariantSnapshot merakit snapshot dari data undangan bersama +
-// section milik varian (bukan basis).
+// buildVariantSnapshot merakit snapshot dari data undangan basis yang
+// DITIMPA data teks milik varian (bila ada) + section milik varian
+// (bukan basis). Data basis di DB tidak pernah diubah jalur ini.
 func (s *Service) buildVariantSnapshot(ctx context.Context, inv sqlc.Invitation, variant sqlc.InvitationVariant) (*render.Snapshot, error) {
 	var dataRaw []byte
 	var vrows []sqlc.InvitationVariantSection
@@ -430,7 +669,18 @@ func (s *Service) buildVariantSnapshot(ctx context.Context, inv sqlc.Invitation,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
 	}
-	return s.assembleSnapshot(ctx, inv, dataRaw, sections)
+	// Timpaan data teks varian digabung di atas data basis; hasil
+	// gabungan divalidasi penuh oleh assembleSnapshot seperti data basis.
+	effectiveRaw, err := MergeVariantDataOverride(dataRaw, variant.DataOverride)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.assembleSnapshot(ctx, inv, effectiveRaw, sections)
+	if err != nil {
+		return nil, err
+	}
+	snap.VariantKey = variant.Key
+	return snap, nil
 }
 
 // BuildVariantSnapshot adalah jalur owner untuk snapshot satu varian.
@@ -495,6 +745,23 @@ func (s *Service) renderVariantSnapshots(ctx context.Context, inv sqlc.Invitatio
 		if err := s.Storage.Put(ctx, key, strings.NewReader(html), "text/html; charset=utf-8"); err != nil {
 			return nil, fmt.Errorf("simpan snapshot varian %s: %w", v.Key, err)
 		}
+		// Snapshot JSON varian (untuk data publik per tamu + fallback OG)
+		// dan OG image per varian — keduanya dari snapshot yang sama
+		// persis dengan HTML di atas, dibekukan untuk versi ini.
+		snapBytes, err := snap.MarshalSnapshot()
+		if err != nil {
+			return nil, fmt.Errorf("varian %s: %w", v.Key, err)
+		}
+		if err := s.Storage.Put(ctx, variantSnapshotJSONKey(inv.ID, version, v.Key), bytes.NewReader(snapBytes), "application/json"); err != nil {
+			return nil, fmt.Errorf("simpan snapshot JSON varian %s: %w", v.Key, err)
+		}
+		variantOG, err := render.RenderOG(snap)
+		if err != nil {
+			return nil, fmt.Errorf("OG varian %s: %w", v.Key, err)
+		}
+		if err := s.Storage.Put(ctx, variantOGKey(inv.ID, version, v.Key), bytes.NewReader(variantOG), "image/png"); err != nil {
+			return nil, fmt.Errorf("simpan OG varian %s: %w", v.Key, err)
+		}
 	}
 	return variants, nil
 }
@@ -512,8 +779,9 @@ func (s *Service) GetVariantSystem(ctx context.Context, variantID uuid.UUID) (sq
 }
 
 // LoadVariantSnapshotHTML mengambil HTML snapshot varian versi aktif dari
-// storage. Tidak ada fallback render ulang (snapshot versi hanya menyimpan
-// section basis) — pemanggil jatuh ke snapshot basis bila ini gagal.
+// storage. Tidak ada fallback render ulang dari keadaan draft terkini
+// (itu akan membocorkan perubahan yang belum dipublish) — pemanggil
+// jatuh ke snapshot basis bila ini gagal.
 func (s *Service) LoadVariantSnapshotHTML(ctx context.Context, inv sqlc.Invitation, variantKey string) (string, error) {
 	if s.Storage == nil || inv.CurrentVersion <= 0 {
 		return "", fmt.Errorf("snapshot varian tidak tersedia")
@@ -528,4 +796,57 @@ func (s *Service) LoadVariantSnapshotHTML(ctx context.Context, inv sqlc.Invitati
 		return "", err
 	}
 	return string(b), nil
+}
+
+// LoadVariantSnapshot mengambil snapshot JSON varian versi aktif dari
+// storage (dibekukan saat publish bersama HTML-nya). Dipakai data publik
+// agar nama/teks yang dilihat aplikasi tamu sama dengan halaman varian.
+func (s *Service) LoadVariantSnapshot(ctx context.Context, inv sqlc.Invitation, variantKey string) (*render.Snapshot, error) {
+	if s.Storage == nil || inv.CurrentVersion <= 0 {
+		return nil, fmt.Errorf("snapshot varian tidak tersedia")
+	}
+	if err := ValidateVariantKey(variantKey); err != nil {
+		return nil, err
+	}
+	rc, _, err := s.Storage.Get(ctx, variantSnapshotJSONKey(inv.ID, int(inv.CurrentVersion), variantKey))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	b, err := io.ReadAll(rc)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := render.ParseSnapshot(b)
+	if err != nil {
+		return nil, err
+	}
+	snap.BaseURL = s.BaseURL
+	return snap, nil
+}
+
+// LoadVariantOGBytes mengambil PNG OG varian versi aktif. Fallback
+// berlapis yang aman: render ulang dari snapshot JSON varian VERSI YANG
+// SAMA (bukan dari draft terkini), lalu OG basis sebagai jalan terakhir —
+// tidak pernah 404 selama OG basis ada.
+func (s *Service) LoadVariantOGBytes(ctx context.Context, inv sqlc.Invitation, variantKey string) ([]byte, error) {
+	if err := ValidateVariantKey(variantKey); err != nil {
+		return s.LoadOGBytes(ctx, inv)
+	}
+	if s.Storage != nil && inv.CurrentVersion > 0 {
+		rc, _, err := s.Storage.Get(ctx, variantOGKey(inv.ID, int(inv.CurrentVersion), variantKey))
+		if err == nil {
+			b, rerr := io.ReadAll(rc)
+			_ = rc.Close()
+			if rerr == nil {
+				return b, nil
+			}
+		}
+	}
+	if snap, err := s.LoadVariantSnapshot(ctx, inv, variantKey); err == nil {
+		if b, err := render.RenderOG(snap); err == nil {
+			return b, nil
+		}
+	}
+	return s.LoadOGBytes(ctx, inv)
 }

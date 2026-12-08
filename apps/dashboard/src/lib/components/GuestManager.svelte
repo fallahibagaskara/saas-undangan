@@ -55,9 +55,9 @@
 
 	function downloadTemplate() {
 		const csv =
-			'nama,telepon,grup\n' +
-			'Keluarga Besar Hartono,081234567890,Keluarga\n' +
-			'Sahabat Kampus,,Teman\n';
+			'nama,telepon,grup,varian\n' +
+			'Keluarga Besar Hartono,081234567890,Keluarga,keluarga\n' +
+			'Sahabat Kampus,,Teman,\n';
 		const blob = new Blob([csv], { type: 'text/csv' });
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
@@ -239,7 +239,10 @@
 		<h3>Impor Tamu dari CSV</h3>
 		<p class="small muted">
 			Unggah berkas .csv dengan kolom <strong>nama</strong>, <strong>telepon</strong>,
-			<strong>grup</strong> (baris pertama boleh berupa header). Maksimal 1.000 baris
+			<strong>grup</strong>, dan <strong>varian</strong> (opsional — isi dengan
+			<strong>kunci varian</strong> segmen, mis. <code>keluarga</code>; kosongkan
+			untuk tamu basis). Baris pertama boleh berupa header. Baris dengan kunci
+			varian yang tidak dikenal dilaporkan gagal per baris. Maksimal 1.000 baris
 			per impor. Nama yang sudah terdaftar atau ganda di dalam berkas dilewati dan
 			dilaporkan — tidak menggagalkan baris lain. Berkas .xlsx simpan dulu sebagai
 			CSV (Save As → CSV UTF-8).

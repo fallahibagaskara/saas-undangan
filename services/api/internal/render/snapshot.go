@@ -101,6 +101,10 @@ type Snapshot struct {
 	// Assets memetakan asset UUID -> aset siap tayang (hanya aset ready
 	// milik undangan ini). Renderer memakai peta ini, bukan ID mentah.
 	Assets map[string]AssetView `json:"assets,omitempty"`
+	// VariantKey adalah kunci varian segmen (Split Invitation) bila
+	// snapshot ini milik varian; kosong untuk snapshot basis. Dipakai
+	// renderer untuk menunjuk OG image per varian (?v=).
+	VariantKey string `json:"variant_key,omitempty"`
 	// Lang adalah bahasa render ("id" default; "en" bila dual_language).
 	Lang string `json:"lang,omitempty"`
 	// BaseURL adalah URL publik absolut (untuk OG/canonical). Boleh kosong

@@ -31,7 +31,8 @@
 		InvitationVersion,
 		PackageDTO,
 		SectionDTO,
-		ThemeDTO
+		ThemeDTO,
+		VariantDataOverride
 	} from '../lib/types';
 
 	interface Props {
@@ -192,6 +193,87 @@
 	let variantErr = $state('');
 	let newVariantKey = $state('');
 	let newVariantName = $state('');
+	// Timpaan data teks varian aktif (migrasi 00018). Kolom yang dikosongkan
+	// = memakai data basis; formulir basis di tab Data TIDAK pernah
+	// menyentuh timpaan ini, dan sebaliknya.
+	let variantOverride = $state<VariantDataOverride>({});
+	let overrideDirty = $state(false);
+	let overrideBusy = $state(false);
+	let overrideErr = $state('');
+
+	async function loadVariantOverride(variantId: string) {
+		overrideErr = '';
+		if (!variantId) {
+			variantOverride = {};
+			overrideDirty = false;
+			return;
+		}
+		try {
+			variantOverride = (await api.getVariantData(id, variantId)) ?? {};
+			overrideDirty = false;
+		} catch {
+			variantOverride = {};
+			overrideDirty = false;
+		}
+	}
+
+	function overrideSet(field: keyof VariantDataOverride, value: string) {
+		variantOverride = { ...variantOverride, [field]: value };
+		overrideDirty = true;
+	}
+
+	function overrideEnSet(field: 'quote' | 'closingText', value: string) {
+		variantOverride = {
+			...variantOverride,
+			en: { ...(variantOverride.en ?? {}), [field]: value }
+		};
+		overrideDirty = true;
+	}
+
+	async function saveVariantOverride() {
+		if (!activeVariantId) return;
+		overrideBusy = true;
+		overrideErr = '';
+		saveMsg = '';
+		try {
+			// String kosong dibuang di klien (dan ditegakkan server):
+			// kosong ≡ tidak menimpa, varian memakai nilai basis.
+			const cleaned: VariantDataOverride = {};
+			for (const k of ['brideName', 'brideFullName', 'brideParents', 'groomName', 'groomFullName', 'groomParents', 'quote', 'quoteSource', 'closingText'] as const) {
+				const v = variantOverride[k];
+				if (typeof v === 'string' && v.trim() !== '') cleaned[k] = v.trim();
+			}
+			const en: VariantDataOverride['en'] = {};
+			if (variantOverride.en?.quote?.trim()) en.quote = variantOverride.en.quote.trim();
+			if (variantOverride.en?.closingText?.trim()) en.closingText = variantOverride.en.closingText.trim();
+			if (en.quote || en.closingText) cleaned.en = en;
+			variantOverride = await api.updateVariantData(id, activeVariantId, cleaned);
+			overrideDirty = false;
+			saveMsg = 'Timpaan data varian tersimpan (draf). Data basis tidak berubah.';
+			await refreshPreview();
+		} catch (err) {
+			overrideErr = err instanceof ApiError ? err.message : 'Gagal menyimpan timpaan data varian.';
+		} finally {
+			overrideBusy = false;
+		}
+	}
+
+	async function clearVariantOverride() {
+		if (!activeVariantId) return;
+		if (!window.confirm('Hapus semua timpaan data varian ini? Varian akan memakai data basis sepenuhnya.')) return;
+		overrideBusy = true;
+		overrideErr = '';
+		try {
+			variantOverride = await api.updateVariantData(id, activeVariantId, {});
+			overrideDirty = false;
+			saveMsg = 'Timpaan data varian dihapus — varian memakai data basis.';
+			await refreshPreview();
+		} catch (err) {
+			overrideErr = err instanceof ApiError ? err.message : 'Gagal menghapus timpaan data varian.';
+		} finally {
+			overrideBusy = false;
+		}
+	}
 
 	async function loadVariants() {
 		try {
@@ -204,6 +286,10 @@
 
 	async function switchVariant(variantId: string) {
 		if (variantId === activeVariantId || sectionsDirty) return;
+		if (overrideDirty) {
+			variantErr = 'Simpan timpaan data varian dulu (tab Data) sebelum berpindah versi.';
+			return;
+		}
 		variantBusy = true;
 		variantErr = '';
 		try {
@@ -212,6 +298,7 @@
 				: await api.getSections(id);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
 			activeVariantId = variantId;
+			await loadVariantOverride(variantId);
 			await refreshPreview();
 		} catch (err) {
 			variantErr = err instanceof ApiError ? err.message : 'Gagal memuat section varian.';
@@ -252,6 +339,8 @@
 			await api.deleteVariant(id, activeVariantId);
 			variants = variants.filter((x) => x.id !== activeVariantId);
 			activeVariantId = '';
+			variantOverride = {};
+			overrideDirty = false;
 			const out = await api.getSections(id);
 			sections = (out.items ?? []).sort((a, b) => a.position - b.position);
 			await refreshPreview();
@@ -606,6 +695,78 @@
 		<div class="editor-grid" class:preview-wide={device === 'desktop'}>
 			<div class="editor-main">
 				{#if tab === 'data'}
+					{#if activeVariantId}
+						<section class="card" aria-label="Timpaan data varian" style="margin-bottom: 1rem">
+							<h2>Timpaan Data — Varian {variants.find((x) => x.id === activeVariantId)?.name ?? ''}</h2>
+							<p class="small muted">
+								Kamu sedang mengedit varian <strong>/{variants.find((x) => x.id === activeVariantId)?.key ?? ''}</strong>
+								(pilih versi di tab Section). Isi hanya teks yang ingin DIBEDAKAN untuk segmen ini —
+								kolom yang dikosongkan memakai data basis di bawah. Menyimpan di sini
+								<strong>tidak pernah mengubah data basis</strong>. Acara, rekening, tema, dan musik
+								tetap bersama untuk semua segmen.
+							</p>
+							{#if overrideErr}<div class="alert alert-error" role="alert">{overrideErr}</div>{/if}
+							<div class="form-row">
+								<div class="field">
+									<label for="ov-brideName">Nama panggilan mempelai wanita (varian)</label>
+									<input id="ov-brideName" type="text" value={variantOverride.brideName ?? ''} maxlength={60} placeholder={data.brideName ?? ''} oninput={(e) => overrideSet('brideName', (e.target as HTMLInputElement).value)} />
+								</div>
+								<div class="field">
+									<label for="ov-groomName">Nama panggilan mempelai pria (varian)</label>
+									<input id="ov-groomName" type="text" value={variantOverride.groomName ?? ''} maxlength={60} placeholder={data.groomName ?? ''} oninput={(e) => overrideSet('groomName', (e.target as HTMLInputElement).value)} />
+								</div>
+							</div>
+							<div class="form-row">
+								<div class="field">
+									<label for="ov-brideFullName">Nama lengkap mempelai wanita (varian)</label>
+									<input id="ov-brideFullName" type="text" value={variantOverride.brideFullName ?? ''} maxlength={120} placeholder={data.brideFullName ?? ''} oninput={(e) => overrideSet('brideFullName', (e.target as HTMLInputElement).value)} />
+								</div>
+								<div class="field">
+									<label for="ov-groomFullName">Nama lengkap mempelai pria (varian)</label>
+									<input id="ov-groomFullName" type="text" value={variantOverride.groomFullName ?? ''} maxlength={120} placeholder={data.groomFullName ?? ''} oninput={(e) => overrideSet('groomFullName', (e.target as HTMLInputElement).value)} />
+								</div>
+							</div>
+							<div class="form-row">
+								<div class="field">
+									<label for="ov-brideParents">Orang tua mempelai wanita (varian)</label>
+									<input id="ov-brideParents" type="text" value={variantOverride.brideParents ?? ''} maxlength={160} placeholder={data.brideParents ?? ''} oninput={(e) => overrideSet('brideParents', (e.target as HTMLInputElement).value)} />
+								</div>
+								<div class="field">
+									<label for="ov-groomParents">Orang tua mempelai pria (varian)</label>
+									<input id="ov-groomParents" type="text" value={variantOverride.groomParents ?? ''} maxlength={160} placeholder={data.groomParents ?? ''} oninput={(e) => overrideSet('groomParents', (e.target as HTMLInputElement).value)} />
+								</div>
+							</div>
+							<div class="field">
+								<label for="ov-quote">Kutipan / ayat (varian)</label>
+								<textarea id="ov-quote" rows="2" value={variantOverride.quote ?? ''} maxlength={500} placeholder={data.quote ?? ''} oninput={(e) => overrideSet('quote', (e.target as HTMLTextAreaElement).value)}></textarea>
+							</div>
+							<div class="field">
+								<label for="ov-quoteSource">Sumber kutipan (varian)</label>
+								<input id="ov-quoteSource" type="text" value={variantOverride.quoteSource ?? ''} maxlength={120} placeholder={data.quoteSource ?? ''} oninput={(e) => overrideSet('quoteSource', (e.target as HTMLInputElement).value)} />
+							</div>
+							<div class="field">
+								<label for="ov-closingText">Teks penutup (varian)</label>
+								<textarea id="ov-closingText" rows="2" value={variantOverride.closingText ?? ''} maxlength={500} placeholder={data.closingText ?? ''} oninput={(e) => overrideSet('closingText', (e.target as HTMLTextAreaElement).value)}></textarea>
+							</div>
+							{#if dualLanguage}
+								<div class="field">
+									<label for="ov-en-quote">Kutipan EN (varian)</label>
+									<textarea id="ov-en-quote" rows="2" value={variantOverride.en?.quote ?? ''} maxlength={500} oninput={(e) => overrideEnSet('quote', (e.target as HTMLTextAreaElement).value)}></textarea>
+								</div>
+								<div class="field">
+									<label for="ov-en-closing">Teks penutup EN (varian)</label>
+									<textarea id="ov-en-closing" rows="2" value={variantOverride.en?.closingText ?? ''} maxlength={500} oninput={(e) => overrideEnSet('closingText', (e.target as HTMLTextAreaElement).value)}></textarea>
+								</div>
+							{/if}
+							<button class="btn btn-primary" type="button" onclick={saveVariantOverride} disabled={overrideBusy || !overrideDirty}>
+								{overrideBusy ? 'Menyimpan…' : 'Simpan timpaan varian (draf)'}
+							</button>
+							<button class="btn btn-danger-ghost" type="button" onclick={clearVariantOverride} disabled={overrideBusy}>
+								Hapus semua timpaan
+							</button>
+							{#if overrideDirty}<span class="small muted"> Ada perubahan timpaan belum tersimpan.</span>{/if}
+						</section>
+					{/if}
 					<section class="card" aria-label="Data undangan">
 						<h2>Mempelai</h2>
 						<div class="form-row">
@@ -799,8 +960,10 @@
 							{#if sectionsDirty}<span class="small muted">Simpan section dulu untuk berpindah versi.</span>{/if}
 							<p class="small muted" style="margin: 0.25rem 0 0">
 								Varian = salinan section untuk segmen tamu tertentu (mis. keluarga vs
-								teman). Tetapkan tamu ke varian di tab Tamu; publish merender semua
-								varian sekaligus.
+								teman), plus timpaan teks inti per varian yang diatur di tab Data
+								saat varian ini aktif. Tetapkan tamu ke varian di tab Tamu atau
+								lewat kolom <code>varian</code> pada impor CSV; publish merender
+								semua varian sekaligus.
 							</p>
 							<div class="variant-new">
 								<input

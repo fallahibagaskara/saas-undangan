@@ -178,7 +178,10 @@ func (h *Handler) prefillRSVP(ctx context.Context, htmlStr string, invitationID 
 	return htmlStr
 }
 
-// serveOG menyajikan OG image versi aktif.
+// serveOG menyajikan OG image versi aktif. Parameter ?v={kunci varian}
+// (yang ditunjuk meta og:image snapshot varian) melayani OG PER VARIAN;
+// kunci tak dikenal/format salah jatuh ke OG basis, tidak pernah 404
+// selama undangan published.
 func (h *Handler) serveOG(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	inv, err := h.Invitations.LoadPublishedBySlug(r.Context(), slug)
@@ -186,8 +189,14 @@ func (h *Handler) serveOG(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := h.Invitations.LoadOGBytes(r.Context(), inv)
-	if err != nil {
+	var b []byte
+	var err2 error
+	if vKey := strings.TrimSpace(r.URL.Query().Get("v")); vKey != "" {
+		b, err2 = h.Invitations.LoadVariantOGBytes(r.Context(), inv, vKey)
+	} else {
+		b, err2 = h.Invitations.LoadOGBytes(r.Context(), inv)
+	}
+	if err2 != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -208,6 +217,18 @@ func (h *Handler) publicData(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	// Tamu bertoken yang ditetapkan ke varian menerima data variannya
+	// (snapshot JSON varian yang dibekukan saat publish) — sama seperti
+	// halaman HTML-nya. Gagal memuat varian -> data basis, bukan 404.
+	if token := strings.TrimSpace(r.URL.Query().Get("t")); token != "" {
+		if g, gerr := h.Invitations.ResolveGuestToken(r.Context(), token); gerr == nil && g.InvitationID == inv.ID && g.VariantID.Valid {
+			if v, verr := h.Invitations.GetVariantSystem(r.Context(), uuid.UUID(g.VariantID.Bytes)); verr == nil && v.InvitationID == inv.ID {
+				if vsnap, lerr := h.Invitations.LoadVariantSnapshot(r.Context(), inv, v.Key); lerr == nil {
+					snap = vsnap
+				}
+			}
+		}
 	}
 	events := make([]map[string]any, 0, len(snap.Data.Events))
 	for _, e := range snap.Data.Events {

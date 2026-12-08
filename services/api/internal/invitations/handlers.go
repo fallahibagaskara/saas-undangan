@@ -297,6 +297,20 @@ func RegisterRoutes(api huma.API, svc *Service) {
 		Tags:        []string{"invitations"},
 	}, h.previewVariant)
 	huma.Register(api, huma.Operation{
+		OperationID: "getInvitationVariantData",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/variants/{variantId}/data",
+		Summary:     "Timpaan data teks inti milik varian ({} = memakai data basis)",
+		Tags:        []string{"invitations"},
+	}, h.getVariantData)
+	huma.Register(api, huma.Operation{
+		OperationID: "updateInvitationVariantData",
+		Method:      "PUT",
+		Path:        "/v1/invitations/{id}/variants/{variantId}/data",
+		Summary:     "Ganti timpaan data teks inti varian (basis tidak pernah diubah)",
+		Tags:        []string{"invitations"},
+	}, h.updateVariantData)
+	huma.Register(api, huma.Operation{
 		OperationID: "assignGuestVariant",
 		Method:      "POST",
 		Path:        "/v1/invitations/{id}/guests/{guestId}/variant",
@@ -1266,14 +1280,22 @@ type variantDTO struct {
 	GuestCount int64  `json:"guest_count"`
 	CreatedAt  string `json:"created_at"`
 	UpdatedAt  string `json:"updated_at"`
+	// DataOverride adalah timpaan data teks inti varian (migrasi 00018);
+	// {} berarti varian memakai data basis apa adanya.
+	DataOverride json.RawMessage `json:"data_override"`
 }
 
 func toVariantDTO(v sqlc.InvitationVariant, guestCount int64) variantDTO {
+	override := json.RawMessage(v.DataOverride)
+	if len(override) == 0 {
+		override = json.RawMessage("{}")
+	}
 	return variantDTO{
 		ID: v.ID.String(), Key: v.Key, Name: v.Name, IsDefault: v.IsDefault,
-		GuestCount: guestCount,
-		CreatedAt:  v.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:  v.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		GuestCount:   guestCount,
+		CreatedAt:    v.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:    v.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		DataOverride: override,
 	}
 }
 
@@ -1473,6 +1495,44 @@ func (h *handlers) updateVariantSections(ctx context.Context, in *updateVariantS
 		out.Body.Items = append(out.Body.Items, toVariantSectionDTO(r))
 	}
 	return out, nil
+}
+
+func (h *handlers) getVariantData(ctx context.Context, in *variantIDInput) (*dataOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(in)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := h.svc.GetVariantData(ctx, userID, id, vid)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &dataOutput{Body: raw}, nil
+}
+
+type updateVariantDataInput struct {
+	ID        string          `path:"id" format:"uuid"`
+	VariantID string          `path:"variantId" format:"uuid"`
+	Body      json.RawMessage `json:"body"`
+}
+
+func (h *handlers) updateVariantData(ctx context.Context, in *updateVariantDataInput) (*dataOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, vid, err := parseVariantIDs(&variantIDInput{ID: in.ID, VariantID: in.VariantID})
+	if err != nil {
+		return nil, err
+	}
+	raw, err := h.svc.UpdateVariantData(ctx, userID, id, vid, in.Body)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &dataOutput{Body: raw}, nil
 }
 
 func (h *handlers) previewVariant(ctx context.Context, in *variantIDInput) (*previewOutput, error) {

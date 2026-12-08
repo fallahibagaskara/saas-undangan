@@ -169,6 +169,7 @@ type InvitationVariant struct {
 	IsDefault    bool      `json:"is_default"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	DataOverride []byte    `json:"data_override"`
 }
 
 type InvitationVariantSection struct {

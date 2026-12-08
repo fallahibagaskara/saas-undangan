@@ -100,6 +100,8 @@ type Querier interface {
 	// upsert di bawah (proyek riset: satu entri per nama ternormalisasi).
 	// Ucapan baru SELALU masuk Review (is_hidden=true); owner mempublish.
 	// ---------- Tamu ----------
+	// variant_id opsional (Split Invitation): impor CSV kolom `varian`
+	// menetapkannya; pembuatan manual membiarkannya NULL (basis).
 	CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest, error)
 	// Query token tautan personal (migrasi 00016, WA Blast gelombang 1.5).
 	// Tabel guest_link_tokens menyimpan HANYA hash SHA-256 token tautan
@@ -403,6 +405,9 @@ type Querier interface {
 	// diubah di sini (transisi status punya query sendiri dengan guard).
 	UpdateInvitationMeta(ctx context.Context, arg UpdateInvitationMetaParams) (Invitation, error)
 	UpdateInvitationVariant(ctx context.Context, arg UpdateInvitationVariantParams) (InvitationVariant, error)
+	// Simpan timpaan data teks inti milik varian (migrasi 00018). Kolom ini
+	// milik baris varian — invitation_data basis tidak pernah disentuh.
+	UpdateInvitationVariantDataOverride(ctx context.Context, arg UpdateInvitationVariantDataOverrideParams) (InvitationVariant, error)
 	// Hanya pending yang boleh dieksekusi (idempotensi persetujuan ganda).
 	UpdateOrderActionExecuted(ctx context.Context, arg UpdateOrderActionExecutedParams) (int64, error)
 	UpdateOrderActionRejected(ctx context.Context, arg UpdateOrderActionRejectedParams) (int64, error)

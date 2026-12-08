@@ -8,10 +8,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db/sqlc"
@@ -20,9 +22,13 @@ import (
 
 // ---------- Impor tamu dari CSV ----------
 //
-// Format berkas: kolom nama, telepon (opsional), grup (opsional).
-// Baris pertama boleh berupa header (nama/telepon/grup dalam BI/EN —
-// dipetakan per nama kolom); tanpa header, urutan posisi dipakai.
+// Format berkas: kolom nama, telepon (opsional), grup (opsional),
+// varian (opsional — KUNCI varian segmen, mis. "keluarga"; kosong =
+// basis). Baris pertama boleh berupa header (nama/telepon/grup/varian
+// dalam BI/EN — dipetakan per nama kolom); tanpa header, urutan posisi
+// dipakai (kolom ke-4 = varian). Baris yang menyebut kunci varian tak
+// dikenal dilaporkan GAGAL per baris seperti kegagalan validasi lain —
+// tamunya tidak dibuat, baris lain tetap masuk.
 // Aturan anti-duplikat sama seperti RSVP: nama ternormalisasi
 // (validate.NormalizeName) — duplikat terhadap tamu yang sudah ada DAN
 // duplikat di dalam berkas yang sama dilewati dan dilaporkan, bukan
@@ -38,6 +44,10 @@ type GuestImportRow struct {
 	Name  string
 	Phone string
 	Group string
+	// VariantKey adalah kunci varian segmen dari kolom `varian` (boleh
+	// kosong = tamu basis). Keberadaannya diperiksa ImportGuests terhadap
+	// varian undangan ini — kunci tak dikenal menjadi kegagalan per baris.
+	VariantKey string
 }
 
 // GuestImportFailure adalah satu baris yang gagal (parse/validasi/duplikat).
@@ -65,6 +75,9 @@ var importPhoneHeaders = map[string]bool{
 }
 var importGroupHeaders = map[string]bool{
 	"grup": true, "group": true, "kelompok": true, "kategori": true,
+}
+var importVariantHeaders = map[string]bool{
+	"varian": true, "variant": true, "variantkey": true, "kuncivarian": true, "segmen": true, "segment": true,
 }
 
 func normalizeHeaderCell(s string) string {
@@ -107,8 +120,8 @@ func ParseGuestCSV(content string) ([]GuestImportRow, []GuestImportFailure, erro
 		records = append(records, rec)
 		recordLines = append(recordLines, line)
 	}
-	// Peta kolom: default posisi (0=nama, 1=telepon, 2=grup).
-	nameCol, phoneCol, groupCol := 0, 1, 2
+	// Peta kolom: default posisi (0=nama, 1=telepon, 2=grup, 3=varian).
+	nameCol, phoneCol, groupCol, variantCol := 0, 1, 2, 3
 	startIdx := 0
 	if len(records) > 0 {
 		header := make([]string, len(records[0]))
@@ -124,13 +137,15 @@ func ParseGuestCSV(content string) ([]GuestImportRow, []GuestImportFailure, erro
 		}
 		if nameIdx >= 0 {
 			// Baris pertama adalah header — petakan kolom per nama.
-			nameCol, phoneCol, groupCol = nameIdx, -1, -1
+			nameCol, phoneCol, groupCol, variantCol = nameIdx, -1, -1, -1
 			for i, h := range header {
 				switch {
 				case importPhoneHeaders[h]:
 					phoneCol = i
 				case importGroupHeaders[h]:
 					groupCol = i
+				case importVariantHeaders[h]:
+					variantCol = i
 				}
 			}
 			startIdx = 1
@@ -150,7 +165,8 @@ func ParseGuestCSV(content string) ([]GuestImportRow, []GuestImportFailure, erro
 		name := cell(rec, nameCol)
 		phone := cell(rec, phoneCol)
 		group := cell(rec, groupCol)
-		if name == "" && phone == "" && group == "" {
+		variantKey := cell(rec, variantCol)
+		if name == "" && phone == "" && group == "" && variantKey == "" {
 			continue // baris kosong: lewati diam-diam
 		}
 		switch {
@@ -162,8 +178,10 @@ func ParseGuestCSV(content string) ([]GuestImportRow, []GuestImportFailure, erro
 			failures = append(failures, GuestImportFailure{Row: rowNo, Name: name, Reason: "nomor telepon lebih dari 30 karakter"})
 		case len(group) > 60:
 			failures = append(failures, GuestImportFailure{Row: rowNo, Name: name, Reason: "grup lebih dari 60 karakter"})
+		case len(variantKey) > 30:
+			failures = append(failures, GuestImportFailure{Row: rowNo, Name: name, Reason: "kunci varian lebih dari 30 karakter"})
 		default:
-			rows = append(rows, GuestImportRow{Row: rowNo, Name: name, Phone: phone, Group: group})
+			rows = append(rows, GuestImportRow{Row: rowNo, Name: name, Phone: phone, Group: group, VariantKey: variantKey})
 		}
 	}
 	return rows, failures, nil
@@ -201,8 +219,33 @@ func (s *Service) ImportGuests(ctx context.Context, userID, invitationID uuid.UU
 		for _, n := range existing {
 			existingSet[n] = true
 		}
+		// Peta kunci varian -> ID untuk kolom `varian`. Dimuat sekali;
+		// baris yang menyebut kunci tak dikenal GAGAL per baris (sama
+		// seperti kegagalan validasi lain) dan tamunya tidak dibuat —
+		// diperiksa SEBELUM logika duplikat agar nama itu tidak memblokir
+		// baris valid lain dengan nama sama di berkas yang sama.
+		variantByKey := map[string]uuid.UUID{}
+		if vrows, err := q.ListInvitationVariants(ctx, invitationID); err == nil {
+			for _, v := range vrows {
+				variantByKey[v.Key] = v.ID
+			}
+		} else {
+			return err
+		}
 		fileSet := make(map[string]bool, len(rows))
 		for _, row := range rows {
+			var variantID pgtype.UUID
+			if row.VariantKey != "" {
+				vid, ok := variantByKey[row.VariantKey]
+				if !ok {
+					result.Failed = append(result.Failed, GuestImportFailure{
+						Row: row.Row, Name: row.Name,
+						Reason: fmt.Sprintf("kunci varian %q tidak dikenal", row.VariantKey),
+					})
+					continue
+				}
+				variantID = pgtype.UUID{Bytes: vid, Valid: true}
+			}
 			norm := validate.NormalizeName(row.Name)
 			if fileSet[norm] {
 				result.Duplicates = append(result.Duplicates, GuestImportFailure{
@@ -234,6 +277,7 @@ func (s *Service) ImportGuests(ctx context.Context, userID, invitationID uuid.UU
 				PhoneE164:      phonePtr,
 				GroupLabel:     row.Group,
 				TokenHash:      &tokenHash,
+				VariantID:      variantID,
 			}); err != nil {
 				return err
 			}
@@ -244,6 +288,9 @@ func (s *Service) ImportGuests(ctx context.Context, userID, invitationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
+	// Kegagalan kunci varian ditemukan di dalam transaksi (sesudah
+	// kegagalan parse) — urutkan ulang laporan per nomor baris.
+	sort.SliceStable(result.Failed, func(i, j int) bool { return result.Failed[i].Row < result.Failed[j].Row })
 	s.audit(ctx, &userID, "guest.imported", "invitation", invitationID.String(), map[string]any{
 		"created": result.Created, "duplicates": len(result.Duplicates), "failed": len(result.Failed),
 	})

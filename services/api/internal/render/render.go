@@ -92,13 +92,20 @@ func (v *renderView) AssetURL(assetID string) string {
 	return "/media/" + a.StorageKey
 }
 
-// OGImageURL mengembalikan URL absolut gambar OG undangan.
+// OGImageURL mengembalikan URL absolut gambar OG undangan. Snapshot
+// varian segmen menunjuk OG per variannya sendiri lewat ?v={key}
+// (penyaji publik melayani berkas OG varian versi aktif; kunci varian
+// bukan rahasia — ia label segmen seperti "keluarga").
 func (v *renderView) OGImageURL() string {
 	base := strings.TrimSuffix(v.BaseURL, "/")
-	if base == "" {
-		return "/i/" + v.Slug + "/og.png"
+	u := "/i/" + v.Slug + "/og.png"
+	if base != "" {
+		u = base + u
 	}
-	return base + "/i/" + v.Slug + "/og.png"
+	if v.VariantKey != "" {
+		u += "?v=" + url.QueryEscape(v.VariantKey)
+	}
+	return u
 }
 
 // PageURL mengembalikan URL absolut halaman undangan.

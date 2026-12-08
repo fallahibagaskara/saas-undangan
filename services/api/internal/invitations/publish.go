@@ -316,7 +316,11 @@ func (s *Service) Publish(ctx context.Context, userID, id uuid.UUID) (*PublishRe
 	if err != nil {
 		return nil, err
 	}
-	s.purgeURLs(s.invitationURL(inv.Slug), s.ogURL(inv.Slug))
+	purge := []string{s.invitationURL(inv.Slug), s.ogURL(inv.Slug)}
+	for _, k := range variantKeys {
+		purge = append(purge, s.ogURL(inv.Slug)+"?v="+k)
+	}
+	s.purgeURLs(purge...)
 	s.audit(ctx, &userID, "invitation.published", "invitation", id.String(), map[string]any{"version": version, "html_bytes": htmlBytes})
 	s.log().InfoContext(ctx, "undangan dipublish", slog.String("slug", inv.Slug), slog.Int("version", version), slog.Int("html_bytes", htmlBytes), slog.Duration("render", renderDur))
 	return &PublishResult{
@@ -474,6 +478,13 @@ func (s *Service) ListVersions(ctx context.Context, userID, id uuid.UUID) ([]sql
 // Rollback memulihkan tampilan persis snapshot versi lama: data + sections
 // dari snapshot itu ditulis kembali sebagai draft, lalu dipublish sebagai
 // versi baru (riwayat tidak pernah dihapus).
+//
+// BATASAN YANG DISENGAJA (docs/backlog.md): yang dipulihkan hanya BASIS.
+// invitation_versions hanya menyimpan snapshot basis, jadi section +
+// timpaan data varian TIDAK ikut dipulihkan ke keadaan versi lama —
+// Publish di akhir merender varian dari keadaan terkininya. Mengubah ini
+// butuh skema versioning per varian; tidak dipaksakan di sini agar
+// riwayat versi basis yang sudah berjalan tidak rusak.
 func (s *Service) Rollback(ctx context.Context, userID, id uuid.UUID, version int) (*PublishResult, error) {
 	inv, err := s.Get(ctx, userID, id)
 	if err != nil {

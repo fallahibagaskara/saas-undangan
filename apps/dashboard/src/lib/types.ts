@@ -270,6 +270,26 @@ export interface InvitationVariantDTO {
 	guest_count: number;
 	created_at: string;
 	updated_at: string;
+	/** Timpaan data teks inti varian (migrasi 00018); {} = memakai basis. */
+	data_override?: VariantDataOverride;
+}
+
+/**
+ * Timpaan data teks inti per varian — subset teks InvitationData yang
+ * boleh dibedakan per segmen. Field kosong/tidak ada = memakai basis.
+ * Field struktural (events, accounts, tema, musik) tidak bisa ditimpa.
+ */
+export interface VariantDataOverride {
+	brideName?: string;
+	brideFullName?: string;
+	brideParents?: string;
+	groomName?: string;
+	groomFullName?: string;
+	groomParents?: string;
+	quote?: string;
+	quoteSource?: string;
+	closingText?: string;
+	en?: { quote?: string; closingText?: string };
 }
 
 export interface CreatedGuest {

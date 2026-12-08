@@ -6,8 +6,10 @@
 -- ---------- Tamu ----------
 
 -- name: CreateGuest :one
-INSERT INTO guests (invitation_id, name, normalized_name, phone_e164, group_label, token_hash)
-VALUES ($1, $2, $3, $4, $5, $6)
+-- variant_id opsional (Split Invitation): impor CSV kolom `varian`
+-- menetapkannya; pembuatan manual membiarkannya NULL (basis).
+INSERT INTO guests (invitation_id, name, normalized_name, phone_e164, group_label, token_hash, variant_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetGuestByTokenHash :one

@@ -37,18 +37,19 @@ func (q *Queries) CountRSVPsByInvitation(ctx context.Context, invitationID uuid.
 const createGuest = `-- name: CreateGuest :one
 
 
-INSERT INTO guests (invitation_id, name, normalized_name, phone_e164, group_label, token_hash)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO guests (invitation_id, name, normalized_name, phone_e164, group_label, token_hash, variant_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id, invitation_id, name, normalized_name, phone_e164, group_label, token_hash, checked_in_at, created_at, updated_at, qr_token_hash, variant_id
 `
 
 type CreateGuestParams struct {
-	InvitationID   uuid.UUID `json:"invitation_id"`
-	Name           string    `json:"name"`
-	NormalizedName string    `json:"normalized_name"`
-	PhoneE164      *string   `json:"phone_e164"`
-	GroupLabel     string    `json:"group_label"`
-	TokenHash      *string   `json:"token_hash"`
+	InvitationID   uuid.UUID   `json:"invitation_id"`
+	Name           string      `json:"name"`
+	NormalizedName string      `json:"normalized_name"`
+	PhoneE164      *string     `json:"phone_e164"`
+	GroupLabel     string      `json:"group_label"`
+	TokenHash      *string     `json:"token_hash"`
+	VariantID      pgtype.UUID `json:"variant_id"`
 }
 
 // Query tamu, RSVP, ucapan (sprint Invitations, PRD-v2 §5.7).
@@ -56,6 +57,8 @@ type CreateGuestParams struct {
 // upsert di bawah (proyek riset: satu entri per nama ternormalisasi).
 // Ucapan baru SELALU masuk Review (is_hidden=true); owner mempublish.
 // ---------- Tamu ----------
+// variant_id opsional (Split Invitation): impor CSV kolom `varian`
+// menetapkannya; pembuatan manual membiarkannya NULL (basis).
 func (q *Queries) CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest, error) {
 	row := q.db.QueryRow(ctx, createGuest,
 		arg.InvitationID,
@@ -64,6 +67,7 @@ func (q *Queries) CreateGuest(ctx context.Context, arg CreateGuestParams) (Guest
 		arg.PhoneE164,
 		arg.GroupLabel,
 		arg.TokenHash,
+		arg.VariantID,
 	)
 	var i Guest
 	err := row.Scan(

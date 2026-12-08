@@ -49,7 +49,7 @@ const createInvitationVariant = `-- name: CreateInvitationVariant :one
 
 INSERT INTO invitation_variants (invitation_id, key, name, is_default)
 VALUES ($1, $2, $3, $4)
-RETURNING id, invitation_id, key, name, is_default, created_at, updated_at
+RETURNING id, invitation_id, key, name, is_default, created_at, updated_at, data_override
 `
 
 type CreateInvitationVariantParams struct {
@@ -79,6 +79,7 @@ func (q *Queries) CreateInvitationVariant(ctx context.Context, arg CreateInvitat
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DataOverride,
 	)
 	return i, err
 }
@@ -114,7 +115,7 @@ func (q *Queries) DeleteVariantSections(ctx context.Context, variantID uuid.UUID
 }
 
 const getInvitationVariant = `-- name: GetInvitationVariant :one
-SELECT id, invitation_id, key, name, is_default, created_at, updated_at FROM invitation_variants WHERE id = $1
+SELECT id, invitation_id, key, name, is_default, created_at, updated_at, data_override FROM invitation_variants WHERE id = $1
 `
 
 func (q *Queries) GetInvitationVariant(ctx context.Context, id uuid.UUID) (InvitationVariant, error) {
@@ -128,12 +129,13 @@ func (q *Queries) GetInvitationVariant(ctx context.Context, id uuid.UUID) (Invit
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DataOverride,
 	)
 	return i, err
 }
 
 const getInvitationVariantByKey = `-- name: GetInvitationVariantByKey :one
-SELECT id, invitation_id, key, name, is_default, created_at, updated_at FROM invitation_variants WHERE invitation_id = $1 AND key = $2
+SELECT id, invitation_id, key, name, is_default, created_at, updated_at, data_override FROM invitation_variants WHERE invitation_id = $1 AND key = $2
 `
 
 type GetInvitationVariantByKeyParams struct {
@@ -152,6 +154,7 @@ func (q *Queries) GetInvitationVariantByKey(ctx context.Context, arg GetInvitati
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DataOverride,
 	)
 	return i, err
 }
@@ -199,7 +202,7 @@ func (q *Queries) InsertVariantSection(ctx context.Context, arg InsertVariantSec
 }
 
 const listInvitationVariants = `-- name: ListInvitationVariants :many
-SELECT id, invitation_id, key, name, is_default, created_at, updated_at FROM invitation_variants WHERE invitation_id = $1 ORDER BY created_at, key
+SELECT id, invitation_id, key, name, is_default, created_at, updated_at, data_override FROM invitation_variants WHERE invitation_id = $1 ORDER BY created_at, key
 `
 
 func (q *Queries) ListInvitationVariants(ctx context.Context, invitationID uuid.UUID) ([]InvitationVariant, error) {
@@ -219,6 +222,7 @@ func (q *Queries) ListInvitationVariants(ctx context.Context, invitationID uuid.
 			&i.IsDefault,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DataOverride,
 		); err != nil {
 			return nil, err
 		}
@@ -293,7 +297,7 @@ func (q *Queries) SetGuestVariant(ctx context.Context, arg SetGuestVariantParams
 const updateInvitationVariant = `-- name: UpdateInvitationVariant :one
 UPDATE invitation_variants SET name = $2, is_default = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, invitation_id, key, name, is_default, created_at, updated_at
+RETURNING id, invitation_id, key, name, is_default, created_at, updated_at, data_override
 `
 
 type UpdateInvitationVariantParams struct {
@@ -313,6 +317,36 @@ func (q *Queries) UpdateInvitationVariant(ctx context.Context, arg UpdateInvitat
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DataOverride,
+	)
+	return i, err
+}
+
+const updateInvitationVariantDataOverride = `-- name: UpdateInvitationVariantDataOverride :one
+UPDATE invitation_variants SET data_override = $2, updated_at = now()
+WHERE id = $1
+RETURNING id, invitation_id, key, name, is_default, created_at, updated_at, data_override
+`
+
+type UpdateInvitationVariantDataOverrideParams struct {
+	ID           uuid.UUID `json:"id"`
+	DataOverride []byte    `json:"data_override"`
+}
+
+// Simpan timpaan data teks inti milik varian (migrasi 00018). Kolom ini
+// milik baris varian — invitation_data basis tidak pernah disentuh.
+func (q *Queries) UpdateInvitationVariantDataOverride(ctx context.Context, arg UpdateInvitationVariantDataOverrideParams) (InvitationVariant, error) {
+	row := q.db.QueryRow(ctx, updateInvitationVariantDataOverride, arg.ID, arg.DataOverride)
+	var i InvitationVariant
+	err := row.Scan(
+		&i.ID,
+		&i.InvitationID,
+		&i.Key,
+		&i.Name,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DataOverride,
 	)
 	return i, err
 }

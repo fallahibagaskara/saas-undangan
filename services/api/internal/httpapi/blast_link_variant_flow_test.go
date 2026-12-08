@@ -328,6 +328,105 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	// konflik slug undangan ("sudah dipakai" -> 403 di handlers.go).
 	expect(t, st, 403, "kunci varian duplikat harus ditolak", body)
 
+	// ---------- Data teks per varian (migrasi 00018) ----------
+	// Data basis: nama + penutup basis.
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/data", map[string]any{
+		"themeSlug": "arunika", "motionPreset": "lembut",
+		"brideName": "BasisSela", "groomName": "BasisDimas",
+		"closingText": "Penutup basis untuk semua segmen.",
+	})
+	expect(t, st, 200, "put data basis", body)
+	// Timpaan field struktural (events) harus ditolak 400.
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/variants/"+variantID+"/data", map[string]any{
+		"events": []any{},
+	})
+	expect(t, st, 400, "timpaan field struktural harus ditolak", body)
+	// Timpaan teks inti yang sah.
+	st, body = user1.do("PUT", "/v1/invitations/"+invID+"/variants/"+variantID+"/data", map[string]any{
+		"brideName": "KeluargaSela", "closingText": "Penutup khusus keluarga besar.",
+	})
+	expect(t, st, 200, "put data varian", body)
+	if !strings.Contains(string(body), "KeluargaSela") {
+		t.Fatalf("respons put data varian harus memuat timpaan: %s", body)
+	}
+	// GET data varian = timpaan saja; data basis TIDAK berubah.
+	st, body = user1.do("GET", "/v1/invitations/"+invID+"/variants/"+variantID+"/data", nil)
+	expect(t, st, 200, "get data varian", body)
+	if !strings.Contains(string(body), "KeluargaSela") || strings.Contains(string(body), "BasisSela") {
+		t.Fatalf("data varian harus timpaan saja (tanpa basis): %s", body)
+	}
+	st, body = user1.do("GET", "/v1/invitations/"+invID+"/data", nil)
+	expect(t, st, 200, "get data basis setelah edit varian", body)
+	if !strings.Contains(string(body), "BasisSela") || strings.Contains(string(body), "KeluargaSela") {
+		t.Fatalf("data BASIS tidak boleh berubah oleh operasi varian: %s", body)
+	}
+	// Pratinjau varian memakai timpaan; pratinjau basis tidak.
+	st, body = user1.do("POST", "/v1/invitations/"+invID+"/variants/"+variantID+"/preview", map[string]any{})
+	expect(t, st, 200, "preview varian (data)", body)
+	if !strings.Contains(string(body), "KeluargaSela") || !strings.Contains(string(body), "Penutup khusus keluarga besar.") {
+		t.Fatal("pratinjau varian harus memakai timpaan data teks")
+	}
+	if strings.Contains(string(body), "BasisSela") {
+		t.Fatal("pratinjau varian tidak boleh memuat nama basis yang ditimpa")
+	}
+	st, body = user1.do("POST", "/v1/invitations/"+invID+"/preview", map[string]any{})
+	expect(t, st, 200, "preview basis (data)", body)
+	if !strings.Contains(string(body), "BasisSela") || strings.Contains(string(body), "KeluargaSela") {
+		t.Fatal("pratinjau basis harus murni data basis")
+	}
+
+	// ---------- Impor CSV kolom varian ----------
+	csvContent := "nama,telepon,grup,varian\n" +
+		"Tamu Impor Varian,,Keluarga,keluarga\n" + // valid -> ditetapkan ke varian
+		"Tamu Impor Basis,,Teman,\n" + // valid -> basis
+		"Tamu Impor Nyasar,,Teman,tidak-ada\n" // kunci tak dikenal -> gagal per baris
+	st, body = user1.do("POST", "/v1/invitations/"+invID+"/guests/import", map[string]any{
+		"content": csvContent, "filename": "tamu-varian.csv",
+	})
+	expect(t, st, 200, "impor CSV varian", body)
+	var impOut struct {
+		Created int `json:"created"`
+		Failed  []struct {
+			Row    int    `json:"row"`
+			Reason string `json:"reason"`
+		} `json:"failed"`
+	}
+	if err := json.Unmarshal(body, &impOut); err != nil {
+		t.Fatalf("respons impor bukan JSON: %v (%s)", err, body)
+	}
+	if impOut.Created != 2 {
+		t.Fatalf("impor varian harus membuat 2 tamu, dapat %d (%s)", impOut.Created, body)
+	}
+	if len(impOut.Failed) != 1 || impOut.Failed[0].Row != 4 || !strings.Contains(impOut.Failed[0].Reason, "tidak dikenal") {
+		t.Fatalf("baris kunci tak dikenal harus gagal per baris di baris 4: %+v", impOut.Failed)
+	}
+	// Tamu impor bervarian benar-benar tercatat dengan variant_id.
+	st, body = user1.do("GET", "/v1/invitations/"+invID+"/guests", nil)
+	expect(t, st, 200, "list tamu setelah impor", body)
+	var impGuests struct {
+		Items []struct {
+			Name      string  `json:"name"`
+			VariantID *string `json:"variant_id,omitempty"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &impGuests); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range impGuests.Items {
+		switch g.Name {
+		case "Tamu Impor Varian":
+			if g.VariantID == nil || *g.VariantID != variantID {
+				t.Fatalf("Tamu Impor Varian harus terhubung ke varian keluarga: %+v", g)
+			}
+		case "Tamu Impor Basis":
+			if g.VariantID != nil {
+				t.Fatalf("Tamu Impor Basis harus tanpa varian: %+v", g)
+			}
+		case "Tamu Impor Nyasar":
+			t.Fatal("Tamu Impor Nyasar tidak boleh dibuat (kunci varian tak dikenal)")
+		}
+	}
+
 	// Section varian = salinan basis (jumlah sama).
 	getSections := func(path string) []map[string]any {
 		st, body := user1.do("GET", path, nil)
@@ -380,8 +479,9 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/guests/"+gB+"/variant", map[string]any{"variant_id": variantID})
 	expect(t, st, 200, "tetapkan B ke varian", body)
 
-	// QA-LV-01: guest_count pada list & update varian harus jumlah nyata
-	// (B sudah ditetapkan ke keluarga -> 1), bukan literal 0.
+	// QA-LV-01: guest_count pada list & update varian harus jumlah nyata,
+	// bukan literal 0. Yang terhitung di sini: B (ditetapkan manual) +
+	// Tamu Impor Varian (impor CSV kolom varian) = 2.
 	st, body = user1.do("GET", "/v1/invitations/"+invID+"/variants", nil)
 	expect(t, st, 200, "list varian", body)
 	var listVarOut struct {
@@ -397,8 +497,8 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	for _, it := range listVarOut.Items {
 		if it.ID == variantID {
 			foundVariant = true
-			if it.GuestCount != 1 {
-				t.Fatalf("guest_count varian keluarga harus 1 (B ditetapkan), dapat %d", it.GuestCount)
+			if it.GuestCount != 2 {
+				t.Fatalf("guest_count varian keluarga harus 2 (B + tamu impor), dapat %d", it.GuestCount)
 			}
 		}
 	}
@@ -415,8 +515,8 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	if err := json.Unmarshal(body, &updVarOut); err != nil {
 		t.Fatalf("respons update varian bukan JSON: %v", err)
 	}
-	if updVarOut.GuestCount != 1 {
-		t.Fatalf("guest_count respons update varian harus 1, dapat %d", updVarOut.GuestCount)
+	if updVarOut.GuestCount != 2 {
+		t.Fatalf("guest_count respons update varian harus 2, dapat %d", updVarOut.GuestCount)
 	}
 
 	// Publish v2: varian ikut dirender.
@@ -435,6 +535,17 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	if !strings.Contains(string(body), "Tamu Link B") {
 		t.Fatal("halaman B harus terpersonalisasi")
 	}
+	// Halaman B memakai TIMPAAN data varian (nama + penutup keluarga),
+	// dan meta og:image-nya menunjuk OG per varian.
+	if !strings.Contains(string(body), "KeluargaSela") || !strings.Contains(string(body), "Penutup khusus keluarga besar.") {
+		t.Fatal("halaman B harus memakai timpaan data teks varian")
+	}
+	if strings.Contains(string(body), "BasisSela") {
+		t.Fatal("halaman B tidak boleh memuat nama basis yang sudah ditimpa")
+	}
+	if !strings.Contains(string(body), "og.png?v=keluarga") {
+		t.Fatal("halaman B harus menunjuk OG per varian (?v=keluarga)")
+	}
 	// A (bertoken baru pasca-reissue, tanpa varian) tetap menerima halaman
 	// basis: dengan amplop + terpersonalisasi.
 	st, _, body = pub.doFull("GET", "/i/"+slug+"?t="+newMainTokenA, nil)
@@ -444,6 +555,37 @@ func TestBlastPersonalLinkAndVariants(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "Tamu Link A") {
 		t.Fatal("halaman A harus terpersonalisasi")
+	}
+	if !strings.Contains(string(body), "BasisSela") || strings.Contains(string(body), "KeluargaSela") {
+		t.Fatal("halaman A harus murni data basis")
+	}
+
+	// OG per varian: PNG sah dan BERBEDA dari OG basis (nama mempelai
+	// pada gambar mengikuti timpaan); kunci tak dikenal jatuh ke basis.
+	_, _, ogBase := pub.doFull("GET", "/i/"+slug+"/og.png", nil)
+	_, _, ogVar := pub.doFull("GET", "/i/"+slug+"/og.png?v=keluarga", nil)
+	if len(ogBase) < 100 || len(ogVar) < 100 {
+		t.Fatalf("OG basis/varian harus PNG utuh: %d / %d byte", len(ogBase), len(ogVar))
+	}
+	if string(ogBase) == string(ogVar) {
+		t.Fatal("OG varian harus berbeda dari OG basis (nama ditimpa)")
+	}
+	st, _, ogUnknown := pub.doFull("GET", "/i/"+slug+"/og.png?v=tidak-ada", nil)
+	expect(t, st, 200, "OG kunci tak dikenal jatuh ke basis", ogUnknown)
+	if string(ogUnknown) != string(ogBase) {
+		t.Fatal("OG kunci tak dikenal harus sama dengan OG basis")
+	}
+
+	// Data publik per tamu: B mendapat nama varian, A nama basis.
+	st, body = pub.do("GET", "/v1/public/"+slug+"?t="+mainTokenB, nil)
+	expect(t, st, 200, "data publik B", body)
+	if !strings.Contains(string(body), `"bride_name":"KeluargaSela"`) {
+		t.Fatalf("data publik B harus nama varian: %s", body)
+	}
+	st, body = pub.do("GET", "/v1/public/"+slug+"?t="+newMainTokenA, nil)
+	expect(t, st, 200, "data publik A", body)
+	if !strings.Contains(string(body), `"bride_name":"BasisSela"`) {
+		t.Fatalf("data publik A harus nama basis: %s", body)
 	}
 
 	// Hapus varian: B kembali ke basis.

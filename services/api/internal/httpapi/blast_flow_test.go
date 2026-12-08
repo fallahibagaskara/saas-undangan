@@ -7,6 +7,13 @@ package httpapi
 // Env-gated seperti test alur lain:
 //   SAAS_TEST_DSN_MIGRATE / SAAS_TEST_DSN_API / SAAS_TEST_DSN_WORKER
 // menunjuk DB scratch (saas_undangan_fix).
+//
+// ISOLASI: test ini harus lulus DUA KALI berturut-turut di DB yang sama.
+// wa_opt_outs bersifat global per nomor telepon dan tidak terikat user —
+// nomor tetap akan sudah berstatus opt-out pada run kedua dan mengubah
+// hitungan blast. Karena itu SEMUA nomor telepon tamu dibuat unik per
+// run (pembangkit `phone` di bawah); tidak ada state global run lama
+// yang bisa bocor ke run berikutnya. Aseri tidak dilemahkan sama sekali.
 
 import (
 	"context"
@@ -179,7 +186,17 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	defer func() { _ = workerClient.Stop(context.Background()) }()
 
 	fx := &payFixture{t: t, ts: ts, migPool: migPool, apiPool: apiPool, workerPool: workerPool, fake: fake, paySvc: paySvc, ctx: ctx}
-	runTag := time.Now().Format("20060102150405")
+	// runTag unik per run sampai mikrodetik (email user test tidak boleh
+	// bertabrakan antar run di DB yang sama).
+	runTag := time.Now().Format("20060102150405") + fmt.Sprintf("%06d", time.Now().UnixNano()%1_000_000)
+	// phone membangkitkan nomor E.164 unik per run + unik per seq dalam
+	// satu run: "+62812" + 6 digit acuan run + 3 digit urutan (14 digit,
+	// lolos pola nomor blast). Lihat catatan ISOLASI di kepala berkas.
+	phoneRun := int(time.Now().UnixNano() % 1_000_000)
+	phone := func(seq int) string {
+		return fmt.Sprintf("+62812%06d%03d", phoneRun, seq)
+	}
+	phoneA, phoneB := phone(1), phone(2)
 
 	// ---------- helper lokal ----------
 	paidInvitation := func(c *flowClient, email, pkg string) string {
@@ -247,10 +264,10 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	// ---------- user1 tingkat-2 (kuota 100, QR aktif) ----------
 	user1 := newFlowClient(t, ts)
 	inv1 := paidInvitation(user1, "blast1-"+runTag+"@qa.id", "tingkat-2")
-	gA := createGuest(user1, inv1, "Tamu A", "+6281234567890")
-	gB := createGuest(user1, inv1, "Tamu B", "+6281234567891")
+	gA := createGuest(user1, inv1, "Tamu A", phoneA)
+	gB := createGuest(user1, inv1, "Tamu B", phoneB)
 	createGuest(user1, inv1, "Tamu Tanpa Nomor", "")
-	createGuest(user1, inv1, "Tamu Duplikat", "+6281234567890")
+	createGuest(user1, inv1, "Tamu Duplikat", phoneA)
 
 	// Blast 1: 4 tamu dipertimbangkan -> 2 terkirim (A,B), 2 skipped
 	// (tanpa nomor + duplikat). Kuota tidak termakan skipped.
@@ -287,7 +304,7 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	if n := prov.count(); n != 2 {
 		t.Fatalf("provider harus dipanggil 2x, dipanggil %d", n)
 	}
-	for _, want := range []string{"+6281234567890", "+6281234567891"} {
+	for _, want := range []string{phoneA, phoneB} {
 		found := false
 		for _, p := range prov.phones() {
 			if p == want {
@@ -300,7 +317,7 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	}
 
 	// ---------- STOP/opt-out dihormati ----------
-	st, body = user1.do("POST", "/v1/wa/opt-out", map[string]any{"phone": "+6281234567891"})
+	st, body = user1.do("POST", "/v1/wa/opt-out", map[string]any{"phone": phoneB})
 	expect(t, st, 200, "opt-out B", body)
 	st, body = user1.do("POST", "/v1/invitations/"+inv1+"/blast", map[string]any{
 		"category": "rsvp_reminder", "language": "id",
@@ -396,13 +413,13 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	_ = gB
 
 	// ---------- QR gate paket (user2, T1: qr_checkin=false) ----------
-	g2 := createGuest(user2, inv2, "Tamu T1", "+6281299999999")
+	g2 := createGuest(user2, inv2, "Tamu T1", phone(10))
 	st, body = user2.do("POST", "/v1/invitations/"+inv2+"/guests/"+g2+"/qr", nil)
 	expect(t, st, 403, "QR di T1 harus ditolak paket", body)
 
 	// ---------- Kuota + konkurensi (user2, T1 kuota 25) ----------
 	for i := 0; i < 25; i++ {
-		createGuest(user2, inv2, fmt.Sprintf("Tamu %02d", i), fmt.Sprintf("+62813000%05d", i))
+		createGuest(user2, inv2, fmt.Sprintf("Tamu %02d", i), phone(100+i))
 	}
 	// Dua blast bersamaan: tepat satu yang lolos (25), satunya 403 kuota habis.
 	type blastRes struct {
@@ -453,8 +470,8 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	// kedua terhenti breaker (4 >= 4) -> partially_failed.
 	blastAPI.DailyTenantCapOverride = 4
 	blastWorker.DailyTenantCapOverride = 4
-	gC := createGuest(user1, inv1, "Tamu C", "+6281234567892")
-	gD := createGuest(user1, inv1, "Tamu D", "+6281234567893")
+	gC := createGuest(user1, inv1, "Tamu C", phone(3))
+	gD := createGuest(user1, inv1, "Tamu D", phone(4))
 	st, body = user1.do("POST", "/v1/invitations/"+inv1+"/blast", map[string]any{
 		"category": "event_reminder", "language": "id", "guest_ids": []string{gC, gD},
 	})
@@ -475,7 +492,7 @@ func TestBlastQRFlowEndToEnd(t *testing.T) {
 	user4 := newFlowClient(t, ts)
 	inv4 := paidInvitation(user4, "blast4-"+runTag+"@qa.id", "tingkat-1")
 	for i := 0; i < 6; i++ {
-		createGuest(user4, inv4, fmt.Sprintf("Korban %d", i), fmt.Sprintf("+62814000%05d", i))
+		createGuest(user4, inv4, fmt.Sprintf("Korban %d", i), phone(200+i))
 	}
 	prov.setFail(true)
 	st, body = user4.do("POST", "/v1/invitations/"+inv4+"/blast", map[string]any{

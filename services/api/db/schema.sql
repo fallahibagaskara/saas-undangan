@@ -516,3 +516,5 @@ CREATE INDEX invitation_variant_sections_var_idx ON invitation_variant_sections 
 ALTER TABLE guests ADD COLUMN IF NOT EXISTS variant_id uuid REFERENCES invitation_variants (id) ON DELETE SET NULL;
 CREATE INDEX guests_variant_idx ON guests (variant_id) WHERE variant_id IS NOT NULL;
 
+ALTER TABLE invitation_variants ADD COLUMN data_override jsonb NOT NULL DEFAULT '{}'::jsonb;
+

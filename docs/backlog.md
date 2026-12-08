@@ -51,6 +51,54 @@ terverifikasi — bukan catatan pinggiran.
   `infra/caddy/Caddyfile`, `infra/scripts/backup-postgres.sh`,
   `docs/deployment.md` (deploy dari nol + daftar input owner).
 
+## 0d. Batch penutup Split Invitation (2026-12-08)
+
+- **Data teks inti PER VARIAN (migrasi 00018)** — SELESAI: kolom
+  `invitation_variants.data_override` (JSONB) menyimpan timpaan subset
+  teks `invitation_data` — `brideName`, `brideFullName`, `brideParents`,
+  `groomName`, `groomFullName`, `groomParents`, `quote`, `quoteSource`,
+  `closingText`, dan `en.{quote,closingText}`. Endpoint owner
+  `GET/PUT /v1/invitations/{id}/variants/{variantId}/data`; snapshot
+  varian = basis + timpaan (digabung lalu divalidasi penuh dengan skema
+  yang sama); pratinjau, publish, penyajian publik HTML, dan data publik
+  per tamu (`/v1/public/{slug}?t=`) semuanya memakai hasil gabungan itu.
+  Operasi varian TIDAK PERNAH menulis `invitation_data` basis; varian
+  tanpa timpaan memakai data basis apa adanya. **Batasan yang disengaja:**
+  field struktural (`events`, `accounts`, `themeSlug`, `motionPreset`,
+  `musicUrl`) tidak bisa ditimpa per varian — fakta acara & tampilan
+  tetap satu untuk semua segmen; yang dibedakan per segmen adalah teks
+  sapaan/cover/mempelai/penutup, sesuai kebutuhan segmentasi yang umum.
+- **Impor CSV kolom `varian`** — SELESAI: kolom opsional berisi KUNCI
+  varian; baris dengan kunci tak dikenal dilaporkan gagal per baris
+  (tamu tidak dibuat, baris lain tetap masuk); templat CSV dashboard
+  memuat kolom itu sebagai opsional.
+- **OG image PER VARIAN** — SELESAI: publish merender OG dari snapshot
+  varian ke `invitations/{id}/v{versi}-{key}-og.png` (+ snapshot JSON
+  varian berversi di storage); HTML varian menunjuk
+  `/i/{slug}/og.png?v={key}`; penyaji publik melayaninya dengan fallback
+  render dari snapshot JSON versi yang sama, lalu OG basis.
+- **Rollback versi yang memulihkan section + data varian — BATASAN YANG
+  DISENGAJA, TIDAK dikerjakan.** Alasan: `invitation_versions` hanya
+  menyimpan snapshot JSON BASIS; section varian
+  (`invitation_variant_sections`) dan timpaan data varian
+  (`data_override`) adalah keadaan draft terkini tanpa riwayat versi,
+  jadi keadaan varian "pada versi N" tidak pernah tercatat dan tidak
+  bisa dipulihkan dengan benar. Memaksakan pemulihan dari artefak
+  storage berversi (HTML/JSON/OG varian per versi memang disimpan)
+  hanya memulihkan HASIL RENDER, bukan keadaan draft yang bisa diedit —
+  mencampurnya dengan pemulihan basis berisiko mengacak model
+  versioning yang sudah terverifikasi QA. Perilaku saat ini (dinilai
+  aman & jujur): rollback memulihkan data + section BASIS ke versi yang
+  dipilih lalu publish ulang; varian dirender dari keadaan terkininya
+  pada publish itu. Implementasi yang aman di masa depan membutuhkan
+  skema versioning per varian (snapshot varian dicatat per versi di DB
+  + pemulihan transaksional bersama basis) — pekerjaan skema tersendiri,
+  bukan tambalan.
+- **Isolasi test `TestBlastQRFlowEndToEnd`** — DIPERBAIKI: semua nomor
+  telepon tamu kini unik per run (state `wa_opt_outs` global tidak lagi
+  bocor antar run); test lulus dua kali berturut-turut di DB yang sama
+  tanpa melemahkan asersi apa pun.
+
 ## 0b. Selesai sprint WA Blast + QR Check-in (2026-12-07)
 
 - **WA Blast backend (PRD-v2 §5.8)** — SELESAI, terverifikasi tanpa
@@ -125,6 +173,8 @@ terverifikasi — bukan catatan pinggiran.
   fondasi sudah punya query pencabutan yang dibutuhkan.
 
 ---
-*Diperbarui: 7 Des 2026 (Dimas, sprint Duitku: OBS-01/OBS-02 selesai, tindak
-lanjut baru ditambahkan). Item selesai wajib dicoret dari dokumen ini pada
-perubahan yang sama dengan implementasinya.*
+*Diperbarui: 8 Des 2026 (Dimas, batch penutup Split Invitation: data per
+varian, impor CSV kolom varian, OG per varian selesai; rollback varian
+didokumentasikan sebagai batasan yang disengaja di §0d). Item selesai
+wajib dicoret dari dokumen ini pada perubahan yang sama dengan
+implementasinya.*

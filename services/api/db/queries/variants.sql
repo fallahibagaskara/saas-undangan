@@ -30,6 +30,13 @@ RETURNING *;
 UPDATE invitation_variants SET is_default = false, updated_at = now()
 WHERE invitation_id = $1 AND is_default AND id <> $2;
 
+-- name: UpdateInvitationVariantDataOverride :one
+-- Simpan timpaan data teks inti milik varian (migrasi 00018). Kolom ini
+-- milik baris varian — invitation_data basis tidak pernah disentuh.
+UPDATE invitation_variants SET data_override = $2, updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: DeleteInvitationVariant :execrows
 -- Tamu yang menunjuk varian ini kembali ke basis lewat FK ON DELETE SET NULL.
 DELETE FROM invitation_variants WHERE id = $1 AND invitation_id = $2;
