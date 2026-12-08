@@ -29,27 +29,31 @@ func HashSessionToken(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// NewSessionCookie membangun cookie sesi yang sah untuk prefiks __Host-:
-// Secure wajib, Path=/ wajib, TANPA atribut Domain (host-only).
-func NewSessionCookie(name, raw string, ttl time.Duration) *http.Cookie {
+// NewSessionCookie membangun cookie sesi: Path=/ wajib, TANPA atribut
+// Domain (host-only). Atribut Secure diturunkan dari config
+// (Config.SessionCookieSecure): selalu true di luar development dan bila
+// nama berprefiks __Host- (prefiks itu mensyaratkan Secure + Path=/);
+// false hanya untuk nama polos di development lokal atas http:// polos.
+func NewSessionCookie(name, raw string, ttl time.Duration, secure bool) *http.Cookie {
 	return &http.Cookie{
 		Name:     name,
 		Value:    raw,
 		Path:     "/",
-		Secure:   true,
+		Secure:   secure,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(ttl.Seconds()),
 	}
 }
 
-// ExpiredSessionCookie menghapus cookie sesi di browser.
-func ExpiredSessionCookie(name string) *http.Cookie {
+// ExpiredSessionCookie menghapus cookie sesi di browser. Atribut Secure
+// harus sama dengan cookie yang diterbitkan agar penghapusan dikenali.
+func ExpiredSessionCookie(name string, secure bool) *http.Cookie {
 	return &http.Cookie{
 		Name:     name,
 		Value:    "",
 		Path:     "/",
-		Secure:   true,
+		Secure:   secure,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,

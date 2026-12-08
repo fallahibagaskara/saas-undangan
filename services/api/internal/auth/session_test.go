@@ -28,7 +28,7 @@ func TestGenerateSessionToken(t *testing.T) {
 }
 
 func TestSessionCookieHostPrefixRules(t *testing.T) {
-	c := NewSessionCookie("__Host-sid", "token", time.Hour)
+	c := NewSessionCookie("__Host-sid", "token", time.Hour, true)
 	if !c.Secure || !c.HttpOnly {
 		t.Fatal("cookie sesi wajib Secure + HttpOnly")
 	}
@@ -38,6 +38,25 @@ func TestSessionCookieHostPrefixRules(t *testing.T) {
 	// Atribut Domain TIDAK boleh ada dalam representasi header (host-only).
 	if strings.Contains(c.String(), "Domain=") {
 		t.Fatalf("cookie sesi tidak boleh membawa Domain: %s", c.String())
+	}
+}
+
+// Mode dev lokal (http:// polos): nama polos + Secure=false agar browser
+// (Safari) mau menyimpan cookie. Atribut lain tidak berubah.
+func TestSessionCookieDevPlainName(t *testing.T) {
+	c := NewSessionCookie("sid", "token", time.Hour, false)
+	if c.Secure {
+		t.Fatal("cookie dev nama polos tidak boleh Secure (ditolak browser di http polos)")
+	}
+	if !c.HttpOnly || c.Path != "/" {
+		t.Fatal("cookie dev tetap wajib HttpOnly + Path=/")
+	}
+	if strings.Contains(c.String(), "Secure") {
+		t.Fatalf("header cookie dev tidak boleh memuat atribut Secure: %s", c.String())
+	}
+	e := ExpiredSessionCookie("sid", false)
+	if e.Secure {
+		t.Fatal("cookie penghapus dev harus sama-sama tanpa Secure")
 	}
 }
 

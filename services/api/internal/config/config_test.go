@@ -1,0 +1,72 @@
+package config
+
+import (
+	"encoding/base64"
+	"strings"
+	"testing"
+)
+
+// setBaseEnv mengisi env minimum agar Load deterministik per kasus uji.
+func setBaseEnv(t *testing.T, env, cookieName string) {
+	t.Helper()
+	t.Setenv("APP_ENV", env)
+	t.Setenv("SESSION_COOKIE_NAME", cookieName)
+	t.Setenv("APP_MODE", "api")
+	t.Setenv("DUITKU_MERCHANT_CODE", "")
+	t.Setenv("DUITKU_API_KEY", "")
+}
+
+// Development: nama polos diizinkan dan cookie TIDAK Secure (http lokal).
+func TestLoadDevPlainCookieNameAllowed(t *testing.T) {
+	setBaseEnv(t, "development", "sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("development + nama polos harus diterima: %v", err)
+	}
+	if c.SessionCookieSecure() {
+		t.Fatal("development + nama polos: cookie tidak boleh Secure (browser menolaknya di http:// polos)")
+	}
+}
+
+// Development dengan nama __Host-: tetap diterima dan tetap Secure
+// (prefiks __Host- sendiri mensyaratkan Secure).
+func TestLoadDevHostPrefixStaysSecure(t *testing.T) {
+	setBaseEnv(t, "development", "__Host-sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("development + __Host-sid harus diterima: %v", err)
+	}
+	if !c.SessionCookieSecure() {
+		t.Fatal("nama __Host- wajib tetap Secure, termasuk di development")
+	}
+}
+
+// Di luar development, nama polos DITOLAK — staging maupun production.
+func TestLoadNonDevPlainCookieNameRejected(t *testing.T) {
+	for _, env := range []string{"staging", "production"} {
+		setBaseEnv(t, env, "sid")
+		if _, err := Load(); err == nil {
+			t.Fatalf("%s + nama polos harus DITOLAK", env)
+		} else if !strings.Contains(err.Error(), "__Host-") {
+			t.Fatalf("%s: error harus menyebut syarat __Host-, dapat: %v", env, err)
+		}
+	}
+}
+
+// Production dengan konfigurasi lengkap + __Host-sid: diterima, cookie Secure.
+func TestLoadProductionHostPrefixSecure(t *testing.T) {
+	setBaseEnv(t, "production", "__Host-sid")
+	t.Setenv("ADMIN_TOTP_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
+	t.Setenv("WA_PROVIDER", "bsp-nyata")
+	t.Setenv("MAIL_PROVIDER", "esp-nyata")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("production valid harus diterima: %v", err)
+	}
+	if !c.SessionCookieSecure() {
+		t.Fatal("cookie sesi production WAJIB Secure")
+	}
+}

@@ -191,7 +191,7 @@ func (h *Handlers) issueSessionOnce(ctx context.Context, userID uuid.UUID, raw, 
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
-	return NewSessionCookie(h.Cfg.SessionCookieName, raw, ttl).String(), nil
+	return NewSessionCookie(h.Cfg.SessionCookieName, raw, ttl, h.Cfg.SessionCookieSecure()).String(), nil
 }
 
 // audit mencatat event auth (QA-03). Metadata tidak pernah memuat rahasia.
@@ -515,7 +515,7 @@ func (h *Handlers) logout(ctx context.Context, _ *struct{}) (*emptyOutput, error
 		return nil, err
 	}
 	h.audit(ctx, &info.UserID, "auth.logout", "user", info.UserID.String(), nil)
-	out := &emptyOutput{SetCookie: ExpiredSessionCookie(h.Cfg.SessionCookieName).String()}
+	out := &emptyOutput{SetCookie: ExpiredSessionCookie(h.Cfg.SessionCookieName, h.Cfg.SessionCookieSecure()).String()}
 	out.Body.OK = true
 	return out, nil
 }

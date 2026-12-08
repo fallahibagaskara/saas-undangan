@@ -23,7 +23,7 @@ type Config struct {
 	WorkerDatabaseURL  string
 	MigrateDatabaseURL string
 
-	SessionCookieName string        // default __Host-sid (prefiks __Host- wajib, Rizky v2 §2.1)
+	SessionCookieName string        // default __Host-sid (prefiks __Host- wajib di luar development, Rizky v2 §2.1)
 	SessionTTL        time.Duration // default 30 hari (sesi customer)
 	AdminSessionTTL   time.Duration // default 8 jam (sesi admin/support — backlog B-1)
 	AdminTOTPKey      string        // base64 32 byte untuk enkripsi secret TOTP (env ADMIN_TOTP_KEY)
@@ -118,8 +118,14 @@ func Load() (Config, error) {
 	default:
 		return c, fmt.Errorf("APP_MODE tidak dikenal: %q (api|worker|migrate)", c.Mode)
 	}
-	if !strings.HasPrefix(c.SessionCookieName, "__Host-") {
-		return c, fmt.Errorf("SESSION_COOKIE_NAME wajib berprefiks __Host- (anti cookie-tossing, Rizky v2 §2.1)")
+	// Prefiks __Host- wajib di SEMUA env kecuali development. Pengecualian
+	// dev: di http:// polos (lokal), browser — Safari terutama — menolak
+	// cookie Secure, dan prefiks __Host- sendiri mensyaratkan Secure, jadi
+	// cookie sesi tidak akan pernah tersimpan dan login memantul terus.
+	// Nama polos (mis. sid) + Secure=false hanya mungkin di development;
+	// staging/production tetap menolak start (lihat SessionCookieSecure).
+	if c.Env != "development" && !strings.HasPrefix(c.SessionCookieName, "__Host-") {
+		return c, fmt.Errorf("SESSION_COOKIE_NAME wajib berprefiks __Host- di luar development (anti cookie-tossing, Rizky v2 §2.1)")
 	}
 	// Kunci enkripsi secret TOTP (backlog B-1): wajib di production; di
 	// dev/staging yang tidak diisi dibuatkan ephemeral acak saat startup
@@ -153,6 +159,18 @@ func Load() (Config, error) {
 		c.OTPPepper = "dev-only-pepper-jangan-dipakai-di-production"
 	}
 	return c, nil
+}
+
+// SessionCookieSecure menentukan atribut Secure pada cookie sesi.
+// Selalu true di luar development. Di development: true bila nama
+// berprefiks __Host- (prefiks itu sendiri mewajibkan Secure menurut
+// spesifikasi cookie prefix), false bila nama polos — supaya cookie mau
+// tersimpan di http:// lokal (Safari menolak cookie Secure di http polos).
+func (c Config) SessionCookieSecure() bool {
+	if c.Env != "development" {
+		return true
+	}
+	return strings.HasPrefix(c.SessionCookieName, "__Host-")
 }
 
 // AdminTOTPKeyBytes mengembalikan kunci enkripsi TOTP yang sudah divalidasi

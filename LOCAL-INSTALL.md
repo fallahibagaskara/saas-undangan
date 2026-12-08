@@ -161,12 +161,13 @@ cp services/api/.env.example services/api/.env
 ```
 
 Lalu edit `services/api/.env`. Untuk lokal, yang **wajib disesuaikan** hanya
-tiga baris ini:
+empat baris ini:
 
 ```bash
 HTTP_ADDR=:18080
 PUBLIC_BASE_URL=http://localhost:18080
 OTP_PEPPER=isi-string-acak-bebas-minimal-32-karakter-untuk-lokal
+SESSION_COOKIE_NAME=sid
 ```
 
 Alasannya:
@@ -180,6 +181,15 @@ Alasannya:
 - `OTP_PEPPER` — di `.env.example` masih placeholder; isi string acak apa
   pun (≥ 32 karakter disarankan). Di `APP_ENV=development` nilai kosong pun
   hanya memicu peringatan, tapi isi saja agar bersih.
+- `SESSION_COOKIE_NAME=sid` — khusus lokal: nama polos tanpa prefiks
+  `__Host-` membuat server dev menerbitkan cookie sesi **tanpa** atribut
+  `Secure`, sehingga browser mau menyimpannya di `http://` polos (dengan
+  `__Host-sid`, cookie `Secure` dibuang diam-diam oleh browser — Safari
+  terutama — dan login memantul terus ke halaman login). Salinan
+  `.env.example` terbaru sudah berisi nilai ini; `.env` lama dari salinan
+  sebelumnya masih `__Host-sid`, jadi samakan lalu **restart API**. Mode
+  ini hanya diizinkan di `APP_ENV=development` — staging/production tetap
+  mewajibkan `__Host-sid` dan menolak start tanpanya.
 
 Yang **boleh dibiarkan default** untuk lokal (sudah cocok dengan Docker di
 langkah 3):
@@ -426,6 +436,7 @@ Centang satu-satu setelah semua menyala:
 | API jalan di port 8080, dashboard tidak tersambung | `HTTP_ADDR` di `.env` belum diganti ke `:18080`, atau API di-restart sebelum `.env` diubah. Samakan port, atau set `VITE_API_TARGET` di `apps/dashboard/.env`. |
 | Dashboard terbuka tapi semua request API gagal | API/worker mati, atau proxy Vite menunjuk target yang salah. Cek `curl http://localhost:18080/healthz`; ubah `VITE_API_TARGET` lalu **restart** `npm run dev` (env Vite dibaca saat start). |
 | Daftar/login gagal 403 "origin tidak diizinkan" di dev | API mewajibkan header `Origin` se-host dengan `Host` untuk mutasi, sedangkan proxy Vite (`changeOrigin`) mengganti Host ke target API tapi Origin browser tetap `localhost:5173`. Sudah diperbaiki di `apps/dashboard/vite.config.ts` (proxy menyelaraskan header Origin ke target API). Pastikan memakai kode terbaru, lalu **restart** `npm run dev` / `npm run preview` karena konfigurasi proxy dibaca saat start. |
+| Login berhasil (200) tapi browser memantul terus ke halaman login — cookie sesi tidak tersimpan | Cookie sesi diterbitkan dengan atribut `Secure` (nama `__Host-sid`), sedangkan lokal berjalan di `http://` polos — browser (Safari terutama) membuang cookie Secure di http diam-diam, jadi request berikutnya tanpa sesi (401) dan SPA memantul ke login. Perbaikan: set `SESSION_COOKIE_NAME=sid` di `.env` lokal (khusus `APP_ENV=development`; salinan `.env.example` terbaru sudah begitu), lalu **restart API**. |
 | Login berputar-putar / langsung keluar lagi | Buka dashboard selalu lewat alamat yang sama: `http://localhost:5173` (cookie sesi bersifat host-only). Jangan campur `127.0.0.1` dan `localhost` di sesi yang sama. |
 | Login ditolak 429 | Rate limit auth lokal (burst 5, isi ulang ±1 per 6 detik, plus kunci per akun setelah gagal beruntun). Tunggu 1–2 menit, jangan di-spam. |
 | Blast berhenti di status antre | Worker tidak jalan. Nyalakan Terminal 3 (`make worker`, env ter-export). |
