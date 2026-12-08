@@ -143,9 +143,9 @@
 			{/each}
 		</div>
 		<p style="margin-top: 28px;">
-			<strong>Catatan jujur:</strong> sebagian set ornamen &amp; busana adat khas masih
-			digambar — tema terkait sementara tampil dengan ornamen garis minimal &amp; busana
-			modern, lalu otomatis berganti begitu set-nya jadi.
+			<strong>Catatan jujur:</strong> seluruh set ornamen &amp; busana khas tiap tema
+			sudah digambar asli oleh tim sebagai SVG — tidak ada tema yang tampil dengan
+			ornamen atau busana pinjaman dari tema lain.
 		</p>
 		<p><a class="btn btn-ghost" href="/tema">Lihat Semua Tema</a></p>
 	</div>

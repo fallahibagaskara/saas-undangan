@@ -22,13 +22,17 @@ var CharacterPoses = map[string]bool{
 // CharacterAttires adalah set busana yang digambar renderer.
 // Batch tema 1 (matriks 40 tema §5.2 + dokumen gerak §2A.4): enam set baru
 // — paes, suntiang, ulos, bali, muslim, klasik-eropa — di atas rig & pose
-// yang sama dengan siger/modern. Tema adat lain yang belum punya set
-// sendiri (songket, tapis, enggang, ondel, mega-mendung) memakai "modern"
-// sebagai fallback aman sampai set-nya digambar menyusul (matriks §6.4).
+// yang sama dengan siger/modern. Batch tema 2 melengkapi lima set adat
+// lanjutan usulan matriks §6.4 — songket (Songket Palembang), tapis
+// (Tapis Lampung), dayak (Enggang Dayak), betawi (Ondel Betawi), encim
+// (Mega Mendung) — sehingga semua tema adat kini berbusana khasnya;
+// "modern" tinggal busana generik tema non-adat & fallback pengaman.
 var CharacterAttires = map[string]bool{
 	"siger": true, "modern": true,
 	"paes": true, "suntiang": true, "ulos": true, "bali": true,
 	"muslim": true, "klasik-eropa": true,
+	"songket": true, "tapis": true, "dayak": true, "betawi": true,
+	"encim": true,
 }
 
 // CharacterAttire memetakan slug tema ke set busana karakternya.
@@ -44,6 +48,16 @@ func CharacterAttire(themeSlug string) string {
 		return "ulos"
 	case "kamboja-bali":
 		return "bali"
+	case "songket-palembang":
+		return "songket"
+	case "tapis-lampung":
+		return "tapis"
+	case "enggang-dayak":
+		return "dayak"
+	case "ondel-betawi":
+		return "betawi"
+	case "mega-mendung":
+		return "encim"
 	case "pinto-aceh", "sulam-melayu", "sekar-arum", "melati-putih",
 		"nur-cahaya", "taman-syukur", "fitri-kembali":
 		return "muslim"
@@ -69,7 +83,8 @@ func CharacterSizePx(size string) int {
 
 // CharacterSVG membangun satu komposisi pasangan animasi.
 // pose: sapa|sembah|berdua|tunjuk|berjalan|beri|senyum|dadah
-// attire: siger|modern|paes|suntiang|ulos|bali|muslim|klasik-eropa
+// attire: siger|modern|paes|suntiang|ulos|bali|muslim|klasik-eropa|
+// songket|tapis|dayak|betawi|encim
 // size: kecil|sedang|besar
 // Semua string di sini KONSTANTA internal — tidak ada input user yang
 // masuk ke SVG (Rizky v2 §6: SVG platform buatan sendiri, ter-sanitasi).
@@ -96,13 +111,16 @@ func CharacterSVG(pose, attire, size string) template.HTML {
 
 // groomBodyFill adalah warna badan pengantin pria per set busana.
 // paes = beskap hitam beludru & suntiang = baju kurung marun (dokumen
-// gerak §2A.4); set lain memakai tinta token seperti sebelumnya.
+// gerak §2A.4); songket = beskap marun tua Palembang; set lain memakai
+// tinta token seperti sebelumnya.
 func groomBodyFill(attire string) string {
 	switch attire {
 	case "paes":
 		return "#171310"
 	case "suntiang":
 		return "#7A2230"
+	case "songket":
+		return "#4A1522"
 	default:
 		return "var(--c-ink)"
 	}
@@ -134,6 +152,21 @@ func groomSVG(attire string) string {
 	case "ulos":
 		// Selempang ulos diagonal: pita aksen + garis tenun.
 		b.WriteString(`<g class="char-ulos"><path d="M56 92 L70 92 L102 182 L88 186 Z" fill="var(--c-accent)"/><path d="M61 94 L95 180 M67 94 L100 178" stroke="#FFF9F2" stroke-width="1.6"/><path d="M64 120 L84 116 L90 132 L72 136 Z" fill="none" stroke="var(--c-accent-text)" stroke-width="1.4"/></g>`)
+	case "songket":
+		// Selempang songket diagonal + tumpal segitiga di ujung bawahnya.
+		b.WriteString(`<g class="char-songket"><path d="M56 92 L70 92 L102 182 L88 186 Z" fill="var(--c-accent)"/><path d="M62 96 L96 178 M68 96 L100 176" stroke="var(--c-accent-text)" stroke-width="1.2" opacity="0.8"/><path d="M84 168 L90 158 L96 168 L102 158 L106 168 Z" fill="var(--c-accent-text)" opacity="0.9"/></g>`)
+	case "tapis":
+		// Sabuk tapis bergaris horizontal + jung (perahu) kecil di tengah.
+		b.WriteString(`<g class="char-tapis"><path d="M48 138 L102 138 L103 156 L47 156 Z" fill="var(--c-accent)"/><path d="M48 144 L102 144 M48 150 L103 150" stroke="#FFF9F2" stroke-width="1.4"/><path d="M71 152 L79 152 L77 149 L73 149 Z M75 149 L75 143 L80 148 Z" fill="#FFF9F2"/></g>`)
+	case "dayak":
+		// Kalung manik: busur titik-titik warna di dada + rompi garis.
+		b.WriteString(`<g class="char-dayak"><path d="M60 92 Q75 116 90 92" fill="none" stroke="var(--c-accent)" stroke-width="1.4" stroke-dasharray="0.5 4.6" stroke-linecap="round"/><path d="M62 96 Q75 122 88 96" fill="none" stroke="#FFF9F2" stroke-width="1.2" stroke-dasharray="0.5 4.6" stroke-linecap="round" opacity="0.85"/><path d="M58 108 L92 108" stroke="var(--c-accent)" stroke-width="1.6" opacity="0.7"/></g>`)
+	case "betawi":
+		// Rantai jam emas melengkung di dada + sabuk kain di pinggang.
+		b.WriteString(`<g class="char-betawi"><path d="M60 94 Q86 128 98 118" fill="none" stroke="var(--c-accent)" stroke-width="1.8"/><circle cx="98" cy="118" r="3" fill="var(--c-accent)"/><path d="M47 152 L103 152 L103 168 L47 168 Z" fill="var(--c-accent)" opacity="0.9"/><path d="M58 152 L58 168 M70 152 L70 168 M82 152 L82 168 M94 152 L94 168 M47 160 L103 160" stroke="var(--c-accent-text)" stroke-width="1.1" opacity="0.8"/></g>`)
+	case "encim":
+		// Panel kemeja batik: wajik-wajik kecil di dada (gaya peranakan).
+		b.WriteString(`<g class="char-encim"><path d="M64 88 L86 88 L88 130 L62 130 Z" fill="var(--c-accent)" opacity="0.28"/><path d="M68 96 L75 103 L82 96 L75 89 Z M68 110 L75 117 L82 110 L75 103 Z M68 124 L75 131 L82 124 L75 117 Z" fill="none" stroke="var(--c-accent)" stroke-width="1.3"/></g>`)
 	}
 	// Keris di pinggang (siger, paes, bali).
 	if attire == "siger" || attire == "paes" || attire == "bali" {
@@ -166,6 +199,18 @@ func groomSVG(attire string) string {
 	case "muslim":
 		// Peci hitam.
 		b.WriteString(`<path d="M59 51 Q60 33 75 33 Q90 33 91 51 Q75 43 59 51 Z" fill="#26221A"/>`)
+	case "songket":
+		// Tanjak: ikat kepala songket berujung tegak di sisi.
+		b.WriteString(`<path d="M58 54 Q57 38 68 35 L84 27 L85 40 Q93 43 92 54 Q75 45 58 54 Z" fill="#4A1522"/><path d="M60 48 Q75 41 90 48" stroke="var(--c-accent)" stroke-width="1.8" fill="none"/><path d="M63 42 L69 44 L63 46 Z M81 38 L87 40 L81 42 Z" fill="var(--c-accent)"/>`)
+	case "tapis":
+		// Ikat kepala tapis: pita aksen bergaris + wajik tengah.
+		b.WriteString(`<path d="M58 52 Q75 40 92 52 L92 45 Q75 33 58 45 Z" fill="var(--c-accent)"/><path d="M61 46 Q75 37 89 46" stroke="#FFF9F2" stroke-width="1.5" fill="none"/><path d="M75 35 L71 43 L79 43 Z" fill="var(--c-accent)"/>`)
+	case "dayak":
+		// Ikat kepala + satu bulu enggang tinggi melengkung.
+		b.WriteString(`<g class="char-dayak"><path d="M58 52 Q75 40 92 52 L92 46 Q75 34 58 46 Z" fill="var(--c-accent)"/><path d="M84 40 Q96 16 88 4 Q80 14 78 34 Z" fill="#26221A"/><path d="M84 38 Q90 20 86 10" stroke="#FFF9F2" stroke-width="1.2" fill="none"/></g>`)
+	case "betawi":
+		// Peci hitam + titik emas kecil di depan (pembeda dari set muslim).
+		b.WriteString(`<path d="M59 51 Q60 33 75 33 Q90 33 91 51 Q75 43 59 51 Z" fill="#26221A"/><circle cx="75" cy="42" r="1.8" fill="var(--c-accent)"/>`)
 	default:
 		b.WriteString(`<path d="M58 54 Q60 38 75 38 Q90 38 92 54 Q84 46 75 46 Q66 46 58 54 Z" fill="#3B2413"/>`)
 	}
@@ -189,14 +234,17 @@ func kambojaFlower(cx, cy int, s float64) string {
 }
 
 // brideBodyFill adalah warna gaun/kebaya pengantin wanita per set busana.
-// paes = dodot gelap beludru & suntiang = baju kurung marun (§2A.4); set
-// lain memakai surface token seperti sebelumnya.
+// paes = dodot gelap beludru & suntiang = baju kurung marun (§2A.4);
+// songket = kain songket marun Palembang; set lain memakai surface token
+// seperti sebelumnya.
 func brideBodyFill(attire string) string {
 	switch attire {
 	case "paes":
 		return "#241B14"
 	case "suntiang":
 		return "#7A2230"
+	case "songket":
+		return "#6E2133"
 	default:
 		return "var(--c-surface)"
 	}
@@ -240,6 +288,22 @@ func brideSVG(attire string) string {
 	case "muslim":
 		// Tepi gaun tertutup: garis aksen halus di leher & hem.
 		b.WriteString(`<path d="M126 92 Q145 100 164 92" stroke="var(--c-accent)" stroke-width="1.8" fill="none"/><path d="M114 188 L176 188" stroke="var(--c-accent)" stroke-width="2" opacity="0.6"/>`)
+	case "songket":
+		// Selempang songket diagonal + tumpal segitiga di hem kain.
+		b.WriteString(`<g class="char-songket"><path d="M126 90 L140 90 L172 184 L158 188 Z" fill="var(--c-accent)"/><path d="M131 92 L163 182 M137 92 L168 180" stroke="var(--c-accent-text)" stroke-width="1.2" opacity="0.8"/><path d="M118 190 L126 180 L134 190 L142 180 L150 190 L158 180 L166 190 L174 180 L176 190 Z" fill="var(--c-accent)"/></g>`)
+	case "tapis":
+		// Rok tapis: garis-garis horizontal tenun di bawah gaun + sabuk.
+		b.WriteString(`<g class="char-tapis"><path d="M120 128 L170 128" stroke="var(--c-accent)" stroke-width="4"/><path d="M115 158 L175 158 M113 170 L177 170 M112 182 L178 182" stroke="var(--c-accent)" stroke-width="2.2" opacity="0.85"/><path d="M138 164 L145 158 L152 164 L145 170 Z" fill="var(--c-accent)"/></g>`)
+	case "dayak":
+		// Kalung manik berlapis + garis tenun di rok.
+		b.WriteString(`<g class="char-dayak"><path d="M130 90 Q145 112 160 90" fill="none" stroke="var(--c-accent)" stroke-width="1.5" stroke-dasharray="0.5 4.8" stroke-linecap="round"/><path d="M132 94 Q145 118 158 94" fill="none" stroke="#FFF9F2" stroke-width="1.2" stroke-dasharray="0.5 4.8" stroke-linecap="round" opacity="0.85"/><path d="M116 166 L174 166 M114 180 L176 180" stroke="var(--c-accent)" stroke-width="2" opacity="0.8"/></g>`)
+	case "betawi":
+		// Bros kembang di dada + sabuk kain di pinggang kebaya.
+		b.WriteString(`<g class="char-betawi"><circle cx="145" cy="102" r="4.4" fill="var(--c-accent)"/><g fill="var(--c-accent)"><circle cx="145" cy="95" r="2.6"/><circle cx="152" cy="100" r="2.6"/><circle cx="138" cy="100" r="2.6"/></g><path d="M121 134 L169 134 L170 146 L120 146 Z" fill="var(--c-accent)" opacity="0.9"/><path d="M132 134 L132 146 M145 134 L145 146 M158 134 L158 146" stroke="var(--c-accent-text)" stroke-width="1.1" opacity="0.8"/></g>`)
+	case "encim":
+		// Kebaya encim: renda scallop di bukaan tengah & hem + peniti
+		// renteng (tiga bros berantai) di dada.
+		b.WriteString(`<g class="char-encim"><path d="M145 88 L145 194" stroke="var(--c-accent)" stroke-width="1.4"/><path d="M137 96 q4 5 8 0 M137 110 q4 5 8 0 M137 124 q4 5 8 0 M137 138 q4 5 8 0 M137 152 q4 5 8 0 M137 166 q4 5 8 0" fill="none" stroke="var(--c-accent)" stroke-width="1.3"/><path d="M128 96 Q138 108 134 118 Q146 110 152 118 Q150 106 158 96" fill="none" stroke="var(--c-accent)" stroke-width="1.2"/><g fill="var(--c-accent)"><circle cx="134" cy="106" r="2.4"/><circle cx="145" cy="112" r="2.8"/><circle cx="152" cy="106" r="2.4"/></g></g>`)
 	}
 	// Lengan kiri (dalam) & kanan (luar) mengikuti warna gaun.
 	fmt.Fprintf(&b, `<g class="arm arm-l"><path d="M128 90 L122 146" stroke="%s" stroke-width="10" stroke-linecap="round" fill="none"/><circle cx="122" cy="148" r="5" fill="#EBC49A"/></g>`, fill)
@@ -283,6 +347,21 @@ func brideSVG(attire string) string {
 	case "muslim":
 		// Hijab draperi: membingkai wajah, jatuh ke bahu menutup rambut.
 		b.WriteString(`<path d="M145 27 C123 27 117 46 119 65 L113 102 L131 95 L131 63 C131 48 137 41 145 41 C153 41 159 48 159 63 L159 95 L177 102 L171 65 C173 46 167 27 145 27 Z" fill="var(--c-surface)" stroke="var(--c-accent)" stroke-width="1.6"/><path d="M133 55 C133 46 138 40 145 40 C152 40 157 46 157 55" fill="none" stroke="var(--c-accent)" stroke-width="1.4" opacity="0.7"/>`)
+	case "songket":
+		// Kesuhun: mahkota band emas bergerigi + tusuk berbintang.
+		b.WriteString(`<g class="char-songket"><path d="M129 46 L131 28 L136 40 L141 24 L145 38 L149 24 L154 40 L159 28 L161 46 Q145 37 129 46 Z" fill="var(--c-accent)"/><g fill="var(--c-accent)"><circle class="char-goyang" cx="131" cy="24" r="2.2"/><circle class="char-goyang" cx="141" cy="20" r="2.4"/><circle class="char-goyang" cx="149" cy="20" r="2.4"/><circle class="char-goyang" cx="159" cy="24" r="2.2"/></g></g>`)
+	case "tapis":
+		// Siger Lampung: mahkota banyak puncak kecil berjenjang.
+		b.WriteString(`<g class="char-tapis"><path d="M128 48 L130 30 L134 42 L137 24 L141 40 L145 20 L149 40 L153 24 L156 42 L160 30 L162 48 Q145 38 128 48 Z" fill="var(--c-accent)"/><g fill="var(--c-accent)"><circle class="char-goyang" cx="137" cy="20" r="2"/><circle class="char-goyang" cx="145" cy="16" r="2.3"/><circle class="char-goyang" cx="153" cy="20" r="2"/></g></g>`)
+	case "dayak":
+		// Ikat kepala + dua bulu enggang menyamping.
+		b.WriteString(`<g class="char-dayak"><path d="M129 50 Q145 39 161 50 L161 43 Q145 32 129 43 Z" fill="var(--c-accent)"/><path d="M134 40 Q118 22 122 8 Q134 16 138 34 Z" fill="#26221A"/><path d="M156 40 Q172 22 168 8 Q156 16 152 34 Z" fill="#26221A"/><path d="M136 36 Q126 22 124 13 M154 36 Q164 22 166 13" stroke="#FFF9F2" stroke-width="1.1" fill="none"/></g>`)
+	case "betawi":
+		// Mahkota Betawi: band + tusuk kembang goyang besar.
+		b.WriteString(`<g class="char-betawi"><path d="M129 47 Q145 36 161 47 L161 41 Q145 31 129 41 Z" fill="var(--c-accent)"/><g stroke="var(--c-accent)" stroke-width="1.4"><path d="M134 38 L130 20 M145 35 L145 15 M156 38 L160 20"/></g><g fill="var(--c-accent)"><circle class="char-goyang" cx="130" cy="17" r="3.4"/><circle class="char-goyang" cx="145" cy="12" r="3.8"/><circle class="char-goyang" cx="160" cy="17" r="3.4"/></g></g>`)
+	case "encim":
+		// Sanggul + tusuk konde melati kecil (tanpa veil).
+		b.WriteString(`<g class="char-encim"><circle cx="145" cy="37" r="8.4" fill="#2A2320"/><g stroke="var(--c-accent)" stroke-width="1.3"><path d="M139 32 L135 19 M151 32 L155 19"/></g><g fill="#FFF9F2" stroke="var(--c-accent)" stroke-width="0.7"><circle cx="135" cy="17" r="2.6"/><circle cx="155" cy="17" r="2.6"/></g><circle cx="145" cy="30" r="2" fill="var(--c-accent)"/></g>`)
 	case "klasik-eropa":
 		// Sanggul + tiara kecil + veil lebih panjang.
 		b.WriteString(`<circle cx="145" cy="38" r="8" fill="#3B2413"/>`)

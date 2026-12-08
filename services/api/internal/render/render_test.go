@@ -170,8 +170,9 @@ func TestRenderEscapesUserInput(t *testing.T) {
 }
 
 // TestCharacterAttireMatriks membuktikan pemetaan slug→busana batch tema 1
-// (matriks §5.2): 6 set baru terpetakan, siger tetap, tema adat yang belum
-// punya set sendiri & tema lain jatuh ke modern (fallback terencana).
+// (matriks §5.2) + batch tema 2 (matriks §6.4): semua tema adat kini punya
+// set sendiri — songket, tapis, dayak, betawi, encim melengkapi enam set
+// batch 1 — dan hanya tema non-adat/asing yang jatuh ke modern.
 func TestCharacterAttireMatriks(t *testing.T) {
 	cases := map[string]string{
 		"siger-emas":      "siger",
@@ -191,11 +192,15 @@ func TestCharacterAttireMatriks(t *testing.T) {
 		"kala-rindu":      "klasik-eropa",
 		"puspa-kirana":    "klasik-eropa",
 		"surat-gading":    "klasik-eropa",
-		// Fallback terencana: adat tanpa set sendiri + semua tema lain.
-		"songket-palembang": "modern",
-		"mega-mendung":      "modern",
-		"arunika":           "modern",
-		"tema-ngawur":       "modern",
+		// Batch tema 2 (matriks §6.4): lima set adat lanjutan.
+		"songket-palembang": "songket",
+		"tapis-lampung":     "tapis",
+		"enggang-dayak":     "dayak",
+		"ondel-betawi":      "betawi",
+		"mega-mendung":      "encim",
+		// Fallback: tema non-adat & slug asing tetap modern.
+		"arunika":     "modern",
+		"tema-ngawur": "modern",
 	}
 	for slug, want := range cases {
 		if got := CharacterAttire(slug); got != want {
@@ -204,7 +209,7 @@ func TestCharacterAttireMatriks(t *testing.T) {
 	}
 	// Setiap set terpetakan harus lolos validasi CharacterSVG (tidak
 	// terdegradasi diam-diam ke modern) dan termuat di atribut data-attire.
-	for _, attire := range []string{"paes", "suntiang", "ulos", "bali", "muslim", "klasik-eropa"} {
+	for _, attire := range []string{"paes", "suntiang", "ulos", "bali", "muslim", "klasik-eropa", "songket", "tapis", "dayak", "betawi", "encim"} {
 		svg := string(CharacterSVG("berdua", attire, "sedang"))
 		if !strings.Contains(svg, `data-attire="`+attire+`"`) {
 			t.Errorf("CharacterSVG attire %q tidak termuat di SVG", attire)
@@ -218,6 +223,11 @@ func TestCharacterAttireMatriks(t *testing.T) {
 		"bali":         "char-kamboja",  // bunga kamboja di udeng/gelung
 		"muslim":       "C123 27",       // lengkung atas draperi hijab (path khas)
 		"klasik-eropa": "M75 92",        // dasi kupu-kupu jas berekor
+		"songket":      "char-songket",  // selempang & kesuhun songket
+		"tapis":        "char-tapis",    // sabuk tapis & siger Lampung
+		"dayak":        "char-dayak",    // bulu enggang & kalung manik
+		"betawi":       "char-betawi",   // rantai emas & mahkota Betawi
+		"encim":        "char-encim",    // panel batik & kebaya encim
 	}
 	for attire, mark := range marks {
 		if svg := string(CharacterSVG("berdua", attire, "sedang")); !strings.Contains(svg, mark) {
@@ -226,27 +236,141 @@ func TestCharacterAttireMatriks(t *testing.T) {
 	}
 }
 
-// TestOrnamentSets membuktikan 5 set ornamen adat jangkar batch 1 +
-// floral/siger/modern terdaftar & menghasilkan SVG; density none kosong;
-// set asing jatuh ke modern.
+// TestOrnamentSets membuktikan SELURUH 34 set ornamen matriks §5.1
+// (batch 1: paes/suntiang/ulos/mega-mendung/kamboja/floral/siger/modern;
+// batch 2: 27 set sisanya) terdaftar, menghasilkan SVG utuh, dan saling
+// berbeda — tidak ada lagi set tema yang jatuh ke fallback modern.
+// Density none tetap kosong; nama set asing di luar matriks yang jatuh
+// ke modern.
 func TestOrnamentSets(t *testing.T) {
-	for _, set := range []string{"paes", "suntiang", "ulos", "mega-mendung", "kamboja", "floral", "siger", "modern"} {
+	sets := []string{
+		"paes", "suntiang", "ulos", "mega-mendung", "kamboja", "floral",
+		"siger", "modern", "songket", "pinto-aceh", "tapis", "sulam",
+		"enggang", "ondel", "melati", "anggrek", "mawar", "teratai",
+		"kamelia", "flamboyan", "bugenvil", "dahlia", "lavender", "sakura",
+		"alamanda", "ukiran", "surat", "kota", "garis", "bulan", "geometri",
+		"merpati", "cakram", "mei-hua", "kuas",
+	}
+	seen := map[string]string{}
+	for _, set := range sets {
+		if !OrnamentSets[set] {
+			t.Errorf("set %q belum terdaftar di OrnamentSets", set)
+		}
 		svg := string(OrnamentSVG(set, "full"))
 		if !strings.Contains(svg, `class="ornament"`) || !strings.Contains(svg, "</svg>") {
 			t.Errorf("OrnamentSVG(%q, full) bukan SVG ornamen utuh", set)
+		}
+		if prev, dup := seen[svg]; dup {
+			t.Errorf("ornamen %q identik dengan %q — set harus tergambar asli, bukan fotokopi", set, prev)
+		}
+		seen[svg] = set
+		// Varian light juga harus menghasilkan SVG (kecuali memang kosong).
+		if light := string(OrnamentSVG(set, "light")); !strings.Contains(light, "</svg>") {
+			t.Errorf("OrnamentSVG(%q, light) bukan SVG utuh", set)
 		}
 	}
 	if got := OrnamentSVG("paes", "none"); got != "" {
 		t.Errorf("density none harus kosong, dapat %q", got)
 	}
-	if asing := string(OrnamentSVG("songket", "full")); asing != string(OrnamentSVG("modern", "full")) {
-		t.Error("set belum digambar (songket) harus jatuh ke ornamen modern")
+	if asing := string(OrnamentSVG("set-ngawur", "full")); asing != string(OrnamentSVG("modern", "full")) {
+		t.Error("set asing di luar matriks harus jatuh ke ornamen modern")
 	}
 	// Tanda khas mega-mendung: tiga baris kontur opacity bertingkat.
 	mm := string(OrnamentSVG("mega-mendung", "full"))
 	for _, want := range []string{`opacity="0.45"`, `opacity="0.70"`, `opacity="1.00"`} {
 		if !strings.Contains(mm, want) {
 			t.Errorf("ornamen mega-mendung tidak memuat %q", want)
+		}
+	}
+}
+
+// TestRenderSnapshotBatchTema2 merender snapshot penuh untuk tema-tema
+// yang sebelum batch 2 tampil dengan ornamen/busana fallback modern
+// (songket-palembang, melati-putih, enggang-dayak, ondel-betawi,
+// mega-mendung) dan membuktikan ornamen & busana aslinya kini tampil —
+// dan snapshotnya berbeda dari varian fallback modern-nya. Token persis
+// seed Lampiran A matriks.
+func TestRenderSnapshotBatchTema2(t *testing.T) {
+	r, err := NewRenderer()
+	if err != nil {
+		t.Fatalf("NewRenderer: %v", err)
+	}
+	cases := []struct {
+		slug    string
+		token   string
+		attire  string
+		markSVG string // penanda khas ornamen asli di HTML snapshot
+	}{
+		{
+			slug:   "songket-palembang",
+			token:  `{"colors":{"bg":"#FBF4EA","surface":"#FFFDF8","text":"#40222A","accent":"#8E2A3C","muted":"#80635B","accentText":"#FFFFFF"},"fonts":{"display":"Playfair Display","body":"Plus Jakarta Sans","script":"Great Vibes"},"layout":"lengkung","ornament":{"set":"songket","density":"full"},"radius":"soft"}`,
+			attire: "songket",
+			// Deret tumpal songket mulai dari x=16 pada density full.
+			markSVG: "M16 24 L24 12 L32 24",
+		},
+		{
+			slug:   "melati-putih",
+			token:  `{"colors":{"bg":"#FAFAF6","surface":"#FFFFFF","text":"#2C332A","accent":"#47744A","muted":"#646E5F","accentText":"#FFFFFF"},"fonts":{"display":"Cormorant Garamond","body":"Plus Jakarta Sans","script":"Great Vibes"},"layout":"lengkung","ornament":{"set":"melati","density":"full"},"radius":"round"}`,
+			attire: "muslim",
+			// Kuntum ronce melati di untaian x=52.
+			markSVG: `<circle cx="52" cy="6" r="2.5"`,
+		},
+		{
+			slug:   "enggang-dayak",
+			token:  `{"colors":{"bg":"#FAF6EF","surface":"#FFFFFF","text":"#26201C","accent":"#B03A2E","muted":"#77675A","accentText":"#FFFFFF"},"fonts":{"display":"Jost","body":"Plus Jakarta Sans"},"layout":"belah","ornament":{"set":"enggang","density":"full"},"radius":"sharp"}`,
+			attire: "dayak",
+			// Cabang batang garing enggang.
+			markSVG: "M180 13 L171 19",
+		},
+		{
+			slug:   "ondel-betawi",
+			token:  `{"colors":{"bg":"#FFF8EC","surface":"#FFFFFF","text":"#33302A","accent":"#A84A12","muted":"#746A5D","accentText":"#FFFFFF"},"fonts":{"display":"Jost","body":"Plus Jakarta Sans","script":"Great Vibes"},"layout":"penuh","ornament":{"set":"ondel","density":"light"},"radius":"round"}`,
+			attire: "betawi",
+			// Sinar kipas kembang kelapa ondel paling kiri.
+			markSVG: "M180 26 L154 6",
+		},
+		{
+			slug:   "mega-mendung",
+			token:  `{"colors":{"bg":"#EFF5FA","surface":"#FFFFFF","text":"#1E3A4C","accent":"#2E6DA4","muted":"#587182","accentText":"#FFFFFF"},"fonts":{"display":"Fraunces","body":"Plus Jakarta Sans","script":"Great Vibes"},"layout":"penuh","ornament":{"set":"mega-mendung","density":"full"},"radius":"soft"}`,
+			attire: "encim",
+			// Ornamen mega-mendung batch 1 (sudah asli); yang baru di sini
+			// busana encim — penanda SVG-nya kelas char-encim.
+			markSVG: "char-encim",
+		},
+	}
+	for _, c := range cases {
+		tok, err := validate.ParseDesignToken([]byte(c.token))
+		if err != nil {
+			t.Fatalf("%s: ParseDesignToken: %v", c.slug, err)
+		}
+		s := testSnapshot()
+		s.ThemeSlug = c.slug
+		s.Token = tok
+		html, _, _, err := r.RenderHTML(s)
+		if err != nil {
+			t.Fatalf("%s: RenderHTML: %v", c.slug, err)
+		}
+		if !strings.Contains(html, `data-attire="`+c.attire+`"`) {
+			t.Errorf("%s: snapshot tidak memuat data-attire=%q", c.slug, c.attire)
+		}
+		if !strings.Contains(html, c.markSVG) {
+			t.Errorf("%s: snapshot tidak memuat penanda ornamen/busana asli %q", c.slug, c.markSVG)
+		}
+		// Bandingkan dengan varian fallback: token sama tetapi set
+		// ornamen dipaksa "modern" — HTML-nya WAJIB berbeda.
+		fbTok, err := validate.ParseDesignToken([]byte(strings.Replace(c.token, `"set":"`+tok.Ornament.Set+`"`, `"set":"modern"`, 1)))
+		if err != nil {
+			t.Fatalf("%s: ParseDesignToken fallback: %v", c.slug, err)
+		}
+		fs := testSnapshot()
+		fs.ThemeSlug = c.slug
+		fs.Token = fbTok
+		fbHTML, _, _, err := r.RenderHTML(fs)
+		if err != nil {
+			t.Fatalf("%s: RenderHTML fallback: %v", c.slug, err)
+		}
+		if html == fbHTML {
+			t.Errorf("%s: snapshot identik dengan varian fallback modern — ornamen asli tidak tampil", c.slug)
 		}
 	}
 }

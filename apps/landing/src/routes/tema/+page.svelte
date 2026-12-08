@@ -81,10 +81,9 @@
 
 		<p style="margin-top: 44px;">
 			<strong>Catatan jujur:</strong> palet, font, layout, dan radius semua tema di atas sudah
-			aktif penuh. Sebagian set ornamen &amp; busana adat khas (misalnya songket, tapis, ukiran)
-			masih digambar tim — tema-tema itu sementara tampil dengan ornamen garis minimal &amp;
-			busana modern, dan otomatis berganti begitu set-nya jadi, tanpa mengubah tema yang
-			sudah kamu pilih.
+			aktif penuh — dan seluruh set ornamen &amp; busana khas tiap tema (termasuk songket,
+			tapis, dan ukiran) kini sudah digambar asli oleh tim sebagai SVG, bukan lagi ornamen
+			garis minimal atau busana modern pinjaman.
 		</p>
 		<p>
 			Setiap tema adalah satu set token desain + varian layout + ornamen SVG buatan tim.

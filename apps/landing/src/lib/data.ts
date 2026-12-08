@@ -6,10 +6,11 @@
 // final" di materi apa pun.
 // TEMA: 40 tema benar-benar ada di dashboard (seed migrasi 00009 + 00015,
 // matriks design/theme-matrix-40.md) dan statusnya "jadi". Kejujuran yang
-// tetap berlaku: palet/font/layout/radius semua tema aktif penuh, tetapi
-// sebagian set ornamen & busana adat khas masih digambar (tema terkait
-// tampil dengan ornamen garis minimal & busana modern) — catatan per tema
-// TIDAK BOLEH mengklaim ornamen/busana yang belum digambar sebagai ada.
+// tetap berlaku: palet/font/layout/radius semua tema aktif penuh, dan
+// sejak batch tema 2 SELURUH set ornamen (34 set) & set busana karakter
+// yang dipetakan matriks sudah digambar asli — tidak ada lagi tema yang
+// tampil dengan ornamen/busana fallback. Catatan per tema tetap TIDAK
+// BOLEH mengklaim ornamen/busana yang tidak digambar sebagai ada.
 // FITUR: status "jadi" = sudah dibangun & terverifikasi di sprint berjalan;
 // "segera" = masuk cakupan rilis awal PRD-v2 tapi belum dibangun.
 
@@ -191,7 +192,7 @@ export const THEMES: Theme[] = [
 		variant: 'Penuh',
 		tokens: { bg: '#EFF5FA', surface: '#FFFFFF', text: '#1E3A4C', accent: '#2E6DA4', muted: '#587182' },
 		status: 'jadi',
-		note: 'Ombak awan mega mendung SVG berlapis tiga nada biru; jembatan adat–modern yang paling ringan.'
+		note: 'Ombak awan mega mendung SVG berlapis tiga nada biru; karakter berbusana encim peranakan; jembatan adat–modern yang paling ringan.'
 	},
 	{
 		slug: 'kamboja-bali',
@@ -209,7 +210,7 @@ export const THEMES: Theme[] = [
 		variant: 'Lengkung',
 		tokens: { bg: '#FBF4EA', surface: '#FFFDF8', text: '#40222A', accent: '#8E2A3C', muted: '#80635B' },
 		status: 'jadi',
-		note: 'Marun-emas songket dengan bingkai lengkung lembut; Playfair yang anggun.'
+		note: 'Marun-emas songket dengan bingkai lengkung lembut; ornamen tumpal & bunga tanjung songket; karakter bertanjak & bersalempang songket.'
 	},
 	{
 		slug: 'pinto-aceh',
@@ -227,7 +228,7 @@ export const THEMES: Theme[] = [
 		variant: 'Belah',
 		tokens: { bg: '#F7F4EC', surface: '#FFFFFF', text: '#26221A', accent: '#3E4A7A', muted: '#716A5D' },
 		status: 'jadi',
-		note: 'Biru dongker tapis, varian belah geometris tegas; tanpa font script.'
+		note: 'Biru dongker tapis, varian belah geometris tegas; ornamen garis tapis & perahu jung; karakter bersabuk tapis & bersiger Lampung. Tanpa font script.'
 	},
 	{
 		slug: 'sulam-melayu',
@@ -245,7 +246,7 @@ export const THEMES: Theme[] = [
 		variant: 'Belah',
 		tokens: { bg: '#FAF6EF', surface: '#FFFFFF', text: '#26201C', accent: '#B03A2E', muted: '#77675A' },
 		status: 'jadi',
-		note: 'Merah-hitam Dayak yang tegas, varian belah geometris; tipografi Jost tanpa script.'
+		note: 'Merah-hitam Dayak yang tegas, varian belah geometris; ornamen tanduk enggang & batang garing; karakter berbulu enggang & kalung manik. Tipografi Jost tanpa script.'
 	},
 	{
 		slug: 'ondel-betawi',
@@ -254,7 +255,7 @@ export const THEMES: Theme[] = [
 		variant: 'Penuh',
 		tokens: { bg: '#FFF8EC', surface: '#FFFFFF', text: '#33302A', accent: '#A84A12', muted: '#746A5D' },
 		status: 'jadi',
-		note: 'Oranye ceria Betawi, sudut serba bulat; nuansa Semarak untuk pesta yang hidup.'
+		note: 'Oranye ceria Betawi, sudut serba bulat; ornamen kembang kelapa & gigi balang; karakter bermahkota Betawi & rantai emas. Nuansa Semarak untuk pesta yang hidup.'
 	},
 	{
 		slug: 'sekar-arum',
