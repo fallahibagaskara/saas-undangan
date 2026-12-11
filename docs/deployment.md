@@ -45,14 +45,14 @@ CREATE DATABASE saas_undangan;
 CREATE ROLE saas_migrate LOGIN PASSWORD '<acak-kuat>';
 CREATE ROLE saas_api LOGIN PASSWORD '<acak-kuat>';
 CREATE ROLE saas_worker LOGIN PASSWORD '<acak-kuat>';
--- Peran backup (hanya SELECT semua tabel — untuk pg_dump harian):
+-- Peran backup (baca-penuh + BYPASSRLS — untuk pg_dump harian):
 CREATE ROLE saas_backup LOGIN PASSWORD '<acak-kuat>';
 -- saas_migrate adalah pemilik skema (menjalankan migrasi goose).
 -- Password JANGAN ditulis di dokumen — simpan di password manager owner.
 ```
 
 Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
-`saas_backup` diberi SELECT setelah migrasi pertama jalan (lihat §8).
+`saas_backup` diberi `pg_read_all_data` + `BYPASSRLS` setelah migrasi pertama jalan (lihat §5; SELECT saja gagal di tabel ber-RLS).
 
 ## 3. Build
 
@@ -107,9 +107,14 @@ peran yang sama dengan pool API.
 APP_MODE=migrate APP_ENV=production \
   DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable \
   /opt/saas-undangan/bin/server
-# Lalu beri SELECT ke peran backup (sekali setelah migrasi pertama):
+# Lalu beri akses baca-penuh ke peran backup (sekali setelah migrasi
+# pertama). WAJIB dua-duanya: pg_read_all_data (SELECT semua
+# tabel/view/sequence, termasuk dari migrasi berikutnya) + BYPASSRLS.
+# SELECT saja tidak cukup: tabel ber-RLS membuat pg_dump error
+# ("query would be affected by row-level security policy") dan backup
+# gagal total bila peran backup tidak bisa melewati RLS.
 sudo -u postgres psql -d saas_undangan -c \
-  "GRANT SELECT ON ALL TABLES IN SCHEMA public TO saas_backup;"
+  "ALTER ROLE saas_backup BYPASSRLS; GRANT pg_read_all_data TO saas_backup;"
 ```
 
 ## 6. systemd — API + worker

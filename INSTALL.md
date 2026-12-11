@@ -24,7 +24,7 @@ Binary Go yang sama berjalan dalam **tiga mode** (diatur `APP_MODE`):
 - `worker` — memproses antrean: rekonsiliasi pembayaran Duitku, kirim WA
   Blast, sapu media kedaluwarsa. **Wajib jalan** — tanpa worker, pembayaran
   tidak terekonsiliasi dan blast tidak terkirim.
-- `migrate` — menjalankan migrasi database (goose, 13 migrasi) lalu keluar.
+- `migrate` — menjalankan migrasi database (goose; 21 migrasi saat panduan ini ditulis) lalu keluar.
 
 Satu origin: Caddy menerima semua request di `app.<domain>` — `/v1/*`,
 `/i/*`, `/media/*` diteruskan ke Go `:8080`, sisanya disajikan dari file
@@ -311,7 +311,7 @@ set -a; . /etc/saas-undangan/api.env; set +a
 APP_MODE=migrate /opt/saas-undangan/bin/server
 ```
 
-Berhasil bila log menunjukkan migrasi sampai versi 13 dan proses keluar
+Berhasil bila log menunjukkan migrasi sampai versi terakhir (21 saat panduan ini ditulis) dan proses keluar
 dengan sendirinya. Ulangi langkah ini setiap rilis yang membawa migrasi
 baru (aman dijalankan berulang — yang sudah diterapkan dilewati).
 
@@ -392,8 +392,13 @@ BACKUP_RETENTION_DAYS=7
 EOF
 sudo chmod 600 /etc/saas-undangan/backup.env
 
-# Beri peran backup hak SELECT (sekali, setelah migrasi pertama):
-sudo -u postgres psql -d saas_undangan -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO saas_backup;"
+# Beri peran backup akses baca-penuh (sekali, setelah migrasi pertama).
+# WAJIB dua-duanya: pg_read_all_data (SELECT semua tabel/view/sequence,
+# termasuk yang dibuat migrasi berikutnya) + BYPASSRLS. SELECT saja TIDAK
+# cukup: banyak tabel memakai Row Level Security, dan pg_dump secara
+# default menolak (error "query would be affected by row-level security
+# policy") bila peran backup tidak bisa melewati RLS — backup gagal total.
+sudo -u postgres psql -d saas_undangan -c "ALTER ROLE saas_backup BYPASSRLS; GRANT pg_read_all_data TO saas_backup;"
 
 sudo cp /opt/saas-undangan/src/app/infra/scripts/backup-postgres.sh /opt/saas-undangan/scripts/
 sudo chmod +x /opt/saas-undangan/scripts/backup-postgres.sh

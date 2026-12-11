@@ -243,7 +243,7 @@ set -a; source services/api/.env; set +a
 make migrate
 ```
 
-Ini menjalankan goose (13 migrasi aplikasi) + migrasi River memakai
+Ini menjalankan goose (21 migrasi aplikasi saat panduan ini ditulis) + migrasi River memakai
 kredensial `saas_migrate`. Jalankan lagi setiap selesai `git pull` yang
 membawa migrasi baru.
 

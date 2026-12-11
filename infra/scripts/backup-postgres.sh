@@ -3,7 +3,9 @@
 #
 # Dipanggil systemd saas-backup.service (timer 03:00). Env dibaca dari
 # /etc/saas-undangan/backup.env:
-#   BACKUP_DATABASE_URL — DSN peran backup (SELECT semua tabel; JANGAN pakai
+#   BACKUP_DATABASE_URL — DSN peran backup (WAJIB pg_read_all_data +
+#                          BYPASSRLS — SELECT saja gagal di tabel ber-RLS;
+#                          JANGAN pakai
 #                          peran saas_api/saas_worker — keduanya tidak punya
 #                          SELECT ke semua tabel).
 #   BACKUP_DIR          — direktori tujuan (default /var/backups/saas-undangan)
