@@ -16,6 +16,7 @@ tidak pernah ditulis di repo.
 | 5 | **Provider WhatsApp BSP** | Pilihan + kredensial setelah riset Raka (`research/wa-provider.md`); template Meta harus disetujui dulu. Lihat `docs/wa-blast-activation.md`. |
 | 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset (stub log dilarang di production — config menolak start). |
 | 7 | **ADMIN_TOTP_KEY** | Kunci enkripsi secret TOTP admin: `openssl rand -base64 32`. Tanpa ini server production menolak start. |
+| 8 | **WA_LINK_ENC_KEY** | Kunci enkripsi token tautan personal WA Blast: `openssl rand -base64 32` (kunci terpisah dari ADMIN_TOTP_KEY). Tanpa ini server production menolak start. |
 
 Tanpa butir 1–2 deploy tidak bisa dimulai; butir 3–6 bisa menyusul (fitur
 terkait fail-closed sampai kredensial diisi — pembayaran 503, media local,
@@ -79,6 +80,8 @@ DATABASE_URL_WORKER=postgres://saas_worker:<pass>@127.0.0.1:5432/saas_undangan?s
 DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 OTP_PEPPER=<acak-min-32-karakter>
 ADMIN_TOTP_KEY=<base64-32-byte>     # openssl rand -base64 32
+WA_LINK_ENC_KEY=<base64-32-byte>    # openssl rand -base64 32 (kunci terpisah)
+SESSION_COOKIE_NAME=__Host-sid      # salinan .env.example berisi "sid" (dev saja) — WAJIB diganti
 ADMIN_SESSION_TTL=8h
 WA_PROVIDER=stub                    # GANTI ke BSP setelah aktivasi; stub DITOLAK di production
 MAIL_PROVIDER=stub                  # GANTI ke provider nyata; stub DITOLAK di production
@@ -92,8 +95,10 @@ DUITKU_RETURN_URL=https://app.<domain>/dashboard/transaksi
 ```
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
-`ADMIN_TOTP_KEY` kosong/tidak valid, `WA_PROVIDER=stub`, `MAIL_PROVIDER=stub`,
-atau pool sistem memakai peran yang sama dengan pool API.
+`ADMIN_TOTP_KEY` kosong/tidak valid, `WA_LINK_ENC_KEY` kosong/tidak valid,
+`WA_PROVIDER=stub`, `MAIL_PROVIDER=stub`, `SESSION_COOKIE_NAME` tidak
+berawalan `__Host-` (berlaku juga di staging), atau pool sistem memakai
+peran yang sama dengan pool API.
 
 ## 5. Migrasi
 

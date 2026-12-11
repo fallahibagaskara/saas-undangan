@@ -177,6 +177,7 @@ Buat nilai rahasia dengan perintah ini (jangan mengarang sendiri):
 
 ```bash
 openssl rand -base64 32   # ADMIN_TOTP_KEY (harus persis format ini)
+openssl rand -base64 32   # WA_LINK_ENC_KEY (kunci terpisah, format sama)
 openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 ```
 
@@ -200,6 +201,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 | Variabel | Isi | Keterangan |
 |---|---|---|
 | `ADMIN_TOTP_KEY` | hasil `openssl rand -base64 32` | Kunci enkripsi secret 2FA admin. Tanpa ini server production menolak start. **Jangan diganti setelah ada admin yang setup 2FA** — secret lama tidak bisa dibuka lagi. |
+| `WA_LINK_ENC_KEY` | hasil `openssl rand -base64 32` (kunci terpisah dari `ADMIN_TOTP_KEY`) | Kunci AES-256-GCM untuk token tautan personal WA Blast yang disimpan terenkripsi. Tanpa ini server production menolak start. **Jangan diganti setelah ada blast bertautan personal** — token lama tidak bisa dibuka lagi. |
 | `WA_PROVIDER` | nama provider BSP | `stub` (default) hanya mencatat OTP ke log — **ditolak di production**. |
 | `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. |
 
@@ -232,7 +234,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `SESSION_COOKIE_NAME` | `__Host-sid` | Wajib berawalan `__Host-`; jangan diubah tanpa alasan. |
+| `SESSION_COOKIE_NAME` | `__Host-sid` | Wajib berawalan `__Host-` di staging/production — server menolak start tanpanya. **Perhatian:** salinan `.env.example` berisi `sid` (khusus development lokal); ubah jadi `__Host-sid` di file env server. |
 | `ADMIN_SESSION_TTL` | `8h` | Umur sesi admin/support (customer tetap 30 hari, dari kode). |
 | `LOG_LEVEL` | `info` | `debug` \| `info` \| `warn` \| `error`. |
 | `WA_BLAST_DAILY_TENANT_CAP` | `0` | Batas kirim WA Blast harian per tenant; `0` = jumlah kuota paket owner. |
@@ -259,15 +261,20 @@ DATABASE_URL_API=postgres://saas_api:<pass>@127.0.0.1:5432/saas_undangan?sslmode
 DATABASE_URL_WORKER=postgres://saas_worker:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 OTP_PEPPER=<hasil-openssl-rand-hex-32>
+SESSION_COOKIE_NAME=__Host-sid
 PUBLIC_BASE_URL=https://app.<domain>
 STORAGE_DRIVER=local
 ```
 
 Di `staging`, `WA_PROVIDER=stub` & `MAIL_PROVIDER=stub` **diizinkan**
-(OTP/email hanya tercatat di log sebagai awalan hash) dan
+(OTP/email hanya tercatat di log sebagai awalan hash),
 `ADMIN_TOTP_KEY` yang kosong akan diganti kunci ephemeral (2FA tidak
-bertahan restart). Begitu pindah ke `production`, ketiganya wajib nyata —
-server menolak start bila tidak.
+bertahan restart), dan `WA_LINK_ENC_KEY` yang kosong memakai kunci
+turunan konstanta dev (token tautan blast staging bisa dibuka siapa pun
+yang membaca repo — jangan pakai untuk data nyata). Begitu pindah ke
+`production`, keempatnya wajib nyata — server menolak start bila tidak.
+Satu yang wajib sejak staging: `SESSION_COOKIE_NAME=__Host-sid` (nilai
+`sid` dari `.env.example` hanya untuk development lokal).
 
 ---
 
@@ -515,7 +522,7 @@ di-restore dianggap tidak ada.
 
 | Gejala | Penyebab paling mungkin | Solusi |
 |---|---|---|
-| Server menolak start, log menyebut `ADMIN_TOTP_KEY` / `OTP_PEPPER` / `stub dilarang di production` | Pemeriksaan production bekerja sebagaimana mestinya | Isi variabel yang disebut di `/etc/saas-undangan/api.env` (lihat §4), atau turunkan `APP_ENV=staging` untuk uji. |
+| Server menolak start, log menyebut `ADMIN_TOTP_KEY` / `WA_LINK_ENC_KEY` / `SESSION_COOKIE_NAME` / `OTP_PEPPER` / `stub dilarang di production` | Pemeriksaan production bekerja sebagaimana mestinya | Isi variabel yang disebut di `/etc/saas-undangan/api.env` (lihat §4), atau turunkan `APP_ENV=staging` untuk uji. |
 | `connection refused` ke database / readyz gagal | PostgreSQL mati, atau DSN salah password/peran | `systemctl status postgresql`; uji `psql "<DSN>" -c 'select 1'` per peran; cek `journalctl -u saas-api`. |
 | Buat order balas **503 "pembayaran belum dikonfigurasi"** | `DUITKU_MERCHANT_CODE`/`DUITKU_API_KEY` kosong | Memang fail-closed. Isi kredensial (sandbox dulu) — `app/docs/duitku-activation.md`. |
 | Callback Duitku balas 503 | `DATABASE_URL_WORKER` kosong di env proses API | Isi DSN worker di `api.env`, restart `saas-api`. |
