@@ -25,6 +25,15 @@ app.platform.id {
 	}
 
 	# API + halaman undangan publik + media -> proses Go :8080.
+	# /healthz & /readyz WAJIB ikut diproksi: tanpa ini smoke test
+	# https://app.<domain>/healthz jatuh ke fallback SPA (index.html,
+	# HTTP 200) sehingga API mati pun terlihat sehat.
+	handle /healthz {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /readyz {
+		reverse_proxy 127.0.0.1:8080
+	}
 	handle /v1/* {
 		reverse_proxy 127.0.0.1:8080
 	}

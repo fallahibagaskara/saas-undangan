@@ -213,7 +213,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 | `DUITKU_API_KEY` | API key / merchantKey Duitku. Rahasia — hanya di env server. |
 | `DUITKU_BASE_URL` | Default sandbox `https://api-sandbox.duitku.com`; production `https://api-prod.duitku.com`. |
 | `DUITKU_CALLBACK_URL` | `https://app.<domain>/v1/payments/callback` |
-| `DUITKU_RETURN_URL` | `https://app.<domain>/dashboard/transaksi` |
+| `DUITKU_RETURN_URL` | `https://app.<domain>/paket` |
 
 > Kedua `DUITKU_MERCHANT_CODE` + `DUITKU_API_KEY` harus diisi bersamaan
 > atau keduanya kosong. Kosong = pembayaran nonaktif secara aman:

@@ -91,7 +91,7 @@ CF_API_TOKEN=... CF_ZONE_ID=...     # purge cache Cloudflare
 PUBLIC_BASE_URL=https://app.<domain>
 DUITKU_MERCHANT_CODE=... DUITKU_API_KEY=...   # sandbox dulu
 DUITKU_CALLBACK_URL=https://app.<domain>/v1/payments/callback
-DUITKU_RETURN_URL=https://app.<domain>/dashboard/transaksi
+DUITKU_RETURN_URL=https://app.<domain>/paket
 ```
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
@@ -145,7 +145,7 @@ memakai URL hash (`/#/...`): rute seperti `/acara` dan `/design/<id>`
 adalah path server sungguhan. Karena itu blok fallback SPA di Caddyfile
 (`try_files {path} /index.html` pada handle terakhir) bersifat **wajib** —
 tanpanya refresh/deep-link ke rute dashboard akan 404. Urutan blok
-`handle` juga wajib dipertahankan: `/v1/*`, `/i/*`, `/media/*` diproksi
+`handle` juga wajib dipertahankan: `/healthz`, `/readyz`, `/v1/*`, `/i/*`, `/media/*` diproksi
 ke Go **lebih dulu**, baru sisanya jatuh ke fallback SPA, agar undangan
 publik dan API tidak tertelan fallback. Caddyfile di repo sudah berpola
 begitu; cukup jalankan `caddy validate` di VPS (biner Caddy tidak tersedia

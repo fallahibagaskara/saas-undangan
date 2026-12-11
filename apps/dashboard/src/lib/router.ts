@@ -3,7 +3,7 @@
 // history.pushState, tombol back/forward ditangani lewat popstate. Refresh /
 // deep-link ke rute mana pun aman karena server (Vite dev/preview dan Caddy
 // di produksi) menyajikan index.html sebagai fallback SPA — KECUALI awalan
-// /v1/*, /media/*, /i/* yang selalu diproksi ke API Go lebih dulu.
+// /healthz, /readyz, /v1/*, /media/*, /i/* yang selalu diproksi ke API Go lebih dulu.
 //
 // Permukaan API sengaja meniru svelte-spa-router (store `location` &
 // `querystring`, fungsi `push`/`replace`, action `link`, helper `wrap`)

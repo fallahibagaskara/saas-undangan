@@ -26,7 +26,7 @@ DUITKU_API_KEY=<dari Secure Vault>    # JANGAN commit
 DUITKU_BASE_URL=https://api-sandbox.duitku.com   # sandbox
 # DUITKU_BASE_URL=https://api-prod.duitku.com    # produksi (ganti saat naik)
 DUITKU_CALLBACK_URL=https://app.platform.id/v1/payments/callback
-DUITKU_RETURN_URL=https://app.platform.id/dashboard/transaksi
+DUITKU_RETURN_URL=https://app.platform.id/paket
 DATABASE_URL_WORKER=postgres://saas_worker:...@.../saas_undangan?sslmode=disable
 ```
 
