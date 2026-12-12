@@ -83,13 +83,13 @@ DATABASE_URL_API=postgres://saas_api:<pass>@127.0.0.1:5432/saas_undangan?sslmode
 DATABASE_URL_WORKER=postgres://saas_worker:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 OTP_PEPPER=<acak-min-32-karakter>
-ADMIN_TOTP_KEY=<base64-32-byte>     # openssl rand -base64 32
-WA_LINK_ENC_KEY=<base64-32-byte>    # openssl rand -base64 32 (kunci terpisah)
-SESSION_COOKIE_NAME=__Host-sid      # salinan .env.example berisi "sid" (dev saja) — WAJIB diganti
+ADMIN_TOTP_KEY=<base64-32-byte>
+WA_LINK_ENC_KEY=<base64-32-byte>
+SESSION_COOKIE_NAME=__Host-sid
 ADMIN_SESSION_TTL=8h
-WA_PROVIDER=stub                    # GANTI ke BSP setelah aktivasi; stub DITOLAK di production
-MAIL_PROVIDER=stub                  # GANTI ke provider nyata; stub DITOLAK di production
-STORAGE_DRIVER=r2                   # local hanya untuk dev
+WA_PROVIDER=stub
+MAIL_PROVIDER=stub
+STORAGE_DRIVER=r2
 R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=...
 CF_API_TOKEN=... CF_ZONE_ID=...     # purge cache Cloudflare
 PUBLIC_BASE_URL=https://app.<domain>
@@ -97,6 +97,15 @@ DUITKU_MERCHANT_CODE=... DUITKU_API_KEY=...   # sandbox dulu
 DUITKU_CALLBACK_URL=https://app.<domain>/v1/payments/callback
 DUITKU_RETURN_URL=https://app.<domain>/paket
 ```
+
+Catatan format file ini (dibaca systemd `EnvironmentFile=`): **jangan tulis
+komentar sebaris di belakang nilai** — systemd tidak mengenalnya, komentar
+ikut jadi bagian nilai (mis. `APP_ENV=production # ...` membuat APP_ENV
+tidak persis `production` dan cek production terlewati). Komentar selalu
+di baris sendiri. Kunci dibuat dengan `openssl rand -base64 32` (dua kunci
+terpisah); `SESSION_COOKIE_NAME` wajib diganti dari `sid` bawaan
+`.env.example`; `WA_PROVIDER`/`MAIL_PROVIDER` stub ditolak di production
+(ganti provider nyata saat aktivasi); `STORAGE_DRIVER=local` hanya dev.
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
 `ADMIN_TOTP_KEY` kosong/tidak valid, `WA_LINK_ENC_KEY` kosong/tidak valid,
@@ -132,9 +141,13 @@ systemctl enable --now saas-api saas-worker
 systemctl status saas-api saas-worker
 ```
 
-Catatan: `saas-worker.service` meng-override `APP_MODE=worker` lewat
-`Environment=` (file env dipakai bersama API). Worker WAJIB jalan — tanpa
-worker, job River (rekonsiliasi Duitku, wa_send, media_sweep) tidak diproses.
+Catatan: mode tiap unit dipaksa di `ExecStart` (`/usr/bin/env APP_MODE=...`),
+BUKAN lewat `Environment=` — systemd menetapkan `EnvironmentFile=` menimpa
+`Environment=`, jadi `Environment=APP_MODE=worker` akan kalah dari
+`APP_MODE=api` di file env bersama dan unit worker jalan sebagai API kedua
+(crash-loop port :8080), worker River tidak pernah hidup. Worker WAJIB
+jalan — tanpa worker, job River (rekonsiliasi Duitku, wa_send, media_sweep)
+tidak diproses.
 
 ## 7. Caddy (TLS otomatis)
 

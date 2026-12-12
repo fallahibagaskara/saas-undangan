@@ -15,10 +15,13 @@ User=saas
 Group=saas
 WorkingDirectory=/opt/saas-undangan
 EnvironmentFile=/etc/saas-undangan/api.env
-# APP_MODE=worker dibaca dari api.env (override di bawah bila file env
-# dipakai bersama API — pastikan APP_MODE=worker untuk unit ini).
-Environment=APP_MODE=worker
-ExecStart=/opt/saas-undangan/bin/server
+# APP_MODE WAJIB dipaksa di ExecStart, BUKAN lewat Environment=:
+# systemd.exec menetapkan EnvironmentFile= MENIMPA Environment= (urutan
+# baris tidak berpengaruh), jadi Environment=APP_MODE=worker akan kalah
+# dari APP_MODE=api di api.env bersama — unit ini lalu jalan sebagai API
+# kedua (crash-loop "address already in use" di :8080) dan worker River
+# tidak pernah hidup. Penugasan lewat /usr/bin/env menimpa env warisan.
+ExecStart=/usr/bin/env APP_MODE=worker /opt/saas-undangan/bin/server
 Restart=on-failure
 RestartSec=5
 MemoryMax=512M

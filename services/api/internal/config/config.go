@@ -127,6 +127,16 @@ func Load() (Config, error) {
 	default:
 		return c, fmt.Errorf("APP_MODE tidak dikenal: %q (api|worker|migrate)", c.Mode)
 	}
+	// APP_ENV wajib persis salah satu dari tiga nilai ini. Tanpa validasi,
+	// nilai kotor (mis. "production # catatan" dari komentar sebaris di
+	// file env systemd, yang tidak mengenal komentar sebaris) tidak sama
+	// dengan "production" sehingga SELURUH cek production di bawah
+	// terlewati diam-diam — fail-open. Tolak keras di sini.
+	switch c.Env {
+	case "development", "staging", "production":
+	default:
+		return c, fmt.Errorf("APP_ENV tidak dikenal: %q (development|staging|production) — periksa komentar sebaris di file env", c.Env)
+	}
 	// Prefiks __Host- wajib di SEMUA env kecuali development. Pengecualian
 	// dev: di http:// polos (lokal), browser — Safari terutama — menolak
 	// cookie Secure, dan prefiks __Host- sendiri mensyaratkan Secure, jadi

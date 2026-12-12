@@ -169,6 +169,15 @@ membaca file `.env` sendiri — di production file env dimuat oleh systemd).
 Sumber kebenaran daftar variabel: `app/services/api/.env.example` (sudah
 diaudit terhadap `internal/config/config.go`).
 
+> **Format file env di server:** file ini dibaca systemd
+> (`EnvironmentFile=`), yang **tidak mengenal komentar sebaris** —
+> `APP_ENV=production # catatan` membuat nilainya ikut berisi komentar,
+> sehingga tidak lagi persis `production` dan pemeriksaan keamanan
+> production bisa terlewati diam-diam (server sekarang menolak `APP_ENV`
+> di luar `development|staging|production`, jadi kesalahan ini gagal
+> keras saat start). Tulis komentar selalu di baris sendiri, jangan di
+> belakang nilai.
+
 ```bash
 sudo cp /opt/saas-undangan/src/app/services/api/.env.example /etc/saas-undangan/api.env
 sudo chmod 600 /etc/saas-undangan/api.env
@@ -190,7 +199,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 
 | Variabel | Isi | Keterangan |
 |---|---|---|
-| `APP_MODE` | `api` | Mode proses. Unit worker menimpanya jadi `worker`; migrasi dijalankan manual dengan `migrate`. |
+| `APP_MODE` | `api` | Mode proses. Di server mode dipaksa oleh unit systemd masing-masing (`api`/`worker` di `ExecStart`), jadi nilai di file ini tidak menentukan mode unit; migrasi dijalankan manual dengan `migrate`. |
 | `APP_ENV` | `staging` / `production` | `production` menyalakan semua pemeriksaan keamanan (server **menolak start** bila syarat tak terpenuhi). Pakai `staging` untuk uji pertama. |
 | `HTTP_ADDR` | `:8080` | Alamat dengar API. Caddy meneruskan ke sini. |
 | `DATABASE_URL_API` | `postgres://saas_api:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable` | DSN peran API. |
@@ -345,8 +354,12 @@ curl -s http://127.0.0.1:8080/healthz   # {"status":"ok"}
 curl -s http://127.0.0.1:8080/readyz    # {"status":"ready"}
 ```
 
-Kedua unit membaca env yang sama (`/etc/saas-undangan/api.env`); unit
-worker menimpa `APP_MODE=worker` sendiri. Restart setelah ubah env:
+Kedua unit membaca env yang sama (`/etc/saas-undangan/api.env`), tetapi
+mode masing-masing dipaksa di `ExecStart` unit (`APP_MODE=api` /
+`APP_MODE=worker`) — bukan lewat `Environment=`, karena systemd
+menetapkan `EnvironmentFile=` menimpa `Environment=`, sehingga cara lama
+membuat unit worker diam-diam jalan sebagai API kedua. Restart setelah
+ubah env:
 
 ```bash
 sudo systemctl restart saas-api saas-worker
@@ -542,6 +555,7 @@ di-restore dianggap tidak ada.
 | `permission denied` menulis `/opt/saas-undangan/data` | Kepemilikan folder berubah (mis. build sebagai root) | `sudo chown -R saas:saas /opt/saas-undangan`. |
 | Login beruntun kena 429 saat pengujian | Rate limit auth (1 req/6 dtk, burst 5) bekerja | Tunggu beberapa detik; untuk uji otomatis saja naikkan `RATE_LIMIT_AUTH_*`. |
 | Port 8080 sudah dipakai | Ada proses lain di `:8080` | `sudo ss -ltnp \| grep 8080`; ganti `HTTP_ADDR` atau matikan prosesnya. |
+| `saas-worker` crash-loop `address already in use`, atau log menyebut `APP_ENV tidak dikenal` | Unit worker lama (mode lewat `Environment=`, kalah dari file env) jalan sebagai API kedua; atau ada komentar sebaris di belakang nilai `api.env` | Ambil unit terbaru dari repo (`ExecStart` memaksa `APP_MODE`), `daemon-reload`, restart; hapus komentar sebaris di `api.env` (komentar di baris sendiri). |
 
 ---
 

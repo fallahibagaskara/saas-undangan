@@ -115,3 +115,17 @@ func TestLoadProductionHostPrefixSecure(t *testing.T) {
 		t.Fatal("cookie sesi production WAJIB Secure")
 	}
 }
+
+// APP_ENV kotor (mis. komentar sebaris systemd yang ikut jadi nilai)
+// harus DITOLAK keras — bukan diam-diam dianggap bukan-production.
+func TestLoadUnknownEnvRejected(t *testing.T) {
+	for _, env := range []string{"production # catatan", "prod", "Production"} {
+		setBaseEnv(t, env, "__Host-sid")
+		t.Setenv("ADMIN_TOTP_KEY", "")
+		if _, err := Load(); err == nil {
+			t.Fatalf("APP_ENV %q harus DITOLAK", env)
+		} else if !strings.Contains(err.Error(), "APP_ENV") {
+			t.Fatalf("APP_ENV %q: error harus menyebut APP_ENV, dapat: %v", env, err)
+		}
+	}
+}

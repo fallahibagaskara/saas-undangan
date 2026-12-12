@@ -15,8 +15,10 @@ User=saas
 Group=saas
 WorkingDirectory=/opt/saas-undangan
 EnvironmentFile=/etc/saas-undangan/api.env
-ExecStart=/opt/saas-undangan/bin/server
-# APP_MODE=api, APP_ENV=production, HTTP_ADDR=:8080 dibaca dari api.env.
+# APP_MODE dipaksa di ExecStart (sama seperti unit worker): Environment=
+# kalah dari EnvironmentFile=, jadi mode tidak boleh bergantung pada isi
+# api.env. APP_ENV/HTTP_ADDR tetap dibaca dari api.env.
+ExecStart=/usr/bin/env APP_MODE=api /opt/saas-undangan/bin/server
 Restart=on-failure
 RestartSec=5
 # Batas sumber daya: API tidak boleh memakan seluruh VPS bila ada lonjakan.
