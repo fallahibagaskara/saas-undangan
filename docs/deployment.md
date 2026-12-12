@@ -41,8 +41,12 @@ chmod 700 /etc/saas-undangan
 
 ```sql
 -- Sebagai postgres (sudo -u postgres psql):
-CREATE DATABASE saas_undangan;
 CREATE ROLE saas_migrate LOGIN PASSWORD '<acak-kuat>';
+-- Database WAJIB dimiliki saas_migrate: migrasi pertama membuat ekstensi
+-- pgcrypto + tabel di skema public; PostgreSQL 15+ menolak keduanya untuk
+-- peran bukan pemilik database (permission denied 42501) — terbukti uji
+-- lokal 2026-12-12 mengikuti panduan ini apa adanya.
+CREATE DATABASE saas_undangan OWNER saas_migrate;
 CREATE ROLE saas_api LOGIN PASSWORD '<acak-kuat>';
 CREATE ROLE saas_worker LOGIN PASSWORD '<acak-kuat>';
 -- Peran backup (baca-penuh + BYPASSRLS — untuk pg_dump harian):

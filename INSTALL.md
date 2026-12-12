@@ -145,8 +145,11 @@ Lalu buat database + peran:
 
 ```bash
 sudo -u postgres psql <<'SQL'
-CREATE DATABASE saas_undangan;
 CREATE ROLE saas_migrate LOGIN PASSWORD '<password-migrate>';
+-- Database WAJIB dimiliki saas_migrate: migrasi pertama membuat ekstensi
+-- pgcrypto + tabel di skema public, dan PostgreSQL 15+ menolak keduanya
+-- untuk peran bukan pemilik database (permission denied 42501).
+CREATE DATABASE saas_undangan OWNER saas_migrate;
 CREATE ROLE saas_api     LOGIN PASSWORD '<password-api>';
 CREATE ROLE saas_worker  LOGIN PASSWORD '<password-worker>';
 CREATE ROLE saas_backup  LOGIN PASSWORD '<password-backup>';
