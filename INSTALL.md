@@ -110,7 +110,12 @@ sudo useradd -m -s /bin/bash saas
 sudo mkdir -p /opt/saas-undangan/bin /opt/saas-undangan/data /opt/saas-undangan/scripts \
   /opt/saas-undangan/dashboard /etc/saas-undangan /var/backups/saas-undangan
 sudo chown -R saas:saas /opt/saas-undangan /var/backups/saas-undangan
-sudo chmod 700 /etc/saas-undangan
+# Folder env: grup saas boleh masuk (750), user lain tidak sama sekali.
+# 700 milik root akan mengunci migrasi manual (§5.4) yang jalan sebagai
+# user saas dan harus membaca api.env — systemd sendiri membaca
+# EnvironmentFile sebagai root, jadi unit tidak terpengaruh.
+sudo chown root:saas /etc/saas-undangan
+sudo chmod 750 /etc/saas-undangan
 ```
 
 ---
@@ -180,7 +185,9 @@ diaudit terhadap `internal/config/config.go`).
 
 ```bash
 sudo cp /opt/saas-undangan/src/app/services/api/.env.example /etc/saas-undangan/api.env
-sudo chmod 600 /etc/saas-undangan/api.env
+# 640 root:saas (bukan 600): user saas harus bisa membaca file ini saat
+# migrasi manual (§5.4/§11.1); user lain tetap tidak bisa membaca.
+sudo chmod 640 /etc/saas-undangan/api.env
 sudo chown root:saas /etc/saas-undangan/api.env
 sudo nano /etc/saas-undangan/api.env
 ```
@@ -319,8 +326,13 @@ npm run build   # hasil di folder build/
 ### 5.4 Migrasi database
 
 ```bash
-set -a; . /etc/saas-undangan/api.env; set +a
-APP_MODE=migrate /opt/saas-undangan/bin/server
+# Migrasi jalan sebagai user saas (satu-satunya non-root yang boleh
+# membaca api.env — folder 750 + file 640 root:saas, lihat §1.6/§4).
+# JANGAN source api.env sebagai user sudo biasa: izinnya ditolak
+# (Permission denied), shell tetap lanjut tanpa env, dan migrasi
+# berjalan tanpa DSN lalu gagal konek ke database default.
+sudo -u saas bash -c 'set -a; . /etc/saas-undangan/api.env; set +a; \
+  APP_MODE=migrate exec /opt/saas-undangan/bin/server'
 ```
 
 Berhasil bila log menunjukkan migrasi sampai versi terakhir (21 saat panduan ini ditulis) dan proses keluar
@@ -501,8 +513,13 @@ cp /opt/saas-undangan/bin/server /opt/saas-undangan/bin/server.prev   # simpan b
 cd services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
 cd ../../apps/dashboard && npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/
 
-set -a; . /etc/saas-undangan/api.env; set +a
-APP_MODE=migrate /opt/saas-undangan/bin/server        # migrasi baru (bila ada)
+# Migrasi jalan sebagai user saas (satu-satunya non-root yang boleh
+# membaca api.env — folder 750 + file 640 root:saas, lihat §1.6/§4).
+# JANGAN source api.env sebagai user sudo biasa: izinnya ditolak
+# (Permission denied), shell tetap lanjut tanpa env, dan migrasi
+# berjalan tanpa DSN lalu gagal konek ke database default.
+sudo -u saas bash -c 'set -a; . /etc/saas-undangan/api.env; set +a; \
+  APP_MODE=migrate exec /opt/saas-undangan/bin/server'
 
 sudo systemctl restart saas-api saas-worker
 curl -s http://127.0.0.1:8080/readyz                  # pastikan "ready"
@@ -555,6 +572,7 @@ di-restore dianggap tidak ada.
 | `permission denied` menulis `/opt/saas-undangan/data` | Kepemilikan folder berubah (mis. build sebagai root) | `sudo chown -R saas:saas /opt/saas-undangan`. |
 | Login beruntun kena 429 saat pengujian | Rate limit auth (1 req/6 dtk, burst 5) bekerja | Tunggu beberapa detik; untuk uji otomatis saja naikkan `RATE_LIMIT_AUTH_*`. |
 | Port 8080 sudah dipakai | Ada proses lain di `:8080` | `sudo ss -ltnp \| grep 8080`; ganti `HTTP_ADDR` atau matikan prosesnya. |
+| `Permission denied` saat `. /etc/saas-undangan/api.env`, lalu migrasi gagal konek | api.env disource sebagai user sudo biasa; folder env 750 + file 640 `root:saas` hanya mengizinkan root & user saas | Jalankan migrasi sebagai saas: `sudo -u saas bash -c 'set -a; . /etc/saas-undangan/api.env; set +a; APP_MODE=migrate exec /opt/saas-undangan/bin/server'` (§5.4). |
 | `saas-worker` crash-loop `address already in use`, atau log menyebut `APP_ENV tidak dikenal` | Unit worker lama (mode lewat `Environment=`, kalah dari file env) jalan sebagai API kedua; atau ada komentar sebaris di belakang nilai `api.env` | Ambil unit terbaru dari repo (`ExecStart` memaksa `APP_MODE`), `daemon-reload`, restart; hapus komentar sebaris di `api.env` (komentar di baris sendiri). |
 
 ---

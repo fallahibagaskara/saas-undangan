@@ -34,7 +34,11 @@ ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
 mkdir -p /opt/saas-undangan/bin /opt/saas-undangan/data /opt/saas-undangan/scripts \
   /opt/saas-undangan/dashboard /etc/saas-undangan /var/backups/saas-undangan
 chown -R saas:saas /opt/saas-undangan /var/backups/saas-undangan
-chmod 700 /etc/saas-undangan
+# 750 root:saas (bukan 700 root): migrasi manual jalan sebagai user saas
+# dan harus bisa membaca api.env; systemd membaca EnvironmentFile
+# sebagai root sehingga unit tidak terpengaruh.
+chown root:saas /etc/saas-undangan
+chmod 750 /etc/saas-undangan
 ```
 
 ## 2. PostgreSQL 16 + tiga peran
@@ -71,9 +75,11 @@ cp -r dist/* /opt/saas-undangan/dashboard/
 chown -R saas:saas /opt/saas-undangan
 ```
 
-## 4. File env — `/etc/saas-undangan/api.env` (0600, root:saas)
+## 4. File env — `/etc/saas-undangan/api.env` (0640, root:saas)
 
-Salin dari `services/api/.env.example` lalu isi. Yang wajib di production:
+Salin dari `services/api/.env.example` lalu isi, lalu `chown root:saas` +
+`chmod 640` (bukan 600 — user saas harus bisa membacanya saat migrasi
+manual; user lain tetap terkunci). Yang wajib di production:
 
 ```
 APP_MODE=api
