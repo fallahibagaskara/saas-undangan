@@ -131,10 +131,16 @@ peran yang sama dengan pool API.
 ## 5. Migrasi
 
 ```bash
-# Sekali saja (dan setiap rilis yang membawa migrasi baru):
-APP_MODE=migrate APP_ENV=production \
-  DATABASE_URL_MIGRATE=postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable \
-  /opt/saas-undangan/bin/server
+# Sekali saja (dan setiap rilis yang membawa migrasi baru).
+# WAJIB source api.env PENUH sebagai user saas (sama seperti INSTALL.md
+# §5.4) — JANGAN jalankan dengan hanya APP_MODE/APP_ENV/DSN: config.Load
+# memvalidasi syarat production untuk SEMUA mode termasuk migrate, jadi
+# perintah tiga-variabel itu mati sebelum menyentuh database dengan
+# "ADMIN_TOTP_KEY wajib diisi di production" (lalu beruntun OTP_PEPPER,
+# WA_LINK_ENC_KEY, WA_PROVIDER/MAIL_PROVIDER stub). User saas adalah
+# satu-satunya non-root yang boleh membaca api.env (750 + 640 root:saas).
+sudo -u saas bash -c 'set -a; . /etc/saas-undangan/api.env; set +a; \
+  APP_MODE=migrate exec /opt/saas-undangan/bin/server'
 # Lalu beri akses baca-penuh ke peran backup (sekali setelah migrasi
 # pertama). WAJIB dua-duanya: pg_read_all_data (SELECT semua
 # tabel/view/sequence, termasuk dari migrasi berikutnya) + BYPASSRLS.
