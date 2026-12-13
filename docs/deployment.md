@@ -70,6 +70,10 @@ Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
 ## 3. Build
 
 ```bash
+# Sebagai root (blok ini mengasumsikan root, lalu chown di akhir), ATAU
+# sebagai user saas pemilik /opt/saas-undangan. JANGAN sebagai user sudo
+# biasa tanpa sudo: /opt/saas-undangan + repo milik saas, jadi go build,
+# npm ci, dan cp dist/* semuanya Permission denied (lihat INSTALL.md §5).
 # Go (di VPS atau di mesin build lalu salin binary):
 cd app/services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
 # Dashboard (Vite):

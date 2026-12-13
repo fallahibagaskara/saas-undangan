@@ -310,28 +310,36 @@ Satu yang wajib sejak staging: `SESSION_COOKIE_NAME=__Host-sid` (nilai
 
 ## 5. Build & migrasi
 
+> **Semua build di bab ini jalan sebagai user `saas`, bukan user sudo
+> biasa.** Sejak §1.6 seluruh `/opt/saas-undangan` dimiliki `saas` dan
+> repo di §2 di-clone sebagai `saas`, jadi user sudo biasa tidak bisa
+> menulis ke mana pun yang dibutuhkan build: binary ke
+> `/opt/saas-undangan/bin/`, `node_modules/` di dalam repo, dan hasil
+> dashboard ke `/opt/saas-undangan/dashboard/` — semuanya
+> `Permission denied`. Opsi `-H` membuat cache Go/npm masuk ke home
+> `saas` (bukan home user sudo), dan `PATH` Go disebut eksplisit
+> karena §1.3 hanya menambahkannya ke `~/.profile` user sudo.
+
 ### 5.1 Build backend (satu binary untuk tiga mode)
 
 ```bash
-cd /opt/saas-undangan/src/app/services/api
-go build -o /opt/saas-undangan/bin/server ./cmd/server
+sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
+  cd /opt/saas-undangan/src/app/services/api && \
+  go build -o /opt/saas-undangan/bin/server ./cmd/server'
 ```
 
 ### 5.2 Build dashboard
 
 ```bash
-cd /opt/saas-undangan/src/app/apps/dashboard
-npm ci
-npm run build
-cp -r dist/* /opt/saas-undangan/dashboard/
+sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app/apps/dashboard && \
+  npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/'
 ```
 
 ### 5.3 Build landing (untuk Cloudflare Pages — lihat langkah 7.3)
 
 ```bash
-cd /opt/saas-undangan/src/app/apps/landing
-npm ci
-npm run build   # hasil di folder build/
+sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app/apps/landing && \
+  npm ci && npm run build'   # hasil di folder build/
 ```
 
 ### 5.4 Migrasi database
@@ -518,11 +526,15 @@ Lalu uji manual lewat browser:
 ### 11.1 Update ke versi terbaru
 
 ```bash
-cd /opt/saas-undangan/src/app && git pull
-cp /opt/saas-undangan/bin/server /opt/saas-undangan/bin/server.prev   # simpan binary lama
-
-cd services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
-cd ../../apps/dashboard && npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/
+# Semua sebagai user saas (pemilik /opt/saas-undangan + repo, lihat §5):
+# sebagai user sudo biasa, git menolak repo milik user lain
+# ("detected dubious ownership") dan build/salin kena Permission denied.
+sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
+  cd /opt/saas-undangan/src/app && git pull && \
+  cp /opt/saas-undangan/bin/server /opt/saas-undangan/bin/server.prev && \
+  cd services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server && \
+  cd ../../apps/dashboard && npm ci && npm run build && \
+  cp -r dist/* /opt/saas-undangan/dashboard/'
 
 # Migrasi jalan sebagai user saas (satu-satunya non-root yang boleh
 # membaca api.env — folder 750 + file 640 root:saas, lihat §1.6/§4).
@@ -543,11 +555,12 @@ Landing: build ulang `apps/landing` lalu upload ulang ke Cloudflare Pages.
 **Kode saja** (paling sering cukup):
 
 ```bash
-cp /opt/saas-undangan/bin/server.prev /opt/saas-undangan/bin/server
+sudo -u saas cp /opt/saas-undangan/bin/server.prev /opt/saas-undangan/bin/server
 sudo systemctl restart saas-api saas-worker
-# atau dari git:
-cd /opt/saas-undangan/src/app && git log --oneline -5   # cari commit sebelumnya
-git checkout <commit-sebelumnya> -- .                 # lalu build ulang (11.1)
+# atau dari git (sebagai saas, pemilik repo):
+sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app && git log --oneline -5'
+sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app && \
+  git checkout <commit-sebelumnya> -- .'   # lalu build ulang (11.1)
 ```
 
 **Database:** migrasi goose bisa diturunkan per versi, tapi **baca dulu
@@ -585,6 +598,7 @@ di-restore dianggap tidak ada.
 | Login beruntun kena 429 saat pengujian | Rate limit auth (1 req/6 dtk, burst 5) bekerja | Tunggu beberapa detik; untuk uji otomatis saja naikkan `RATE_LIMIT_AUTH_*`. |
 | Port 8080 sudah dipakai | Ada proses lain di `:8080` | `sudo ss -ltnp \| grep 8080`; ganti `HTTP_ADDR` atau matikan prosesnya. |
 | `Permission denied` saat `. /etc/saas-undangan/api.env`, lalu migrasi gagal konek | api.env disource sebagai user sudo biasa; folder env 750 + file 640 `root:saas` hanya mengizinkan root & user saas | Jalankan migrasi sebagai saas: `sudo -u saas bash -c 'set -a; . /etc/saas-undangan/api.env; set +a; APP_MODE=migrate exec /opt/saas-undangan/bin/server'` (§5.4). |
+| `Permission denied` saat `go build`/`npm ci`/`cp -r dist/*`, atau `git pull` menolak `detected dubious ownership` | Build/update dijalankan sebagai user sudo biasa, padahal `/opt/saas-undangan` + repo dimiliki user `saas` (§1.6/§2) | Jalankan build, `git pull`, dan salin hasil sebagai `saas`: `sudo -H -u saas bash -c '...'` (§5/§11.1). |
 | `saas-worker` crash-loop `address already in use`, atau log menyebut `APP_ENV tidak dikenal` | Unit worker lama (mode lewat `Environment=`, kalah dari file env) jalan sebagai API kedua; atau ada komentar sebaris di belakang nilai `api.env` | Ambil unit terbaru dari repo (`ExecStart` memaksa `APP_MODE`), `daemon-reload`, restart; hapus komentar sebaris di `api.env` (komentar di baris sendiri). |
 
 ---
