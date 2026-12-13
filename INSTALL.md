@@ -143,8 +143,19 @@ satu peran khusus backup.
 Buat password acak untuk tiap peran dan **simpan di password manager**:
 
 ```bash
-openssl rand -base64 24   # jalankan 4x, catat untuk migrate/api/worker/backup
+openssl rand -hex 24   # jalankan 4x, catat untuk migrate/api/worker/backup
 ```
+
+> **Pakai `-hex`, jangan `-base64`, untuk password database.** Password
+> ini ditempel mentah ke DSN berbentuk URL
+> (`postgres://saas_api:<pass>@127.0.0.1:5432/...`), dan hasil base64
+> bisa mengandung karakter `/` yang di dalam URL berarti awal path —
+> DSN-nya langsung rusak dan server gagal start dengan error
+> menyesatkan `invalid port` (terbukti di parser pgx). Peluangnya
+> besar: ±40% per password, jadi dari 4 password hampir pasti ada yang
+> kena. Hasil `-hex` (48 karakter 0-9a-f) selalu aman di URL. Bila
+> password dari password manager mengandung `/`, `@`, `:`, `?`, atau
+> `#`, password itu wajib di-percent-encode dulu sebelum masuk DSN.
 
 Lalu buat database + peran:
 
@@ -562,6 +573,7 @@ di-restore dianggap tidak ada.
 |---|---|---|
 | Server menolak start, log menyebut `ADMIN_TOTP_KEY` / `WA_LINK_ENC_KEY` / `SESSION_COOKIE_NAME` / `OTP_PEPPER` / `stub dilarang di production` | Pemeriksaan production bekerja sebagaimana mestinya | Isi variabel yang disebut di `/etc/saas-undangan/api.env` (lihat §4), atau turunkan `APP_ENV=staging` untuk uji. |
 | `connection refused` ke database / readyz gagal | PostgreSQL mati, atau DSN salah password/peran | `systemctl status postgresql`; uji `psql "<DSN>" -c 'select 1'` per peran; cek `journalctl -u saas-api`. |
+| Server gagal start, log menyebut `cannot parse ... invalid port` padahal port DSN benar | Password database mengandung `/` (mis. hasil `openssl rand -base64`) yang ditempel mentah ke DSN URL — `/` memotong URL sebelum host | Ganti password peran itu dengan hasil `openssl rand -hex 24` (di database + `api.env`/`backup.env`), atau percent-encode passwordnya di DSN (§3). |
 | Buat order balas **503 "pembayaran belum dikonfigurasi"** | `DUITKU_MERCHANT_CODE`/`DUITKU_API_KEY` kosong | Memang fail-closed. Isi kredensial (sandbox dulu) — `app/docs/duitku-activation.md`. |
 | Callback Duitku balas 503 | `DATABASE_URL_WORKER` kosong di env proses API | Isi DSN worker di `api.env`, restart `saas-api`. |
 | Caddy balas 502 | Proses Go mati / belum jalan | `systemctl status saas-api`; `journalctl -u saas-api -n 50`. |

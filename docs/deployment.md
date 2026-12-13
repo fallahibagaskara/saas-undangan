@@ -57,6 +57,11 @@ CREATE ROLE saas_worker LOGIN PASSWORD '<acak-kuat>';
 CREATE ROLE saas_backup LOGIN PASSWORD '<acak-kuat>';
 -- saas_migrate adalah pemilik skema (menjalankan migrasi goose).
 -- Password JANGAN ditulis di dokumen — simpan di password manager owner.
+-- Buat password dengan `openssl rand -hex 24`, BUKAN `-base64`: password
+-- ditempel mentah ke DSN URL (postgres://user:<pass>@host/...), dan '/'
+-- dari base64 memotong URL sehingga pgx gagal parse ("invalid port")
+-- — ±40% peluang per password. Password non-hex yang mengandung
+-- / @ : ? # wajib di-percent-encode sebelum masuk DSN.
 ```
 
 Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
