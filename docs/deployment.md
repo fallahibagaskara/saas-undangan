@@ -67,17 +67,24 @@ CREATE ROLE saas_backup LOGIN PASSWORD '<acak-kuat>';
 Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
 `saas_backup` diberi `pg_read_all_data` + `BYPASSRLS` setelah migrasi pertama jalan (lihat §5; SELECT saja gagal di tabel ber-RLS).
 
-## 3. Build
+## 3. Ambil kode + build
 
 ```bash
+# Clone dulu (langkah ini dulu hilang dari panduan ini — semua path
+# relatif app/... di bawahnya mengasumsikan folder yang tidak pernah
+# dibuat, dan cd kedua di blok build lama pasti gagal karena cd pertama
+# sudah pindah ke app/services/api). Root repo GitHub adalah folder app/
+# itu sendiri; taruh clone persis seperti INSTALL.md §2:
+sudo -u saas git clone <url-repo-github> /opt/saas-undangan/src/app
 # Sebagai root (blok ini mengasumsikan root, lalu chown di akhir), ATAU
 # sebagai user saas pemilik /opt/saas-undangan. JANGAN sebagai user sudo
 # biasa tanpa sudo: /opt/saas-undangan + repo milik saas, jadi go build,
 # npm ci, dan cp dist/* semuanya Permission denied (lihat INSTALL.md §5).
+# Semua path di bawah ABSOLUT — aman dijalankan dari direktori mana pun.
 # Go (di VPS atau di mesin build lalu salin binary):
-cd app/services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
+cd /opt/saas-undangan/src/app/services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
 # Dashboard (Vite):
-cd app/apps/dashboard && npm ci && npm run build
+cd /opt/saas-undangan/src/app/apps/dashboard && npm ci && npm run build
 cp -r dist/* /opt/saas-undangan/dashboard/
 # Landing (SvelteKit) TIDAK dibangun di VPS — deploy ke Cloudflare Pages
 # (lihat apps/landing/README.md). Apex domain diarahkan ke Pages.
@@ -154,8 +161,8 @@ sudo -u postgres psql -d saas_undangan -c \
 ## 6. systemd — API + worker
 
 ```bash
-cp app/infra/systemd/saas-api.service app/infra/systemd/saas-worker.service /etc/systemd/system/
-cp app/infra/scripts/backup-postgres.sh /opt/saas-undangan/scripts/
+cp /opt/saas-undangan/src/app/infra/systemd/saas-api.service /opt/saas-undangan/src/app/infra/systemd/saas-worker.service /etc/systemd/system/
+cp /opt/saas-undangan/src/app/infra/scripts/backup-postgres.sh /opt/saas-undangan/scripts/
 chmod +x /opt/saas-undangan/scripts/backup-postgres.sh
 systemctl daemon-reload
 systemctl enable --now saas-api saas-worker
@@ -177,7 +184,7 @@ apt install -y debian-keyring debian-archive-keyring apt-transport-https
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
 apt update && apt install -y caddy
-cp app/infra/caddy/Caddyfile /etc/caddy/Caddyfile
+cp /opt/saas-undangan/src/app/infra/caddy/Caddyfile /etc/caddy/Caddyfile
 # Ganti app.platform.id dengan app.<domain> final, lalu:
 caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy
@@ -201,7 +208,7 @@ di VM pengembangan).
 #   BACKUP_DATABASE_URL=postgres://saas_backup:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 #   BACKUP_DIR=/var/backups/saas-undangan
 #   BACKUP_RETENTION_DAYS=7
-cp app/infra/systemd/saas-backup.service app/infra/systemd/saas-backup.timer /etc/systemd/system/
+cp /opt/saas-undangan/src/app/infra/systemd/saas-backup.service /opt/saas-undangan/src/app/infra/systemd/saas-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now saas-backup.timer
 systemctl start saas-backup.service   # uji satu jalan; cek /var/log via journalctl
