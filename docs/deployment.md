@@ -14,7 +14,7 @@ tidak pernah ditulis di repo.
 | 3 | **Kredensial Duitku** | Sandbox dulu (merchant code + API key via Secure Vault), lalu produksi. Lihat `docs/duitku-activation.md`. |
 | 4 | **Cloudflare R2** | Account ID + access key + secret + bucket; aktivasi R2 mewajibkan payment method di akun Cloudflare (keputusan billing owner). Lihat `docs/r2-activation.md`. |
 | 5 | **Provider WhatsApp BSP** | Pilihan + kredensial setelah riset Raka (dokumen riset internal, tidak ikut ter-clone di repo ini); template Meta harus disetujui dulu. Lihat `docs/wa-blast-activation.md`. |
-| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset. **Implementasi provider WA + email di kode BELUM ada** (baru stub log): `stub` ditolak config di production, nilai lain ditolak `main.go` sebagai belum didukung — jadi `APP_ENV=production` **belum bisa start sama sekali** sampai kedua provider ditulis; mode tertinggi saat ini `staging`. |
+| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset. Email sudah bisa lewat **SMTP generik** (`MAIL_PROVIDER=smtp` + `SMTP_*`); **provider WA di kode BELUM ada** (baru stub log): `WA_PROVIDER=stub` ditolak config di production, nilai lain ditolak `main.go` sebagai belum didukung — jadi `APP_ENV=production` **belum bisa start** sampai provider WA ditulis; mode tertinggi saat ini `staging`. |
 | 7 | **ADMIN_TOTP_KEY** | Kunci enkripsi secret TOTP admin: `openssl rand -base64 32`. Tanpa ini server production menolak start. |
 | 8 | **WA_LINK_ENC_KEY** | Kunci enkripsi token tautan personal WA Blast: `openssl rand -base64 32` (kunci terpisah dari ADMIN_TOTP_KEY). Tanpa ini server production menolak start. |
 
@@ -149,11 +149,15 @@ di baris sendiri. Kunci dibuat dengan `openssl rand -base64 32` (dua kunci
 terpisah); `SESSION_COOKIE_NAME` wajib diganti dari `sid` bawaan
 `.env.example`; `OTP_PEPPER` placeholder `.env.example` sengaja pendek
 agar production menolaknya — buat dengan `openssl rand -hex 32`;
-`WA_PROVIDER`/`MAIL_PROVIDER` di atas masih `stub` karena provider
-nyata **belum diimplementasikan di kode**: stub ditolak config di
-production dan nilai lain ditolak `main.go`, jadi blok ini hanya bisa
-jalan di `APP_ENV=staging` sampai provider WA + email ditulis (lihat
-§0 butir 6); `STORAGE_DRIVER=local` hanya dev.
+`WA_PROVIDER` di atas masih `stub` karena provider WA nyata **belum
+diimplementasikan di kode**: stub ditolak config di production dan
+nilai lain ditolak `main.go`, jadi blok ini hanya bisa jalan di
+`APP_ENV=staging` sampai provider WA ditulis (lihat §0 butir 6).
+Email sudah bisa nyata di staging maupun production lewat
+`MAIL_PROVIDER=smtp` + `SMTP_HOST`/`SMTP_PORT`/`SMTP_USERNAME`/
+`SMTP_PASSWORD`/`SMTP_FROM`/`SMTP_TLS` (+ `MAIL_LINK_BASE_URL` bila
+origin dashboard beda dari `PUBLIC_BASE_URL`); `STORAGE_DRIVER=local`
+hanya dev.
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
 `ADMIN_TOTP_KEY` kosong/tidak valid, `WA_LINK_ENC_KEY` kosong/tidak valid,

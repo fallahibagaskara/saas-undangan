@@ -233,7 +233,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 | `ADMIN_TOTP_KEY` | hasil `openssl rand -base64 32` | Kunci enkripsi secret 2FA admin. Tanpa ini server production menolak start. **Jangan diganti setelah ada admin yang setup 2FA** — secret lama tidak bisa dibuka lagi. |
 | `WA_LINK_ENC_KEY` | hasil `openssl rand -base64 32` (kunci terpisah dari `ADMIN_TOTP_KEY`) | Kunci AES-256-GCM untuk token tautan personal WA Blast yang disimpan terenkripsi. Tanpa ini server production menolak start. **Jangan diganti setelah ada blast bertautan personal** — token lama tidak bisa dibuka lagi. |
 | `WA_PROVIDER` | nama provider BSP | `stub` (default) hanya mencatat OTP ke log — **ditolak di production**. Provider nyata **belum diimplementasikan di kode**: nilai lain pun ditolak startup ("belum didukung"), jadi production belum bisa jalan sampai BSP ditulis — lihat §13. |
-| `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. Sama seperti WA: provider email nyata belum diimplementasikan, nilai lain ditolak startup. |
+| `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. `smtp` = SMTP generik (wajib `SMTP_HOST`/`SMTP_FROM`, `SMTP_TLS=starttls|tls`, tautan dari `MAIL_LINK_BASE_URL`/`PUBLIC_BASE_URL`); nilai lain ditolak startup. |
 
 **Pembayaran Duitku — boleh kosong dulu:**
 
@@ -592,7 +592,7 @@ di-restore dianggap tidak ada.
 | Gejala | Penyebab paling mungkin | Solusi |
 |---|---|---|
 | Server menolak start, log menyebut `ADMIN_TOTP_KEY` / `WA_LINK_ENC_KEY` / `SESSION_COOKIE_NAME` / `OTP_PEPPER` / `stub dilarang di production` | Pemeriksaan production bekerja sebagaimana mestinya | Isi variabel yang disebut di `/etc/saas-undangan/api.env` (lihat §4), atau turunkan `APP_ENV=staging` untuk uji. |
-| Server menolak start, log menyebut `WA_PROVIDER "..." belum didukung` / `MAIL_PROVIDER "..." belum didukung` | Provider WA/email nyata belum diimplementasikan di kode — baru `stub` yang diterima, dan `stub` dilarang di production | Ini batas kode saat ini, bukan salah konfigurasi: pakai `APP_ENV=staging` + provider `stub` sampai implementasi provider ditulis (§13). Mengganti nama provider di env saja tidak akan pernah cukup. |
+| Server menolak start, log menyebut `WA_PROVIDER "..." belum didukung` / `MAIL_PROVIDER "..." belum didukung` | Provider WA nyata belum diimplementasikan di kode — baru `stub` yang diterima untuk WA, dan `stub` dilarang di production (email sudah bisa `MAIL_PROVIDER=smtp`) | Ini batas kode saat ini, bukan salah konfigurasi: pakai `APP_ENV=staging` + provider `stub` sampai implementasi provider ditulis (§13). Mengganti nama provider di env saja tidak akan pernah cukup. |
 | `connection refused` ke database / readyz gagal | PostgreSQL mati, atau DSN salah password/peran | `systemctl status postgresql`; uji `psql "<DSN>" -c 'select 1'` per peran; cek `journalctl -u saas-api`. |
 | Server gagal start, log menyebut `cannot parse ... invalid port` padahal port DSN benar | Password database mengandung `/` (mis. hasil `openssl rand -base64`) yang ditempel mentah ke DSN URL — `/` memotong URL sebelum host | Ganti password peran itu dengan hasil `openssl rand -hex 24` (di database + `api.env`/`backup.env`), atau percent-encode passwordnya di DSN (§3). |
 | Buat order balas **503 "pembayaran belum dikonfigurasi"** | `DUITKU_MERCHANT_CODE`/`DUITKU_API_KEY` kosong | Memang fail-closed. Isi kredensial (sandbox dulu) — `app/docs/duitku-activation.md`. |
@@ -622,7 +622,7 @@ berjalan setengah-setengah) sampai kredensialnya kamu isi:
 | Pembayaran Duitku | Order balas 503; callback 503 | Isi `DUITKU_*` (sandbox → produksi). `app/docs/duitku-activation.md` |
 | Media di R2 | Default `STORAGE_DRIVER=local` (disk VPS) | Set `r2` + kredensial R2. `app/docs/r2-activation.md` |
 | WA Blast & OTP WhatsApp | `WA_PROVIDER=stub` — hanya log; **ditolak di production**, dan nilai lain ditolak startup karena implementasi BSP belum ditulis. Akibatnya `APP_ENV=production` **belum bisa start sama sekali** — `staging` adalah mode tertinggi saat ini | Pilih provider BSP, setujui 4 template Meta, lalu implementasi provider ditulis di kode. `app/docs/wa-blast-activation.md` |
-| Email verifikasi & reset | `MAIL_PROVIDER=stub` — hanya log; **ditolak di production**, nilai lain ditolak startup (implementasi belum ada) | Provider email nyata diimplementasikan di kode, baru env diisi. |
+| Email verifikasi & reset | `MAIL_PROVIDER=smtp` + kredensial SMTP provider pilihan (implementasi SMTP generik sudah ada; `stub` hanya log dan ditolak di production) | Isi env SMTP dari provider email pilihan. |
 | Purge cache Cloudflare | Dilewati (log) bila token kosong | Isi `CF_API_TOKEN` + `CF_ZONE_ID`. |
 | Turnstile sebelum OTP | Belum terpasang (backlog pra-launch) | Wajib sebelum provider WA nyata dipasang. |
 

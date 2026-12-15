@@ -123,23 +123,40 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger) err
 }
 
 // validateProviders menolak nilai provider yang belum diimplementasikan.
-// WA_PROVIDER dan MAIL_PROVIDER saat ini baru mendukung "stub" (LogStub:
-// OTP/email hanya dicatat sebagai awalan hash, tidak pernah terkirim).
-// Tanpa penjaga ini, nilai apa pun selain "stub" lolos cek production di
-// config.Load lalu diam-diam tetap memakai LogStub — server terlihat
-// production padahal OTP/email tidak terkirim (fail-open; MAIL_PROVIDER
-// sempat tidak punya penjaga ini, WA_PROVIDER sudah). Konsekuensinya
-// jujur: APP_ENV=production belum bisa start sama sekali sampai provider
-// WA + email nyata ditulis; staging adalah mode tertinggi saat ini.
+// WA_PROVIDER baru mendukung "stub" (LogStub: OTP hanya dicatat sebagai
+// awalan hash, tidak pernah terkirim); MAIL_PROVIDER mendukung "stub"
+// dan "smtp" (SMTP generik, internal/mail). Tanpa penjaga ini, nilai
+// apa pun selain "stub" lolos cek production di config.Load lalu
+// diam-diam tetap memakai LogStub — server terlihat production padahal
+// OTP/email tidak terkirim (fail-open). Konsekuensinya jujur:
+// APP_ENV=production belum bisa start sampai provider WA nyata ditulis
+// (email sudah bisa lewat SMTP); staging adalah mode tertinggi saat ini.
 // Mode migrate sengaja tidak dijaga agar migrasi tetap bisa jalan.
 func validateProviders(cfg config.Config) error {
 	if cfg.WAProvider != "stub" {
 		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
 	}
-	if cfg.MailProvider != "stub" {
-		return fmt.Errorf("MAIL_PROVIDER %q belum didukung — baru stub (provider email menyusul)", cfg.MailProvider)
+	if cfg.MailProvider != "stub" && cfg.MailProvider != "smtp" {
+		return fmt.Errorf("MAIL_PROVIDER %q belum didukung — stub|smtp", cfg.MailProvider)
 	}
 	return nil
+}
+
+// buildMailer memilih pengirim email sesuai MAIL_PROVIDER (sudah
+// divalidasi validateProviders + config.Load).
+func buildMailer(cfg config.Config, logger *slog.Logger) mailpkg.Mailer {
+	if cfg.MailProvider == "smtp" {
+		linkBase := cfg.MailLinkBase
+		if linkBase == "" {
+			linkBase = cfg.PublicBaseURL
+		}
+		return mailpkg.SMTPMailer{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort,
+			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+			From: cfg.SMTPFrom, TLSMode: cfg.SMTPTLS, LinkBase: linkBase,
+		}
+	}
+	return mailpkg.LogStub{Logger: logger}
 }
 
 func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -181,7 +198,7 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	q := sqlc.New(pool)
 	auditW := audit.New(pool, logger)
 	otpSvc := auth.NewOTPService(q, wa.LogStub{Logger: logger}, cfg.OTPPepper, auditW)
-	deps := httpapi.Deps{OTP: otpSvc, Mail: mailpkg.LogStub{Logger: logger}, Audit: auditW, SystemPool: systemPool}
+	deps := httpapi.Deps{OTP: otpSvc, Mail: buildMailer(cfg, logger), Audit: auditW, SystemPool: systemPool}
 
 	insertClient, ierr := jobs.NewInsertClient(pool)
 	if ierr != nil {

@@ -45,7 +45,14 @@ type Config struct {
 	// diturunkan dari konstanta dev (agar proses API & worker lokal
 	// memakai kunci yang sama — pola dev fallback OTP_PEPPER).
 	WALinkEncKey string // WA_LINK_ENC_KEY
-	MailProvider string // stub | (provider email, sprint berikutnya)
+	MailProvider string // stub | smtp (SMTP generik, internal/mail)
+	SMTPHost     string // SMTP_HOST
+	SMTPPort     int    // SMTP_PORT (default 587; 465 untuk SMTP_TLS=tls)
+	SMTPUsername string // SMTP_USERNAME (kosong = tanpa AUTH)
+	SMTPPassword string // SMTP_PASSWORD — rahasia
+	SMTPFrom     string // SMTP_FROM, mis. "Undangan <noreply@platform.id>"
+	SMTPTLS      string // SMTP_TLS: starttls (default) | tls | none (dev saja)
+	MailLinkBase string // MAIL_LINK_BASE_URL: origin dashboard untuk tautan email; kosong = PUBLIC_BASE_URL
 	LogLevel     string // debug | info | warn | error
 
 	// Duitku (sprint pembayaran). Kredensial HANYA via env; tidak ada nilai
@@ -97,6 +104,13 @@ func Load() (Config, error) {
 		WABlastDailyGlobalCap: int64(envIntOr("WA_BLAST_DAILY_GLOBAL_CAP", 0)),
 		WALinkEncKey:          os.Getenv("WA_LINK_ENC_KEY"),
 		MailProvider:          envOr("MAIL_PROVIDER", "stub"),
+		SMTPHost:              os.Getenv("SMTP_HOST"),
+		SMTPPort:              envIntOr("SMTP_PORT", 587),
+		SMTPUsername:          os.Getenv("SMTP_USERNAME"),
+		SMTPPassword:          os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:              os.Getenv("SMTP_FROM"),
+		SMTPTLS:               envOr("SMTP_TLS", "starttls"),
+		MailLinkBase:          strings.TrimSuffix(os.Getenv("MAIL_LINK_BASE_URL"), "/"),
 		LogLevel:              envOr("LOG_LEVEL", "info"),
 		RateAuthPerSec:        envFloatOr("RATE_LIMIT_AUTH_PER_SEC", 1.0/6),
 		RateAuthBurst:         envIntOr("RATE_LIMIT_AUTH_BURST", 5),
@@ -188,6 +202,28 @@ func Load() (Config, error) {
 		}
 	} else if _, err := parseEncodedKey32("WA_LINK_ENC_KEY", c.WALinkEncKey); err != nil {
 		return c, err
+	}
+	// MAIL_PROVIDER=smtp wajib lengkap di semua env (fail-closed): SMTP
+	// setengah terkonfigurasi = email verifikasi/reset gagal senyap.
+	if c.MailProvider == "smtp" {
+		if c.SMTPHost == "" || c.SMTPFrom == "" {
+			return c, fmt.Errorf("MAIL_PROVIDER=smtp wajib SMTP_HOST dan SMTP_FROM")
+		}
+		if (c.SMTPUsername == "") != (c.SMTPPassword == "") {
+			return c, fmt.Errorf("SMTP_USERNAME dan SMTP_PASSWORD wajib diisi berpasangan (atau keduanya kosong untuk relay allowlist IP)")
+		}
+		switch c.SMTPTLS {
+		case "starttls", "tls":
+		case "none":
+			if c.Env == "production" {
+				return c, fmt.Errorf("SMTP_TLS=none dilarang di production (kredensial & token email lewat koneksi polos)")
+			}
+		default:
+			return c, fmt.Errorf("SMTP_TLS tidak dikenal: %q (starttls|tls|none)", c.SMTPTLS)
+		}
+		if c.MailLinkBase == "" && c.PublicBaseURL == "" {
+			return c, fmt.Errorf("MAIL_PROVIDER=smtp wajib MAIL_LINK_BASE_URL atau PUBLIC_BASE_URL (tautan verifikasi/reset)")
+		}
 	}
 	return c, nil
 }
