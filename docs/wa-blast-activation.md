@@ -51,12 +51,17 @@ mengajukan ulang template ke Meta.
 ## 3. Env yang harus diisi (saat provider nyata dipasang)
 
 ```bash
-WA_PROVIDER=<nama-bsp>   # nilai baru — implementasi provider ditulis saat BSP dipilih
+# Komentar selalu di baris sendiri: file env server dibaca systemd
+# EnvironmentFile= yang tidak mengenal komentar sebaris.
+# WA_PROVIDER nilai baru — implementasi provider ditulis saat BSP dipilih:
+WA_PROVIDER=<nama-bsp>
 # Kredensial BSP (nama env final mengikuti provider yang dipilih):
 # WA_BSP_API_KEY=<rahasia — hanya via Secure Vault>
 # WA_BSP_PHONE_ID=<id nomor pengirim>
-WA_BLAST_DAILY_TENANT_CAP=0    # 0 = jumlah kuota paket semua undangan owner
-WA_BLAST_DAILY_GLOBAL_CAP=5000 # batas kirim harian global (pembatas biaya)
+# 0 = jumlah kuota paket semua undangan owner:
+WA_BLAST_DAILY_TENANT_CAP=0
+# Batas kirim harian global (pembatas biaya):
+WA_BLAST_DAILY_GLOBAL_CAP=5000
 ```
 
 Catatan:
@@ -69,8 +74,8 @@ Catatan:
   default 5000/hari melindungi dari tagihan tak terduga bila banyak tenant
   aktif bersamaan.
 - Suspensi otomatis (≥5 gagal dan tingkat gagal >50% dalam satu blast)
-  hanya bisa dibuka lewat panel admin (sprint Admin) — bukan lewat API
-  customer. Sampai panel admin ada, buka suspensi lewat DB oleh operator.
+  hanya bisa dibuka lewat panel admin (dashboard `/admin` → tab
+  Pengguna → Buka Suspensi WA) — bukan lewat API customer.
 
 ## 4. Batasan yang disengaja di rilis awal (baca sebelum demo ke customer)
 

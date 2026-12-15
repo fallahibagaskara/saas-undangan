@@ -21,10 +21,16 @@ dashboard Duitku untuk Muse — cukup dua nilai di atas.
 ## 2. Env yang harus diisi
 
 ```bash
-DUITKU_MERCHANT_CODE=D1234            # dari dashboard merchant
-DUITKU_API_KEY=<dari Secure Vault>    # JANGAN commit
-DUITKU_BASE_URL=https://api-sandbox.duitku.com   # sandbox
-# DUITKU_BASE_URL=https://api-prod.duitku.com    # produksi (ganti saat naik)
+# Komentar selalu di baris sendiri: file env server dibaca systemd
+# EnvironmentFile= yang tidak mengenal komentar sebaris — komentar di
+# belakang nilai ikut jadi bagian nilai dan merusak URL/kredensial.
+# DUITKU_MERCHANT_CODE dari dashboard merchant; API_KEY JANGAN commit.
+DUITKU_MERCHANT_CODE=D1234
+DUITKU_API_KEY=<dari Secure Vault>
+# Sandbox:
+DUITKU_BASE_URL=https://api-sandbox.duitku.com
+# Produksi (ganti baris di atas saat naik):
+# DUITKU_BASE_URL=https://api-prod.duitku.com
 DUITKU_CALLBACK_URL=https://app.platform.id/v1/payments/callback
 DUITKU_RETURN_URL=https://app.platform.id/paket
 DATABASE_URL_WORKER=postgres://saas_worker:...@.../saas_undangan?sslmode=disable

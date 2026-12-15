@@ -122,7 +122,30 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger) err
 	return nil
 }
 
+// validateProviders menolak nilai provider yang belum diimplementasikan.
+// WA_PROVIDER dan MAIL_PROVIDER saat ini baru mendukung "stub" (LogStub:
+// OTP/email hanya dicatat sebagai awalan hash, tidak pernah terkirim).
+// Tanpa penjaga ini, nilai apa pun selain "stub" lolos cek production di
+// config.Load lalu diam-diam tetap memakai LogStub — server terlihat
+// production padahal OTP/email tidak terkirim (fail-open; MAIL_PROVIDER
+// sempat tidak punya penjaga ini, WA_PROVIDER sudah). Konsekuensinya
+// jujur: APP_ENV=production belum bisa start sama sekali sampai provider
+// WA + email nyata ditulis; staging adalah mode tertinggi saat ini.
+// Mode migrate sengaja tidak dijaga agar migrasi tetap bisa jalan.
+func validateProviders(cfg config.Config) error {
+	if cfg.WAProvider != "stub" {
+		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
+	}
+	if cfg.MailProvider != "stub" {
+		return fmt.Errorf("MAIL_PROVIDER %q belum didukung — baru stub (provider email menyusul)", cfg.MailProvider)
+	}
+	return nil
+}
+
 func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := validateProviders(cfg); err != nil {
+		return err
+	}
 	pool, err := db.NewPool(ctx, cfg.DSN())
 	if err != nil {
 		return err
@@ -160,11 +183,6 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	otpSvc := auth.NewOTPService(q, wa.LogStub{Logger: logger}, cfg.OTPPepper, auditW)
 	deps := httpapi.Deps{OTP: otpSvc, Mail: mailpkg.LogStub{Logger: logger}, Audit: auditW, SystemPool: systemPool}
 
-	// WA Blast (PRD-v2 §5.8): provider BSP nyata belum dipilih — hanya stub
-	// yang didukung; nilai WA_PROVIDER lain gagal fail-closed di startup.
-	if cfg.WAProvider != "stub" {
-		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
-	}
 	insertClient, ierr := jobs.NewInsertClient(pool)
 	if ierr != nil {
 		return fmt.Errorf("river insert client: %w", ierr)
@@ -216,6 +234,9 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 }
 
 func runWorker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := validateProviders(cfg); err != nil {
+		return err
+	}
 	pool, err := db.NewPool(ctx, cfg.DSN())
 	if err != nil {
 		return err
@@ -245,9 +266,6 @@ func runWorker(ctx context.Context, cfg config.Config, logger *slog.Logger) erro
 	}
 
 	// WA Blast: di mode worker pool utama SUDAH berperan saas_worker.
-	if cfg.WAProvider != "stub" {
-		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
-	}
 	linkKey, lerr := cfg.WALinkKeyBytes()
 	if lerr != nil {
 		return fmt.Errorf("kunci token tautan WA: %w", lerr)

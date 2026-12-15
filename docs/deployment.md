@@ -13,8 +13,8 @@ tidak pernah ditulis di repo.
 | 2 | **Domain platform final** | Nama domain (dipakai: `app.<domain>` untuk dashboard+API, apex untuk landing Pages, dan sebagai display name WhatsApp). Saat ini placeholder `platform.id`. |
 | 3 | **Kredensial Duitku** | Sandbox dulu (merchant code + API key via Secure Vault), lalu produksi. Lihat `docs/duitku-activation.md`. |
 | 4 | **Cloudflare R2** | Account ID + access key + secret + bucket; aktivasi R2 mewajibkan payment method di akun Cloudflare (keputusan billing owner). Lihat `docs/r2-activation.md`. |
-| 5 | **Provider WhatsApp BSP** | Pilihan + kredensial setelah riset Raka (`research/wa-provider.md`); template Meta harus disetujui dulu. Lihat `docs/wa-blast-activation.md`. |
-| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset (stub log dilarang di production — config menolak start). |
+| 5 | **Provider WhatsApp BSP** | Pilihan + kredensial setelah riset Raka (dokumen riset internal, tidak ikut ter-clone di repo ini); template Meta harus disetujui dulu. Lihat `docs/wa-blast-activation.md`. |
+| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset. **Implementasi provider WA + email di kode BELUM ada** (baru stub log): `stub` ditolak config di production, nilai lain ditolak `main.go` sebagai belum didukung — jadi `APP_ENV=production` **belum bisa start sama sekali** sampai kedua provider ditulis; mode tertinggi saat ini `staging`. |
 | 7 | **ADMIN_TOTP_KEY** | Kunci enkripsi secret TOTP admin: `openssl rand -base64 32`. Tanpa ini server production menolak start. |
 | 8 | **WA_LINK_ENC_KEY** | Kunci enkripsi token tautan personal WA Blast: `openssl rand -base64 32` (kunci terpisah dari ADMIN_TOTP_KEY). Tanpa ini server production menolak start. |
 
@@ -24,8 +24,15 @@ blast stub ditolak di production).
 
 ## 1. Siapkan VPS (Ubuntu 24.04)
 
+Blok perintah tanpa `sudo` di dokumen ini mengasumsikan shell **root**
+(login root atau `sudo -i` dulu) — sebagai user sudo biasa perintah
+`apt`/`useradd`/`mkdir /opt/...` di bawah semuanya ditolak izin.
+Prasyarat Go + Node untuk build §3 tidak diulang di sini: ikuti
+`INSTALL.md` §1.3 (Go) dan §1.4 (Node 22) lebih dulu, atau build di
+mesin lain lalu salin binary + `dist/`.
+
 ```bash
-# Sebagai root / sudo:
+# Sebagai root:
 apt update && apt upgrade -y
 apt install -y postgresql-16 curl git ufw fail2ban
 timedatectl set-timezone Asia/Jakarta
@@ -76,16 +83,20 @@ Peran runtime dihubungkan ke database oleh migrasi 00003 (grant + RLS).
 # sudah pindah ke app/services/api). Root repo GitHub adalah folder app/
 # itu sendiri; taruh clone persis seperti INSTALL.md §2:
 sudo -u saas git clone <url-repo-github> /opt/saas-undangan/src/app
-# Sebagai root (blok ini mengasumsikan root, lalu chown di akhir), ATAU
-# sebagai user saas pemilik /opt/saas-undangan. JANGAN sebagai user sudo
-# biasa tanpa sudo: /opt/saas-undangan + repo milik saas, jadi go build,
-# npm ci, dan cp dist/* semuanya Permission denied (lihat INSTALL.md §5).
-# Semua path di bawah ABSOLUT — aman dijalankan dari direktori mana pun.
-# Go (di VPS atau di mesin build lalu salin binary):
-cd /opt/saas-undangan/src/app/services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server
+# Build WAJIB sebagai user saas pemilik repo + /opt/saas-undangan
+# (sama seperti INSTALL.md §5). Sebagai root pun gagal: `go build` di
+# repo milik user lain ditolak git ("error obtaining VCS status:
+# detected dubious ownership") saat stamping versi; sebagai user sudo
+# biasa, go build/npm ci/cp dist/* semuanya Permission denied.
+# Opsi -H: cache Go/npm masuk home saas. PATH Go eksplisit karena
+# INSTALL.md §1.3 hanya menambahkannya ke ~/.profile user sudo.
+# Semua path ABSOLUT — aman dijalankan dari direktori mana pun.
+sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
+  cd /opt/saas-undangan/src/app/services/api && \
+  go build -o /opt/saas-undangan/bin/server ./cmd/server'
 # Dashboard (Vite):
-cd /opt/saas-undangan/src/app/apps/dashboard && npm ci && npm run build
-cp -r dist/* /opt/saas-undangan/dashboard/
+sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app/apps/dashboard && \
+  npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/'
 # Landing (SvelteKit) TIDAK dibangun di VPS — deploy ke Cloudflare Pages
 # (lihat apps/landing/README.md). Apex domain diarahkan ke Pages.
 chown -R saas:saas /opt/saas-undangan
@@ -112,10 +123,20 @@ ADMIN_SESSION_TTL=8h
 WA_PROVIDER=stub
 MAIL_PROVIDER=stub
 STORAGE_DRIVER=r2
-R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=...
-CF_API_TOKEN=... CF_ZONE_ID=...     # purge cache Cloudflare
+R2_ACCOUNT_ID=...
+R2_ACCESS_KEY_ID=...
+R2_SECRET_ACCESS_KEY=...
+R2_BUCKET=...
+# Purge cache Cloudflare:
+CF_API_TOKEN=...
+CF_ZONE_ID=...
 PUBLIC_BASE_URL=https://app.<domain>
-DUITKU_MERCHANT_CODE=... DUITKU_API_KEY=...   # sandbox dulu
+# Duitku: sandbox dulu; DUITKU_BASE_URL wajib diganti ke api-prod saat
+# naik produksi (default kode adalah sandbox — tanpa baris ini pembayaran
+# production diam-diam tetap menembak sandbox, hanya peringatan log):
+DUITKU_MERCHANT_CODE=...
+DUITKU_API_KEY=...
+DUITKU_BASE_URL=https://api-sandbox.duitku.com
 DUITKU_CALLBACK_URL=https://app.<domain>/v1/payments/callback
 DUITKU_RETURN_URL=https://app.<domain>/paket
 ```
@@ -126,8 +147,13 @@ ikut jadi bagian nilai (mis. `APP_ENV=production # ...` membuat APP_ENV
 tidak persis `production` dan cek production terlewati). Komentar selalu
 di baris sendiri. Kunci dibuat dengan `openssl rand -base64 32` (dua kunci
 terpisah); `SESSION_COOKIE_NAME` wajib diganti dari `sid` bawaan
-`.env.example`; `WA_PROVIDER`/`MAIL_PROVIDER` stub ditolak di production
-(ganti provider nyata saat aktivasi); `STORAGE_DRIVER=local` hanya dev.
+`.env.example`; `OTP_PEPPER` placeholder `.env.example` sengaja pendek
+agar production menolaknya — buat dengan `openssl rand -hex 32`;
+`WA_PROVIDER`/`MAIL_PROVIDER` di atas masih `stub` karena provider
+nyata **belum diimplementasikan di kode**: stub ditolak config di
+production dan nilai lain ditolak `main.go`, jadi blok ini hanya bisa
+jalan di `APP_ENV=staging` sampai provider WA + email ditulis (lihat
+§0 butir 6); `STORAGE_DRIVER=local` hanya dev.
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
 `ADMIN_TOTP_KEY` kosong/tidak valid, `WA_LINK_ENC_KEY` kosong/tidak valid,
@@ -204,10 +230,17 @@ di VM pengembangan).
 ## 8. Backup
 
 ```bash
-# /etc/saas-undangan/backup.env (0600):
-#   BACKUP_DATABASE_URL=postgres://saas_backup:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
-#   BACKUP_DIR=/var/backups/saas-undangan
-#   BACKUP_RETENTION_DAYS=7
+# Buat /etc/saas-undangan/backup.env (ganti <pass> password saas_backup
+# dari §2). chmod 600 WAJIB dieksekusi, bukan hanya dicatat: file ini
+# berisi password database, dan tanpa chmod ia lahir 644 terbaca semua
+# user. systemd membaca EnvironmentFile sebagai root, jadi 600 root
+# tidak menghalangi unit backup (User=saas).
+tee /etc/saas-undangan/backup.env >/dev/null <<'EOF'
+BACKUP_DATABASE_URL=postgres://saas_backup:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
+BACKUP_DIR=/var/backups/saas-undangan
+BACKUP_RETENTION_DAYS=7
+EOF
+chmod 600 /etc/saas-undangan/backup.env
 cp /opt/saas-undangan/src/app/infra/systemd/saas-backup.service /opt/saas-undangan/src/app/infra/systemd/saas-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now saas-backup.timer
@@ -222,16 +255,17 @@ bucket terpisah. Belum otomatis di repo ini (keputusan owner).
 ## 9. Akun admin pertama + 2FA
 
 Promosi dilakukan langsung di DB oleh owner/ops (tidak ada endpoint promosi
-— sengaja, agar tidak ada jalur self-promotion):
+— sengaja, agar tidak ada jalur self-promotion). Akunnya harus sudah
+terdaftar dulu lewat dashboard:
 
-```sql
--- Sebagai saas_migrate (psql):
-UPDATE users SET role = 'admin' WHERE email = 'admin@<domain>';
+```bash
+sudo -u postgres psql -d saas_undangan -c \
+  "UPDATE users SET role = 'admin' WHERE email = 'admin@<domain>';"
 ```
 
-Lalu admin mengaktifkan TOTP lewat API (belum ada UI admin/TOTP di
-dashboard — endpoint-nya lengkap; begitu UI admin dibangun, langkah ini
-pindah ke Pengaturan/Keamanan di dashboard):
+Lalu admin login ulang dan mengaktifkan TOTP dari dashboard
+(**Panel Admin → tab Keamanan**; UI-nya sudah ada). Jalur API di bawah
+tetap tersedia sebagai alternatif:
 
 ```bash
 # Login dulu (simpan cookie sesi):
@@ -267,13 +301,26 @@ curl -s https://app.<domain>/v1/admin/stats -o /dev/null -w "%{http_code}\n"  # 
 ## 11. Rollback rilis
 
 - **Kode:** hentikan unit, kembalikan binary sebelumnya, start ulang.
-  Migrasi goose bersifat maju-mundur per file (`goose down-to <n>`), tapi
-  penurunan versi hanya dilakukan bila migrasi terkait belum membawa data
-  yang tidak bisa kembali (mis. CHECK yang menyempit) — baca bagian Down
-  tiap migrasi sebelum menurunkan.
-- **Data:** restore dari dump terbaru: `pg_restore -d saas_undangan -c <file.dump>`
-  (uji restore berkala di staging — backup yang belum pernah di-restore
-  dianggap tidak ada).
+  Binary `server` hanya menyediakan migrasi **naik** (`APP_MODE=migrate`);
+  tidak ada mode turun dan panduan ini tidak memasang CLI goose —
+  penurunan versi skema bukan jalur yang didukung di sini. Bila migrasi
+  baru bermasalah, jalur amannya restore dump (di bawah), bukan
+  mengarang perintah `goose down` tanpa membaca bagian Down tiap
+  migrasi (data yang sudah menyempit tidak bisa kembali).
+- **Data:** restore dari dump terbaru **sebagai user saas** (file dump
+  600 milik saas — user lain, termasuk user sudo biasa, kena Permission
+  denied membacanya) dengan DSN peran migrasi (`-d saas_undangan` polos
+  memakai peer auth dan gagal: tidak ada peran DB bernama root/saas):
+
+```bash
+systemctl stop saas-api saas-worker
+sudo -u saas pg_restore -d "postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan" -c \
+  /var/backups/saas-undangan/<file-terbaru>.dump
+systemctl start saas-api saas-worker
+```
+
+  (Uji restore berkala di staging — backup yang belum pernah di-restore
+  dianggap tidak ada.)
 
 ## 12. Yang belum ada di repo ini (dicatat, bukan dikerjakan diam-diam)
 

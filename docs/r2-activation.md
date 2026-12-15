@@ -32,15 +32,23 @@ untuk Muse — cukup nilai-nilai di atas lewat Secure Vault.
 ## 2. Env yang harus diisi
 
 ```bash
+# Komentar selalu di baris sendiri: file env server dibaca systemd
+# EnvironmentFile= yang tidak mengenal komentar sebaris — komentar di
+# belakang nilai ikut jadi bagian nilai dan merusak URL.
 STORAGE_DRIVER=r2
 R2_ACCOUNT_ID=<dari dashboard>
 R2_ACCESS_KEY_ID=<via Secure Vault>
 R2_SECRET_ACCESS_KEY=<via Secure Vault>
 R2_BUCKET=saas-undangan-media
-R2_PUBLIC_BASE=https://media.<domain-platform>   # opsional
-CF_API_TOKEN=<via Secure Vault, scope Cache Purge satu zone>
+# Opsional, hanya bila custom domain media dipasang:
+R2_PUBLIC_BASE=https://media.<domain-platform>
+# CF_API_TOKEN scope Cache Purge satu zone saja:
+CF_API_TOKEN=<via Secure Vault>
 CF_ZONE_ID=<dari dashboard>
-PUBLIC_BASE_URL=https://<domain-platform>          # basis URL /i/:slug + purge
+# Basis URL /i/:slug + purge — host app (dashboard+API di VPS), BUKAN
+# apex (apex adalah landing di Cloudflare Pages; tautan undangan ke
+# apex akan 404):
+PUBLIC_BASE_URL=https://app.<domain-platform>
 ```
 
 Perilaku fail-closed yang sudah dibangun:

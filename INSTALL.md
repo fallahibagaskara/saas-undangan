@@ -68,11 +68,11 @@ sudo apt update && sudo apt install -y postgresql-16
 
 ### 1.3 Go (untuk build backend)
 
-`go.mod` mensyaratkan Go 1.26.x. Pasang dari tarball resmi:
+`go.mod` mensyaratkan Go 1.26.10 (tarball lebih lama dari itu memicu unduh toolchain otomatis saat build, atau gagal bila offline). Pasang dari tarball resmi:
 
 ```bash
-curl -LO https://go.dev/dl/go1.26.0.linux-amd64.tar.gz
-sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.0.linux-amd64.tar.gz
+curl -LO https://go.dev/dl/go1.26.10.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.10.linux-amd64.tar.gz
 echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.profile && source ~/.profile
 go version   # 1.26.x
 ```
@@ -232,8 +232,8 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 |---|---|---|
 | `ADMIN_TOTP_KEY` | hasil `openssl rand -base64 32` | Kunci enkripsi secret 2FA admin. Tanpa ini server production menolak start. **Jangan diganti setelah ada admin yang setup 2FA** — secret lama tidak bisa dibuka lagi. |
 | `WA_LINK_ENC_KEY` | hasil `openssl rand -base64 32` (kunci terpisah dari `ADMIN_TOTP_KEY`) | Kunci AES-256-GCM untuk token tautan personal WA Blast yang disimpan terenkripsi. Tanpa ini server production menolak start. **Jangan diganti setelah ada blast bertautan personal** — token lama tidak bisa dibuka lagi. |
-| `WA_PROVIDER` | nama provider BSP | `stub` (default) hanya mencatat OTP ke log — **ditolak di production**. |
-| `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. |
+| `WA_PROVIDER` | nama provider BSP | `stub` (default) hanya mencatat OTP ke log — **ditolak di production**. Provider nyata **belum diimplementasikan di kode**: nilai lain pun ditolak startup ("belum didukung"), jadi production belum bisa jalan sampai BSP ditulis — lihat §13. |
+| `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. Sama seperti WA: provider email nyata belum diimplementasikan, nilai lain ditolak startup. |
 
 **Pembayaran Duitku — boleh kosong dulu:**
 
@@ -432,6 +432,9 @@ HTTP → HTTPS. Log akses tertulis di `/var/log/caddy/app-access.log`.
 ## 8. Backup harian
 
 ```bash
+# Ganti <pass> di bawah dengan password saas_backup dari langkah 3 —
+# heredoc ini menulis apa adanya, placeholder yang tertinggal membuat
+# backup gagal autentikasi tiap malam.
 sudo tee /etc/saas-undangan/backup.env >/dev/null <<'EOF'
 BACKUP_DATABASE_URL=postgres://saas_backup:<pass>@127.0.0.1:5432/saas_undangan?sslmode=disable
 BACKUP_DIR=/var/backups/saas-undangan
@@ -563,14 +566,18 @@ sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app && \
   git checkout <commit-sebelumnya> -- .'   # lalu build ulang (11.1)
 ```
 
-**Database:** migrasi goose bisa diturunkan per versi, tapi **baca dulu
-bagian Down migrasi terkait** — penurunan tidak aman bila migrasi sudah
-membawa data yang tidak bisa kembali (mis. constraint yang menyempit).
-Jalur paling aman untuk data adalah restore dump:
+**Database:** binary `server` hanya menyediakan migrasi naik
+(`APP_MODE=migrate`) — tidak ada mode turun dan panduan ini tidak
+memasang CLI goose, jadi penurunan versi skema bukan jalur yang
+didukung di sini (dan tidak aman bila migrasi sudah membawa data yang
+tidak bisa kembali, mis. constraint yang menyempit). Jalur paling aman
+untuk data adalah restore dump. Restore jalan **sebagai user saas**:
+file dump berizin 600 milik saas, jadi user sudo biasa kena
+`Permission denied` membacanya.
 
 ```bash
 sudo systemctl stop saas-api saas-worker
-pg_restore -d "postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan" -c \
+sudo -u saas pg_restore -d "postgres://saas_migrate:<pass>@127.0.0.1:5432/saas_undangan" -c \
   /var/backups/saas-undangan/<file-terbaru>.dump
 sudo systemctl start saas-api saas-worker
 ```
@@ -585,6 +592,7 @@ di-restore dianggap tidak ada.
 | Gejala | Penyebab paling mungkin | Solusi |
 |---|---|---|
 | Server menolak start, log menyebut `ADMIN_TOTP_KEY` / `WA_LINK_ENC_KEY` / `SESSION_COOKIE_NAME` / `OTP_PEPPER` / `stub dilarang di production` | Pemeriksaan production bekerja sebagaimana mestinya | Isi variabel yang disebut di `/etc/saas-undangan/api.env` (lihat §4), atau turunkan `APP_ENV=staging` untuk uji. |
+| Server menolak start, log menyebut `WA_PROVIDER "..." belum didukung` / `MAIL_PROVIDER "..." belum didukung` | Provider WA/email nyata belum diimplementasikan di kode — baru `stub` yang diterima, dan `stub` dilarang di production | Ini batas kode saat ini, bukan salah konfigurasi: pakai `APP_ENV=staging` + provider `stub` sampai implementasi provider ditulis (§13). Mengganti nama provider di env saja tidak akan pernah cukup. |
 | `connection refused` ke database / readyz gagal | PostgreSQL mati, atau DSN salah password/peran | `systemctl status postgresql`; uji `psql "<DSN>" -c 'select 1'` per peran; cek `journalctl -u saas-api`. |
 | Server gagal start, log menyebut `cannot parse ... invalid port` padahal port DSN benar | Password database mengandung `/` (mis. hasil `openssl rand -base64`) yang ditempel mentah ke DSN URL — `/` memotong URL sebelum host | Ganti password peran itu dengan hasil `openssl rand -hex 24` (di database + `api.env`/`backup.env`), atau percent-encode passwordnya di DSN (§3). |
 | Buat order balas **503 "pembayaran belum dikonfigurasi"** | `DUITKU_MERCHANT_CODE`/`DUITKU_API_KEY` kosong | Memang fail-closed. Isi kredensial (sandbox dulu) — `app/docs/duitku-activation.md`. |
@@ -613,8 +621,8 @@ berjalan setengah-setengah) sampai kredensialnya kamu isi:
 |---|---|---|
 | Pembayaran Duitku | Order balas 503; callback 503 | Isi `DUITKU_*` (sandbox → produksi). `app/docs/duitku-activation.md` |
 | Media di R2 | Default `STORAGE_DRIVER=local` (disk VPS) | Set `r2` + kredensial R2. `app/docs/r2-activation.md` |
-| WA Blast & OTP WhatsApp | `WA_PROVIDER=stub` — hanya log; **ditolak di production** | Pilih provider BSP, setujui 4 template Meta. `app/docs/wa-blast-activation.md` |
-| Email verifikasi & reset | `MAIL_PROVIDER=stub` — hanya log; **ditolak di production** | Pasang provider email nyata. |
+| WA Blast & OTP WhatsApp | `WA_PROVIDER=stub` — hanya log; **ditolak di production**, dan nilai lain ditolak startup karena implementasi BSP belum ditulis. Akibatnya `APP_ENV=production` **belum bisa start sama sekali** — `staging` adalah mode tertinggi saat ini | Pilih provider BSP, setujui 4 template Meta, lalu implementasi provider ditulis di kode. `app/docs/wa-blast-activation.md` |
+| Email verifikasi & reset | `MAIL_PROVIDER=stub` — hanya log; **ditolak di production**, nilai lain ditolak startup (implementasi belum ada) | Provider email nyata diimplementasikan di kode, baru env diisi. |
 | Purge cache Cloudflare | Dilewati (log) bila token kosong | Isi `CF_API_TOKEN` + `CF_ZONE_ID`. |
 | Turnstile sebelum OTP | Belum terpasang (backlog pra-launch) | Wajib sebelum provider WA nyata dipasang. |
 
@@ -625,16 +633,22 @@ Urutan aktivasi yang disarankan: Duitku sandbox → R2 → email → WhatsApp
 
 ## 14. Menjalankan lokal (pengembangan, opsional)
 
-Di mesin dev, cukup PostgreSQL via Docker + dua perintah:
+Di mesin dev, cukup PostgreSQL via Docker + dua perintah. Panduan lokal
+lengkap (termasuk macOS tanpa Docker) ada di `LOCAL-INSTALL.md`; ringkasnya,
+dari **root repo** (folder yang langsung berisi `services/`, `apps/`,
+`infra/` — hasil clone repo ini, namanya tergantung folder clone-mu):
 
 ```bash
-cd app
 docker compose -f infra/docker-compose.yml up -d   # PostgreSQL 16 (peran dev otomatis)
-cp services/api/.env.example services/api/.env     # sesuaikan bila perlu, JANGAN commit .env
+cp services/api/.env.example services/api/.env     # JANGAN commit .env
+# Samakan port API dengan proxy dashboard: vite.config.ts mem-proxy ke
+# 127.0.0.1:18080 secara default, sedangkan .env.example memakai :8080 —
+# tanpa penyamaan ini dashboard dev tidak bisa menjangkau API.
+sed -i.bak 's/^HTTP_ADDR=:8080/HTTP_ADDR=:18080/; s#^PUBLIC_BASE_URL=http://localhost:8080#PUBLIC_BASE_URL=http://localhost:18080#' services/api/.env
 set -a; . services/api/.env; set +a
-make migrate && make dev                            # API di :8080 (mode api)
+make migrate && make dev                            # API di :18080 (mode api)
 # terminal lain: make worker
-cd apps/dashboard && npm ci && npm run dev          # dashboard di :5173 (proxy ke API)
+cd apps/dashboard && npm ci && npm run dev          # dashboard di :5173 (proxy ke API :18080)
 ```
 
 Selamat deploy. Bila ada langkah yang tidak cocok dengan keadaan VPS-mu,

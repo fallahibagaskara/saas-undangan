@@ -61,8 +61,7 @@ app.platform.id {
 	}
 }
 
-# Apex (platform.id) dialihkan ke landing di Cloudflare Pages — aktifkan
-# blok ini setelah domain final + Pages ter-deploy.
-# platform.id {
-# 	redir https://undangan.platform.id{uri} permanent
-# }
+# Apex (platform.id) TIDAK dilayani Caddy ini: landing SvelteKit di
+# Cloudflare Pages memakai apex sebagai custom domain (INSTALL.md §7.3).
+# Jangan tambahkan blok apex di sini — DNS apex menunjuk ke Pages, bukan
+# ke VPS ini, jadi blok apa pun di sini tidak akan pernah menerima trafik.
