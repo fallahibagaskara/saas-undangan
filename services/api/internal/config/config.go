@@ -33,7 +33,12 @@ type Config struct {
 	// env tidak diisi (hanya dev/staging — production menolak start tanpa kunci).
 	AdminTOTPKeyEphemeral bool
 	OTPPepper             string // kunci HMAC hash kode OTP; WAJIB di production
-	WAProvider            string // stub | (provider BSP, sprint berikutnya)
+	WAProvider            string // stub | meta (WhatsApp Cloud API resmi Meta)
+	WAMetaPhoneNumberID   string // WA_META_PHONE_NUMBER_ID (digit)
+	WAMetaAccessToken     string // WA_META_ACCESS_TOKEN — rahasia
+	WAMetaAPIVersion      string // WA_META_API_VERSION (default v26.0)
+	WAOTPTemplate         string // WA_OTP_TEMPLATE (default undangan_otp)
+	WAOTPLanguage         string // WA_OTP_LANGUAGE (default id)
 	// Circuit breaker biaya WA Blast (PRD-v2 §5.8): batas kirim harian.
 	// TenantCap 0 = jumlah kuota paket semua undangan owner; GlobalCap
 	// 0 = 5000 (default di service blast).
@@ -100,6 +105,11 @@ func Load() (Config, error) {
 		AdminTOTPKey:          os.Getenv("ADMIN_TOTP_KEY"),
 		OTPPepper:             os.Getenv("OTP_PEPPER"),
 		WAProvider:            envOr("WA_PROVIDER", "stub"),
+		WAMetaPhoneNumberID:   os.Getenv("WA_META_PHONE_NUMBER_ID"),
+		WAMetaAccessToken:     os.Getenv("WA_META_ACCESS_TOKEN"),
+		WAMetaAPIVersion:      envOr("WA_META_API_VERSION", "v26.0"),
+		WAOTPTemplate:         envOr("WA_OTP_TEMPLATE", "undangan_otp"),
+		WAOTPLanguage:         envOr("WA_OTP_LANGUAGE", "id"),
 		WABlastDailyTenantCap: int64(envIntOr("WA_BLAST_DAILY_TENANT_CAP", 0)),
 		WABlastDailyGlobalCap: int64(envIntOr("WA_BLAST_DAILY_GLOBAL_CAP", 0)),
 		WALinkEncKey:          os.Getenv("WA_LINK_ENC_KEY"),
@@ -202,6 +212,15 @@ func Load() (Config, error) {
 		}
 	} else if _, err := parseEncodedKey32("WA_LINK_ENC_KEY", c.WALinkEncKey); err != nil {
 		return c, err
+	}
+	// WA_PROVIDER=meta wajib lengkap di semua env (fail-closed): provider
+	// setengah terkonfigurasi = OTP/blast gagal senyap. Format persisnya
+	// divalidasi wa.MetaProvider.Validate saat provider dirakit di main;
+	// di sini kelengkapan dasarnya agar config.Load sendiri menolak.
+	if c.WAProvider == "meta" {
+		if c.WAMetaPhoneNumberID == "" || c.WAMetaAccessToken == "" {
+			return c, fmt.Errorf("WA_PROVIDER=meta wajib WA_META_PHONE_NUMBER_ID dan WA_META_ACCESS_TOKEN")
+		}
 	}
 	// MAIL_PROVIDER=smtp wajib lengkap di semua env (fail-closed): SMTP
 	// setengah terkonfigurasi = email verifikasi/reset gagal senyap.

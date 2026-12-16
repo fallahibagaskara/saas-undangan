@@ -3,8 +3,8 @@ package wa
 // Template pesan WA Blast (PRD-v2 §5.8): 4 kategori yang sama dengan Viding
 // (Send Invitation, RSVP Reminder, Event Reminder, Send QR Code), dua bahasa
 // (ID/EN). Nama template di bawah ini adalah NAMA YANG DIAJUKAN ke Meta —
-// template WAJIB disetujui Meta/BSP sebelum pengiriman nyata; sampai saat
-// itu pengiriman hanya lewat stub (lihat docs/wa-blast-activation.md).
+// template WAJIB disetujui Meta sebelum pengiriman nyata lewat
+// WA_PROVIDER=meta (lihat docs/wa-blast-activation.md).
 // Janji blast tidak dicetak di materi penjualan sebelum persetujuan ada.
 //
 // Parameter body selalu berurutan: nama tamu, nama mempelai, tanggal acara,

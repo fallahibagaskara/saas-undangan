@@ -14,6 +14,13 @@ func setBaseEnv(t *testing.T, env, cookieName string) {
 	t.Setenv("APP_MODE", "api")
 	t.Setenv("DUITKU_MERCHANT_CODE", "")
 	t.Setenv("DUITKU_API_KEY", "")
+	// Provider deterministik: jangan warisi env mesin yang menjalankan test.
+	for _, k := range []string{"WA_PROVIDER", "WA_META_PHONE_NUMBER_ID", "WA_META_ACCESS_TOKEN",
+		"WA_META_API_VERSION", "WA_OTP_TEMPLATE", "WA_OTP_LANGUAGE",
+		"MAIL_PROVIDER", "SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD",
+		"SMTP_TLS", "MAIL_LINK_BASE_URL", "PUBLIC_BASE_URL"} {
+		t.Setenv(k, "")
+	}
 }
 
 // Development: nama polos diizinkan dan cookie TIDAK Secure (http lokal).
@@ -127,5 +134,43 @@ func TestLoadUnknownEnvRejected(t *testing.T) {
 		} else if !strings.Contains(err.Error(), "APP_ENV") {
 			t.Fatalf("APP_ENV %q: error harus menyebut APP_ENV, dapat: %v", env, err)
 		}
+	}
+}
+
+// WA_PROVIDER=meta setengah terkonfigurasi: DITOLAK di semua env
+// (fail-closed, pola SMTP) — bukan diam-diam OTP tidak terkirim.
+func TestLoadWAMetaIncompleteRejected(t *testing.T) {
+	for name, envs := range map[string]map[string]string{
+		"tanpa keduanya": {},
+		"tanpa token":    {"WA_META_PHONE_NUMBER_ID": "123456789012345"},
+		"tanpa phone id": {"WA_META_ACCESS_TOKEN": "token-uji"},
+	} {
+		setBaseEnv(t, "development", "sid")
+		t.Setenv("ADMIN_TOTP_KEY", "")
+		t.Setenv("WA_PROVIDER", "meta")
+		for k, v := range envs {
+			t.Setenv(k, v)
+		}
+		if _, err := Load(); err == nil {
+			t.Fatalf("%s: WA meta tidak lengkap harus DITOLAK", name)
+		} else if !strings.Contains(err.Error(), "WA_META_") {
+			t.Fatalf("%s: error harus menyebut WA_META_*, dapat: %v", name, err)
+		}
+	}
+}
+
+// WA_PROVIDER=meta lengkap: diterima, default versi/template/bahasa terisi.
+func TestLoadWAMetaCompleteAccepted(t *testing.T) {
+	setBaseEnv(t, "development", "sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	t.Setenv("WA_PROVIDER", "meta")
+	t.Setenv("WA_META_PHONE_NUMBER_ID", "123456789012345")
+	t.Setenv("WA_META_ACCESS_TOKEN", "token-uji")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("WA meta lengkap harus diterima: %v", err)
+	}
+	if c.WAMetaAPIVersion != "v26.0" || c.WAOTPTemplate != "undangan_otp" || c.WAOTPLanguage != "id" {
+		t.Fatalf("default WA meta salah: %+v", c)
 	}
 }

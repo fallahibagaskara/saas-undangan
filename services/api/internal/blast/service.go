@@ -3,9 +3,9 @@
 // dan suspensi otomatis tenant bila tingkat gagal melewati ambang.
 //
 // Batasan yang disengaja di rilis awal (lihat docs/wa-blast-activation.md):
-//   - Provider nyata (BSP) belum dipilih — pengiriman lewat wa.Provider;
-//     di dev/staging itu LogStub (tidak mengirim apa pun).
-//   - STOP masuk lewat wa_opt_outs (webhook provider saat BSP nyata ada);
+//   - Pengiriman lewat wa.Provider: WA_PROVIDER=meta (Cloud API Meta)
+//     untuk nyata, LogStub di dev/staging (tidak mengirim apa pun).
+//   - STOP masuk lewat wa_opt_outs (webhook inbound Meta menyusul);
 //     sampai saat itu opt-out dicatat owner/support lewat endpoint.
 //
 // Tautan personal per-tamu (gelombang 1.5, migrasi 00016): pesan blast

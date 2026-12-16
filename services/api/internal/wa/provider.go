@@ -1,6 +1,6 @@
-// Package wa adalah antarmuka provider WhatsApp (BSP resmi).
-// Provider nyata belum dipilih (keputusan sementara tim, PRD-v2 §9.1) — sprint
-// fondasi hanya menyediakan interface + stub log untuk pengembangan.
+// Package wa adalah antarmuka provider WhatsApp. Provider nyata:
+// MetaProvider (WhatsApp Cloud API resmi Meta, meta.go) dipilih lewat
+// WA_PROVIDER=meta; LogStub hanya untuk pengembangan/staging.
 package wa
 
 import (

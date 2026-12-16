@@ -1,11 +1,11 @@
-# Aktivasi WA Blast — Provider BSP & Persetujuan Template
+# Aktivasi WA Blast — Meta Cloud API & Persetujuan Template
 
 > Dokumen ini menjelaskan cara mengaktifkan pengiriman WhatsApp nyata pada
 > SaaS Undangan Digital. **Tidak ada kredensial asli di dokumen ini.**
 > Kredensial hanya lewat Secure Vault — jangan pernah ditempel di chat,
 > file repo, screenshot, atau log.
 
-## 0. Status saat ini (2026-12-07)
+## 0. Status saat ini (2026-12-16)
 
 Backend WA Blast + QR check-in **sudah selesai dan terverifikasi** tanpa
 provider nyata (migrasi 00012, flow test
@@ -17,19 +17,24 @@ provider nyata (migrasi 00012, flow test
 - QR check-in dasar: token QR terpisah per tamu, check-in idempoten lewat
   sesi owner, gate fitur paket (Tingkat 2+).
 
-Yang **belum** ada: provider BSP nyata + persetujuan template Meta.
-Sampai dua hal itu selesai, pengiriman berjalan lewat `wa.LogStub`
-(mencatat template + nomor tujuan saja, tidak mengirim apa pun) dan
-**dilarang naik ke production** — `config.Load` menolak `WA_PROVIDER=stub`
-di production, dan `main.go` menolak nilai `WA_PROVIDER` apa pun selain
-`stub` sampai implementasi BSP ditulis.
+Provider nyata **sudah ada di kode**: `WA_PROVIDER=meta` =
+WhatsApp Cloud API resmi Meta langsung (tanpa BSP perantara),
+`internal/wa/meta.go` — OTP lewat template AUTHENTICATION copy-code,
+blast lewat template di `templates.go`, terbukti test server Graph
+API palsu. Yang **belum** ada tinggal sisi akun: WhatsApp Business
+Account + nomor terdaftar + persetujuan template Meta. Tanpa
+kredensial itu pengiriman berjalan lewat `wa.LogStub` (mencatat
+template + nomor tujuan saja, tidak mengirim apa pun) dan
+**dilarang naik ke production** — `config.Load` menolak
+`WA_PROVIDER=stub` di production, `WA_PROVIDER=meta` yang tidak
+lengkap juga menolak start (fail-closed).
 
 ## 1. Yang harus diputuskan owner (sebelum aktivasi)
 
 | Item | Keterangan |
 |---|---|
-| Provider BSP | Raka (Researcher) sedang meriset pilihan BSP resmi (biaya per percakapan, proses onboarding, template). Keputusan BSP menentukan biaya per pesan (§8.2 PRD-v2) dan tanggal rilis blast nyata — janji blast tidak dicetak di materi penjualan sebelum template disetujui. |
-| Nomor WhatsApp Business | Nomor pengirim terdaftar di BSP + verifikasi Meta (nama tampilan bisnis). |
+| Jalur Meta langsung | Kode memakai Cloud API resmi Meta (`WA_PROVIDER=meta`), jadi tidak ada BSP perantara yang harus dipilih/dibayar di atas tarif Meta. Biaya per pesan mengikuti tarif kategori Meta (authentication/utility/marketing, per negara penerima) — janji blast tidak dicetak di materi penjualan sebelum template disetujui. BSP tetap bisa ditambah belakangan sebagai provider lain bila dibutuhkan. |
+| Nomor WhatsApp Business | WhatsApp Business Account + nomor pengirim terdaftar di Meta + verifikasi nama tampilan bisnis; access token system user permanen. |
 | Template disetujui | 4 nama template yang diajukan (lihat §3) harus disetujui Meta **sebelum** pengiriman nyata pertama. Proses persetujuan di luar kendali kita — mulai paling awal. |
 
 ## 2. Nama template yang diajukan
@@ -53,11 +58,14 @@ mengajukan ulang template ke Meta.
 ```bash
 # Komentar selalu di baris sendiri: file env server dibaca systemd
 # EnvironmentFile= yang tidak mengenal komentar sebaris.
-# WA_PROVIDER nilai baru — implementasi provider ditulis saat BSP dipilih:
-WA_PROVIDER=<nama-bsp>
-# Kredensial BSP (nama env final mengikuti provider yang dipilih):
-# WA_BSP_API_KEY=<rahasia — hanya via Secure Vault>
-# WA_BSP_PHONE_ID=<id nomor pengirim>
+WA_PROVIDER=meta
+# ID nomor pengirim + access token system user dari Meta (rahasia):
+WA_META_PHONE_NUMBER_ID=<digit-id-nomor-pengirim-meta>
+WA_META_ACCESS_TOKEN=<token-system-user-meta>
+# Opsional (default di kode):
+# WA_META_API_VERSION=v26.0
+# WA_OTP_TEMPLATE=undangan_otp
+# WA_OTP_LANGUAGE=id
 # 0 = jumlah kuota paket semua undangan owner:
 WA_BLAST_DAILY_TENANT_CAP=0
 # Batas kirim harian global (pembatas biaya):
@@ -93,9 +101,9 @@ Catatan:
    karena tautan). Blast yang dibuat sebelum fitur ini tetap memakai
    tautan publik.
 2. **STOP masuk lewat `wa_opt_outs`** — endpoint owner
-   `POST /v1/wa/opt-out` dan (nanti) webhook inbound provider BSP.
-   Webhook inbound belum dibangun; begitu BSP dipilih, webhook itu yang
-   mencatat STOP otomatis dari balasan tamu.
+   `POST /v1/wa/opt-out` dan (nanti) webhook inbound Meta.
+   Webhook inbound belum dibangun; webhook itu yang akan mencatat
+   STOP otomatis dari balasan tamu.
 3. **Check-in hanya lewat sesi owner** (dashboard scanner). PIN acara
    khusus usher (penerima tamu bukan owner) = gelombang 2 bersama Usher App.
 4. **Tidak ada pengiriman ulang otomatis** di luar retry River
@@ -105,10 +113,11 @@ Catatan:
 
 ## 5. Checklist pra-launch blast nyata
 
-- [ ] BSP dipilih + akun + nomor terverifikasi
-- [ ] 4 template disetujui Meta (ID + EN bila dual language dijual)
-- [ ] Implementasi `wa.Provider` untuk BSP ditulis + `WA_PROVIDER` baru
-      diterima `main.go` (bukan stub)
+- [ ] WhatsApp Business Account + nomor terverifikasi + token system user
+- [ ] Template OTP AUTHENTICATION copy-code (`undangan_otp`) + 4 template
+      blast disetujui Meta (ID + EN bila dual language dijual)
+- [x] Implementasi `wa.Provider` Meta Cloud API ditulis +
+      `WA_PROVIDER=meta` diterima `main.go` (2026-12-16)
 - [ ] Uji sandbox: blast ke nomor uji sendiri, semua kategori, STOP
       dibalas -> tidak menerima blast berikutnya
 - [ ] Webhook inbound STOP terpasang + terverifikasi

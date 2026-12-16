@@ -123,23 +123,50 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger) err
 }
 
 // validateProviders menolak nilai provider yang belum diimplementasikan.
-// WA_PROVIDER baru mendukung "stub" (LogStub: OTP hanya dicatat sebagai
-// awalan hash, tidak pernah terkirim); MAIL_PROVIDER mendukung "stub"
-// dan "smtp" (SMTP generik, internal/mail). Tanpa penjaga ini, nilai
-// apa pun selain "stub" lolos cek production di config.Load lalu
-// diam-diam tetap memakai LogStub — server terlihat production padahal
-// OTP/email tidak terkirim (fail-open). Konsekuensinya jujur:
-// APP_ENV=production belum bisa start sampai provider WA nyata ditulis
-// (email sudah bisa lewat SMTP); staging adalah mode tertinggi saat ini.
+// WA_PROVIDER mendukung "stub" (LogStub: OTP hanya dicatat sebagai
+// awalan hash, tidak pernah terkirim) dan "meta" (WhatsApp Cloud API
+// resmi Meta, internal/wa); MAIL_PROVIDER mendukung "stub" dan "smtp"
+// (SMTP generik, internal/mail). Tanpa penjaga ini, nilai apa pun selain
+// "stub" lolos cek production di config.Load lalu diam-diam tetap
+// memakai LogStub — server terlihat production padahal OTP/email tidak
+// terkirim (fail-open). Dengan meta+smtp, APP_ENV=production kini bisa
+// start dari sisi kode; Turnstile sebelum OTP (backlog B-2) tetap
+// gerbang pra-launch sebelum provider nyata dipasang ke publik.
 // Mode migrate sengaja tidak dijaga agar migrasi tetap bisa jalan.
 func validateProviders(cfg config.Config) error {
-	if cfg.WAProvider != "stub" {
-		return fmt.Errorf("WA_PROVIDER %q belum didukung — baru stub (BSP menyusul)", cfg.WAProvider)
+	if cfg.WAProvider != "stub" && cfg.WAProvider != "meta" {
+		return fmt.Errorf("WA_PROVIDER %q belum didukung — stub|meta", cfg.WAProvider)
+	}
+	if cfg.WAProvider == "meta" {
+		if err := metaProvider(cfg).Validate(); err != nil {
+			return err
+		}
 	}
 	if cfg.MailProvider != "stub" && cfg.MailProvider != "smtp" {
 		return fmt.Errorf("MAIL_PROVIDER %q belum didukung — stub|smtp", cfg.MailProvider)
 	}
 	return nil
+}
+
+func metaProvider(cfg config.Config) wa.MetaProvider {
+	return wa.MetaProvider{
+		PhoneNumberID: cfg.WAMetaPhoneNumberID,
+		AccessToken:   cfg.WAMetaAccessToken,
+		APIVersion:    cfg.WAMetaAPIVersion,
+		OTPTemplate:   cfg.WAOTPTemplate,
+		OTPLanguage:   cfg.WAOTPLanguage,
+	}
+}
+
+// buildWAProvider memilih provider WhatsApp sesuai WA_PROVIDER (sudah
+// divalidasi validateProviders + config.Load). Dipakai proses API (OTP
+// + pembuatan blast) dan worker (pengiriman blast) agar keduanya tidak
+// pernah berbeda provider.
+func buildWAProvider(cfg config.Config, logger *slog.Logger) wa.Provider {
+	if cfg.WAProvider == "meta" {
+		return metaProvider(cfg)
+	}
+	return wa.LogStub{Logger: logger}
 }
 
 // buildMailer memilih pengirim email sesuai MAIL_PROVIDER (sudah
@@ -197,7 +224,7 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	q := sqlc.New(pool)
 	auditW := audit.New(pool, logger)
-	otpSvc := auth.NewOTPService(q, wa.LogStub{Logger: logger}, cfg.OTPPepper, auditW)
+	otpSvc := auth.NewOTPService(q, buildWAProvider(cfg, logger), cfg.OTPPepper, auditW)
 	deps := httpapi.Deps{OTP: otpSvc, Mail: buildMailer(cfg, logger), Audit: auditW, SystemPool: systemPool}
 
 	insertClient, ierr := jobs.NewInsertClient(pool)
@@ -210,7 +237,7 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	deps.Blast = &blast.Service{
 		Pool: pool, SystemPool: systemPool,
-		Provider: wa.LogStub{Logger: logger},
+		Provider: buildWAProvider(cfg, logger),
 		Logger:   logger, Audit: auditW, BaseURL: cfg.PublicBaseURL,
 		LinkKey:                linkKey,
 		DailyTenantCapOverride: cfg.WABlastDailyTenantCap,
@@ -289,7 +316,7 @@ func runWorker(ctx context.Context, cfg config.Config, logger *slog.Logger) erro
 	}
 	blastSvc := &blast.Service{
 		Pool: pool, SystemPool: pool,
-		Provider: wa.LogStub{Logger: logger},
+		Provider: buildWAProvider(cfg, logger),
 		Logger:   logger, Audit: auditW, BaseURL: cfg.PublicBaseURL,
 		LinkKey:                linkKey,
 		DailyTenantCapOverride: cfg.WABlastDailyTenantCap,
