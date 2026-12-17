@@ -5,7 +5,9 @@
 //   - Kegagalan dihitung KUMULATIF per nomor di otp_phone_counters; menerbitkan
 //     kode baru TIDAK mereset jatah tebak. Hanya verifikasi sukses yang mereset.
 //   - Lockout progresif: >=10 gagal -> 15 mnt, >=20 -> 1 jam, >=30 -> 24 jam.
-//   - Kirim dibatasi: jeda 60 detik antar-kirim, maks 3 kode per nomor per jam.
+//   - Kirim dibatasi: jeda 60 detik antar-kirim, maks 3 kode per nomor per jam,
+//     dan circuit breaker global maks kode per 24 jam semua nomor (B-2;
+//     OTP_DAILY_GLOBAL_CAP, default 1000) — Turnstile bukan kontrol tunggal.
 //   - Satu kode hangus setelah 5 percobaan gagal pada kode itu.
 package auth
 
@@ -34,6 +36,9 @@ var (
 	ErrOTPSendLimit  = errors.New("batas pengiriman kode per jam tercapai")
 	ErrOTPInvalid    = errors.New("kode OTP salah atau sudah kedaluwarsa")
 	ErrOTPNotPending = errors.New("tidak ada kode OTP aktif untuk nomor ini")
+	// ErrOTPGlobalCap: circuit breaker biaya OTP global tercapai
+	// (backlog B-2) — kode tidak diterbitkan/dikirim.
+	ErrOTPGlobalCap = errors.New("layanan OTP sedang sibuk, coba lagi nanti")
 )
 
 const (
@@ -42,6 +47,11 @@ const (
 	otpSendCooldown  = 60 * time.Second
 	otpSendPerHour   = 3
 	otpLockThreshold = 10
+	// defaultOTPDailyGlobalCap: maks kode OTP per 24 jam untuk semua
+	// nomor bila OTP_DAILY_GLOBAL_CAP tidak diisi (circuit breaker
+	// biaya, backlog B-2). Cukup longgar untuk peluncuran awal,
+	// cukup ketat untuk memutus banjir OTP berbayar.
+	defaultOTPDailyGlobalCap = 1000
 )
 
 type OTPService struct {
@@ -49,6 +59,9 @@ type OTPService struct {
 	wa     wa.Provider
 	pepper []byte
 	audit  *audit.Writer // QA-03: kejadian OTP ikut tercatat; boleh nil
+	// DailyGlobalCap adalah circuit breaker biaya OTP global
+	// (OTP_DAILY_GLOBAL_CAP). <= 0 = defaultOTPDailyGlobalCap.
+	DailyGlobalCap int64
 }
 
 func NewOTPService(q *sqlc.Queries, provider wa.Provider, pepper string, auditW *audit.Writer) *OTPService {
@@ -111,12 +124,21 @@ func (s *OTPService) RequestCode(ctx context.Context, phone, purpose string) err
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
 
-	if _, err := s.q.CreateOTPCode(ctx, sqlc.CreateOTPCodeParams{
+	capGlobal := s.DailyGlobalCap
+	if capGlobal <= 0 {
+		capGlobal = defaultOTPDailyGlobalCap
+	}
+	if _, err := s.q.CreateOTPCodeIfUnderGlobalCap(ctx, sqlc.CreateOTPCodeIfUnderGlobalCapParams{
 		PhoneE164: phone,
 		Purpose:   purpose,
 		CodeHash:  s.hashCode(phone, purpose, code),
 		ExpiresAt: time.Now().Add(otpTTL),
-	}); err != nil {
+		GlobalCap: capGlobal,
+	}); errors.Is(err, pgx.ErrNoRows) {
+		// Cap global tercapai: TIDAK ada kode diterbitkan/dikirim.
+		s.auditEvent(ctx, "auth.otp.global_cap", phone, map[string]any{"purpose": purpose})
+		return ErrOTPGlobalCap
+	} else if err != nil {
 		return fmt.Errorf("simpan OTP: %w", err)
 	}
 	if err := s.q.UpsertOTPPhoneCounterSent(ctx, phone); err != nil {

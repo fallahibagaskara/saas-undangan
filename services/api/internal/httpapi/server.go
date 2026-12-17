@@ -29,6 +29,7 @@ import (
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/payments"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/public"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/render"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/turnstile"
 )
 
 // Deps adalah dependensi handler yang dirakit di main (agar test dapat
@@ -56,6 +57,10 @@ type Deps struct {
 	// Admin boleh nil: server merakit layanan default dari pool + SystemPool.
 	// Tanpa SystemPool, endpoint admin membalas 503 (fail-closed).
 	Admin *admin.Service
+	// Turnstile boleh nil: server merakit verifier dari config bila
+	// kunci terisi (production selalu — config.Load menolak tanpa
+	// kunci). Test menyuntikkan verifier ke siteverify palsu.
+	Turnstile *turnstile.Verifier
 }
 
 // New membangun handler HTTP lengkap untuk mode api.
@@ -100,9 +105,20 @@ func New(cfg config.Config, pool *pgxpool.Pool, deps Deps, logger *slog.Logger) 
 	humaCfg.Info.Description = "API SaaS Undangan Digital — fondasi (auth). Kontrak tergenerate dari kode Go."
 	api := humachi.New(r, humaCfg)
 
+	// Gerbang Turnstile B-2: rakit dari config bila aktif dan tidak
+	// disuntikkan test. Tanpa kunci (development saja) verifier nil
+	// dan endpoint auth berjalan tanpa gerbang — main mencatat
+	// peringatan keras saat startup agar tidak senyap.
+	turnstileVerifier := deps.Turnstile
+	if turnstileVerifier == nil && cfg.TurnstileEnabled() {
+		turnstileVerifier = &turnstile.Verifier{
+			Secret:    cfg.TurnstileSecretKey,
+			Hostnames: cfg.TurnstileExpectedHostnames(),
+		}
+	}
 	handlers := &auth.Handlers{
 		Q: q, Pool: pool, OTP: deps.OTP, Cfg: cfg, Logger: logger,
-		Audit: deps.Audit, Mail: deps.Mail,
+		Audit: deps.Audit, Mail: deps.Mail, Turnstile: turnstileVerifier,
 	}
 	handlers.Register(api)
 

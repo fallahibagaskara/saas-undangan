@@ -119,7 +119,12 @@ scripts/smoke-blast-qr.mjs # uji render panel Blast + QR (klik sub-tab, tanpa ki
 ```bash
 npm install
 npm run dev        # Vite :5173, proxy /v1/* -> API 127.0.0.1:18080
-npm run build      # -> dist/
+npm run build      # -> dist/ (production: VITE_TURNSTILE_SITE_KEY=<site-key> npm run build)
+
+# Turnstile (backlog B-2): widget di form OTP (/masuk-otp) & register.
+# Site key publik ditanam saat build lewat VITE_TURNSTILE_SITE_KEY;
+# kosong (dev lokal) = widget tidak tampil. Server production menolak
+# OTP/register tanpa token yang lolos verifikasi server-side.
 npm run preview    # sajikan dist/ di :4173 (proxy /v1/* tetap aktif)
 npm run check      # svelte-check + tsc (0 error)
 npm run smoke      # uji render: tamu, login+Beranda, login+Paket

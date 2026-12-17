@@ -234,6 +234,7 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 | `WA_LINK_ENC_KEY` | hasil `openssl rand -base64 32` (kunci terpisah dari `ADMIN_TOTP_KEY`) | Kunci AES-256-GCM untuk token tautan personal WA Blast yang disimpan terenkripsi. Tanpa ini server production menolak start. **Jangan diganti setelah ada blast bertautan personal** — token lama tidak bisa dibuka lagi. |
 | `WA_PROVIDER` | `meta` | `stub` (default) hanya mencatat OTP ke log — **ditolak di production**. `meta` = WhatsApp Cloud API resmi Meta (langsung, tanpa BSP perantara; wajib `WA_META_PHONE_NUMBER_ID` + `WA_META_ACCESS_TOKEN`, opsional `WA_META_API_VERSION` default `v26.0`, `WA_OTP_TEMPLATE` default `undangan_otp`, `WA_OTP_LANGUAGE` default `id`); nilai lain ditolak startup. Template OTP (AUTHENTICATION copy-code) + 4 template blast wajib disetujui Meta dulu — lihat §13. |
 | `MAIL_PROVIDER` | nama provider email | `stub` hanya mencatat email ke log — **ditolak di production**. `smtp` = SMTP generik (wajib `SMTP_HOST`/`SMTP_FROM`, `SMTP_TLS=starttls|tls`, tautan dari `MAIL_LINK_BASE_URL`/`PUBLIC_BASE_URL`); nilai lain ditolak startup. |
+| `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` | kunci widget Turnstile dari dashboard Cloudflare | Gerbang anti-bot backlog B-2 pada OTP request (selalu) & register, diverifikasi server-side (success + hostname + action, fail-closed). Keduanya wajib di production — kosong/setengah/kunci uji Cloudflare (`1x000...`) ditolak startup. Buat widget: dashboard Cloudflare → Turnstile → Add widget, daftarkan hostname dashboard (`app.<domain>`), salin site key + secret key. Site key yang sama wajib ditanam ke build dashboard sebagai `VITE_TURNSTILE_SITE_KEY` (§5.2). Hostname yang diterima server diturunkan dari `PUBLIC_BASE_URL`/`MAIL_LINK_BASE_URL`; timpa dengan `TURNSTILE_HOSTNAMES` (pisah koma) hanya bila widget dirender di hostname lain. |
 
 **Pembayaran Duitku — boleh kosong dulu:**
 
@@ -269,17 +270,20 @@ openssl rand -hex 32      # OTP_PEPPER (hasilnya 64 karakter, ≥ 32 terpenuhi)
 | `LOG_LEVEL` | `info` | `debug` \| `info` \| `warn` \| `error`. |
 | `WA_BLAST_DAILY_TENANT_CAP` | `0` | Batas kirim WA Blast harian per tenant; `0` = jumlah kuota paket owner. |
 | `WA_BLAST_DAILY_GLOBAL_CAP` | `0` | Batas global harian; `0` = 5000. Circuit breaker biaya. |
+| `OTP_DAILY_GLOBAL_CAP` | `0` | Circuit breaker biaya OTP global (B-2): maks kode OTP per 24 jam semua nomor; `0` = 1000. |
+| `TURNSTILE_HOSTNAMES` | — | Hostname yang diterima siteverify (pisah koma); kosong = host `PUBLIC_BASE_URL` + `MAIL_LINK_BASE_URL`. |
 | `RATE_LIMIT_AUTH_PER_SEC` | `0.1667` | Rate limit per IP untuk `/v1/auth/*` (1 req / 6 dtk). |
 | `RATE_LIMIT_AUTH_BURST` | `5` | Burst rate limit auth. Naikkan hanya untuk uji otomatis. |
 | `DATABASE_URL` | — | DSN fallback tunggal bila DSN per-peran tidak diisi. Untuk production pakai DSN per-peran. |
 
 > **Dashboard & landing tidak punya env runtime.** Dashboard hasil build
-> adalah file statis satu origin dengan API. Satu-satunya env front-end
-> adalah `VITE_API_TARGET` di `apps/dashboard/.env.example` — itu pun
-> hanya untuk proxy saat pengembangan lokal, tidak dipakai build
-> production. Landing tidak membaca env sama sekali (domain masih
-> placeholder `platform.id` di `apps/landing/src/lib/data.ts` — ganti
-> sebelum launch).
+> adalah file statis satu origin dengan API. Env front-end hanya dua,
+> keduanya di `apps/dashboard/.env.example`: `VITE_API_TARGET` (proxy
+> pengembangan lokal saja) dan `VITE_TURNSTILE_SITE_KEY` (site key
+> publik Turnstile, **ditanam saat build** — wajib diisi pada build
+> production, §5.2; menggantinya = build ulang). Landing tidak membaca
+> env sama sekali (domain masih placeholder `platform.id` di
+> `apps/landing/src/lib/data.ts` — ganti sebelum launch).
 
 ### 4.2 Contoh isi minimal — staging (uji pertama)
 
@@ -330,9 +334,15 @@ sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
 
 ### 5.2 Build dashboard
 
+Build production WAJIB menyertakan `VITE_TURNSTILE_SITE_KEY` (site key
+publik yang sama dengan `TURNSTILE_SITE_KEY` di api.env) — tanpa itu
+widget Turnstile tidak tampil di form OTP/register dan server menolak
+keduanya dengan 403:
+
 ```bash
 sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app/apps/dashboard && \
-  npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/'
+  npm ci && VITE_TURNSTILE_SITE_KEY=<site-key-publik> npm run build && \
+  cp -r dist/* /opt/saas-undangan/dashboard/'
 ```
 
 ### 5.3 Build landing (untuk Cloudflare Pages — lihat langkah 7.3)
@@ -536,7 +546,7 @@ sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
   cd /opt/saas-undangan/src/app && git pull && \
   cp /opt/saas-undangan/bin/server /opt/saas-undangan/bin/server.prev && \
   cd services/api && go build -o /opt/saas-undangan/bin/server ./cmd/server && \
-  cd ../../apps/dashboard && npm ci && npm run build && \
+  cd ../../apps/dashboard && npm ci && VITE_TURNSTILE_SITE_KEY=<site-key-publik> npm run build && \
   cp -r dist/* /opt/saas-undangan/dashboard/'
 
 # Migrasi jalan sebagai user saas (satu-satunya non-root yang boleh
@@ -621,10 +631,10 @@ berjalan setengah-setengah) sampai kredensialnya kamu isi:
 |---|---|---|
 | Pembayaran Duitku | Order balas 503; callback 503 | Isi `DUITKU_*` (sandbox → produksi). `app/docs/duitku-activation.md` |
 | Media di R2 | Default `STORAGE_DRIVER=local` (disk VPS) | Set `r2` + kredensial R2. `app/docs/r2-activation.md` |
-| WA Blast & OTP WhatsApp | `WA_PROVIDER=meta` (WhatsApp Cloud API resmi Meta) sudah terimplementasi; `stub` hanya log dan **ditolak di production**. Dari sisi kode `APP_ENV=production` kini bisa start dengan `meta`+`smtp` | Buat WhatsApp Business Account + nomor terdaftar, setujui template OTP AUTHENTICATION copy-code + 4 template blast, isi `WA_META_*`. Turnstile (baris bawah) tetap wajib sebelum dipasang ke publik. `app/docs/wa-blast-activation.md` |
+| WA Blast & OTP WhatsApp | `WA_PROVIDER=meta` (WhatsApp Cloud API resmi Meta) sudah terimplementasi; `stub` hanya log dan **ditolak di production**. Dari sisi kode `APP_ENV=production` kini bisa start dengan `meta`+`smtp` | Buat WhatsApp Business Account + nomor terdaftar, setujui template OTP AUTHENTICATION copy-code + 4 template blast, isi `WA_META_*`. Turnstile (baris bawah) wajib terisi kuncinya sebelum dipasang ke publik. `app/docs/wa-blast-activation.md` |
 | Email verifikasi & reset | `MAIL_PROVIDER=smtp` + kredensial SMTP provider pilihan (implementasi SMTP generik sudah ada; `stub` hanya log dan ditolak di production) | Isi env SMTP dari provider email pilihan. |
 | Purge cache Cloudflare | Dilewati (log) bila token kosong | Isi `CF_API_TOKEN` + `CF_ZONE_ID`. |
-| Turnstile sebelum OTP | Belum terpasang (backlog pra-launch) | Wajib sebelum provider WA nyata dipasang. |
+| Turnstile OTP & register | Terpasang di kode (backlog B-2): verifikasi server-side fail-closed, wajib di production; tanpa kunci server menolak start | Buat widget di dashboard Cloudflare (hostname `app.<domain>`), isi `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` di api.env dan `VITE_TURNSTILE_SITE_KEY` saat build dashboard (§5.2). Sisa jujur: Turnstile pada RSVP/ucapan publik belum terpasang — lihat `app/docs/backlog.md` B-2. |
 
 Urutan aktivasi yang disarankan: Duitku sandbox → R2 → email → WhatsApp
 (terakhir, karena persetujuan template Meta memakan waktu paling lama).

@@ -61,6 +61,8 @@
 		</button>
 	</form>
 	<p class="auth-links">
+		<a href="/masuk-otp" use:link>Masuk dengan OTP WhatsApp</a>
+		<span aria-hidden="true">·</span>
 		<a href="/lupa-password" use:link>Lupa password?</a>
 		<span aria-hidden="true">·</span>
 		<a href="/daftar" use:link>Belum punya akun? Daftar</a>

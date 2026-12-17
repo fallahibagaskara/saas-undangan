@@ -518,3 +518,8 @@ CREATE INDEX guests_variant_idx ON guests (variant_id) WHERE variant_id IS NOT N
 
 ALTER TABLE invitation_variants ADD COLUMN data_override jsonb NOT NULL DEFAULT '{}'::jsonb;
 
+
+
+
+CREATE INDEX otp_codes_created_idx ON otp_codes (created_at);
+

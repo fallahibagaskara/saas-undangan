@@ -123,5 +123,6 @@ Catatan:
 - [ ] Webhook inbound STOP terpasang + terverifikasi
 - [ ] Batas harian tenant/global disetujui owner (biaya)
 - [ ] Panel admin bisa membuka suspensi tenant
-- [ ] Turnstile di form publik (gerbang B-2) selesai — sebelum provider
-      nyata dipasang
+- [x] Turnstile di OTP request + register (gerbang B-2) terpasang di
+      kode + wajib di production (2026-12-17); kunci widget Cloudflare
+      diisi owner saat aktivasi. Sisa: RSVP/ucapan publik (backlog B-2)

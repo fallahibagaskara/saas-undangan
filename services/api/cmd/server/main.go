@@ -130,8 +130,10 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger) err
 // "stub" lolos cek production di config.Load lalu diam-diam tetap
 // memakai LogStub — server terlihat production padahal OTP/email tidak
 // terkirim (fail-open). Dengan meta+smtp, APP_ENV=production kini bisa
-// start dari sisi kode; Turnstile sebelum OTP (backlog B-2) tetap
-// gerbang pra-launch sebelum provider nyata dipasang ke publik.
+// start dari sisi kode. Turnstile (backlog B-2) terpasang pada OTP
+// request + register dan wajib di production (config.Load menolak
+// start tanpa kunci) — sisa B-2 hanya RSVP/ucapan publik, lihat
+// docs/backlog.md.
 // Mode migrate sengaja tidak dijaga agar migrasi tetap bisa jalan.
 func validateProviders(cfg config.Config) error {
 	if cfg.WAProvider != "stub" && cfg.WAProvider != "meta" {
@@ -225,6 +227,13 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	q := sqlc.New(pool)
 	auditW := audit.New(pool, logger)
 	otpSvc := auth.NewOTPService(q, buildWAProvider(cfg, logger), cfg.OTPPepper, auditW)
+	otpSvc.DailyGlobalCap = cfg.OTPDailyGlobalCap
+	if !cfg.TurnstileEnabled() {
+		// Hanya mungkin di luar production (config.Load menolak
+		// production tanpa kunci): gerbang anti-bot B-2 mati —
+		// jangan pernah senyap soal ini.
+		logger.Warn("Turnstile NONAKTIF (TURNSTILE_SITE_KEY/SECRET_KEY kosong) — OTP request & register tanpa gerbang anti-bot; hanya untuk development lokal")
+	}
 	deps := httpapi.Deps{OTP: otpSvc, Mail: buildMailer(cfg, logger), Audit: auditW, SystemPool: systemPool}
 
 	insertClient, ierr := jobs.NewInsertClient(pool)

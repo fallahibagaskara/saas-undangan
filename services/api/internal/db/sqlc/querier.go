@@ -128,6 +128,14 @@ type Querier interface {
 	// yang sama dengan yang dikembalikan ke klien.
 	CreateMediaAsset(ctx context.Context, arg CreateMediaAssetParams) (MediaAsset, error)
 	CreateOTPCode(ctx context.Context, arg CreateOTPCodeParams) (OtpCode, error)
+	// Circuit breaker biaya OTP global (backlog B-2): terbitkan kode hanya
+	// bila jumlah kode 24 jam terakhir masih di bawah cap global. Tanpa
+	// baris hasil (pgx.ErrNoRows) = cap tercapai, kode TIDAK diterbitkan
+	// dan TIDAK dikirim. Hitungan memakai indeks otp_codes_created_idx
+	// (migrasi 00022). Overshoot konkurensi terbatas jumlah request yang
+	// sedang berjalan (rate-limit per IP membatasinya) — cukup untuk
+	// pemutus biaya, bukan kuota penagihan.
+	CreateOTPCodeIfUnderGlobalCap(ctx context.Context, arg CreateOTPCodeIfUnderGlobalCapParams) (OtpCode, error)
 	// ---------- Order ----------
 	CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error)
 	// ---------- Aksi order empat mata (refund / aktivasi manual) ----------

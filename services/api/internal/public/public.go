@@ -9,8 +9,10 @@
 //     Referrer-Policy: no-referrer agar URL bertoken tidak bocor ke cache
 //     atau referer.
 //   - Tanpa token: snapshot boleh di-cache edge 5 menit.
-//   - RSVP publik dilindungi limiter per-(undangan, IP) di memori; Turnstile
-//     adalah gerbang pra-launch dan belum dibangun (dicatat di docs).
+//   - RSVP publik dilindungi limiter per-(undangan, IP) di memori.
+//     Turnstile untuk RSVP/ucapan adalah SISA backlog B-2 yang belum
+//     terpasang (OTP request + register sudah, 2026-12-17) — alasan &
+//     mitigasi sementara di docs/backlog.md.
 //   - Ucapan publik SELALU masuk Review (is_hidden=true).
 package public
 

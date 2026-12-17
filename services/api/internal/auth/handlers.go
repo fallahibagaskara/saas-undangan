@@ -34,6 +34,7 @@ import (
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/config"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db/sqlc"
 	mailpkg "github.com/fallahibagaskara/saas-undangan/services/api/internal/mail"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/turnstile"
 )
 
 var phoneRe = regexp.MustCompile(`^\+[0-9]{9,15}$`)
@@ -49,6 +50,44 @@ type Handlers struct {
 	Logger *slog.Logger
 	Audit  *audit.Writer  // boleh nil di test unit murni; handler menoleransi
 	Mail   mailpkg.Mailer // pengirim email verifikasi/reset
+	// Turnstile adalah gerbang anti-bot backlog B-2 untuk OTP request
+	// & register. Nil = nonaktif (hanya mungkin di development/test
+	// tanpa kunci — config.Load menolak production tanpa kunci, dan
+	// httpapi.New merakit verifier dari config bila aktif).
+	Turnstile *turnstile.Verifier
+}
+
+// Action Turnstile per konteks endpoint (diperiksa terhadap respons
+// siteverify; widget dashboard wajib memakai action yang sama).
+const (
+	TurnstileActionOTPRequest = "otp_request"
+	TurnstileActionRegister   = "register"
+)
+
+// verifyTurnstile menegakkan gerbang B-2 bila aktif. Keputusan desain:
+// SELALU pada setiap OTP request (bukan hanya "OTP pertama dari
+// perangkat/IP baru") — lebih kuat dan menghindari pelacakan perangkat
+// baru yang rapuh/mudah dipalsukan; dicatat di docs/backlog.md.
+// Fail-closed: token hilang/ditolak = 403, siteverify bermasalah =
+// 503; pada kedua kasus tindakan berbiaya TIDAK dilanjutkan.
+func (h *Handlers) verifyTurnstile(ctx context.Context, token, action string) error {
+	if h.Turnstile == nil {
+		return nil
+	}
+	err := h.Turnstile.Verify(ctx, token, action, MetaFrom(ctx).IP)
+	if err == nil {
+		return nil
+	}
+	if h.Logger != nil {
+		// Error verifier hanya memuat kode Cloudflare/klasifikasi —
+		// tidak pernah secret atau token.
+		h.Logger.WarnContext(ctx, "verifikasi Turnstile gagal",
+			slog.String("action", action), slog.Any("error", err))
+	}
+	if errors.Is(err, turnstile.ErrRejected) {
+		return huma.Error403Forbidden("verifikasi keamanan gagal — selesaikan pemeriksaan keamanan lalu coba lagi")
+	}
+	return huma.Error503ServiceUnavailable("verifikasi keamanan sedang tidak tersedia — coba lagi sebentar")
 }
 
 // dummyHash dipakai untuk menyamakan waktu respons login saat email tidak
@@ -213,6 +252,10 @@ type registerInput struct {
 		Email       string `json:"email" format:"email" maxLength:"254"`
 		Password    string `json:"password" minLength:"10" maxLength:"128"`
 		DisplayName string `json:"display_name" maxLength:"100"`
+		// Token Turnstile sekali pakai (backlog B-2). Opsional di
+		// skema agar development tanpa kunci tetap jalan; wajib lolos
+		// verifikasi server bila Turnstile aktif (production selalu).
+		TurnstileToken string `json:"turnstile_token,omitempty" maxLength:"2048"`
 	}
 }
 
@@ -227,6 +270,8 @@ type otpRequestInput struct {
 	Body struct {
 		Phone   string `json:"phone" pattern:"^\\+[0-9]{9,15}$"`
 		Purpose string `json:"purpose" enum:"login,register"`
+		// Token Turnstile sekali pakai (backlog B-2) — lihat registerInput.
+		TurnstileToken string `json:"turnstile_token,omitempty" maxLength:"2048"`
 	}
 }
 
@@ -377,6 +422,11 @@ func (h *Handlers) register(ctx context.Context, in *registerInput) (*sessionOut
 	}
 	if err := CheckPasswordPolicy(in.Body.Password, in.Body.Email, in.Body.DisplayName); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
+	}
+	// Gerbang B-2 sebelum menyentuh DB: akun tidak dibuat dan
+	// keberadaan email (409) tidak bisa diprobe tanpa token sah.
+	if err := h.verifyTurnstile(ctx, in.Body.TurnstileToken, TurnstileActionRegister); err != nil {
+		return nil, err
 	}
 	if _, err := h.Q.GetUserByEmail(ctx, in.Body.Email); err == nil {
 		return nil, huma.Error409Conflict("email sudah terdaftar")
@@ -541,9 +591,13 @@ func (h *Handlers) otpRequest(ctx context.Context, in *otpRequestInput) (*okOutp
 	if !phoneRe.MatchString(in.Body.Phone) {
 		return nil, huma.Error400BadRequest("format nomor harus E.164 (diawali +)")
 	}
+	// Gerbang B-2: tanpa token sah OTP TIDAK diterbitkan/dikirim.
+	if err := h.verifyTurnstile(ctx, in.Body.TurnstileToken, TurnstileActionOTPRequest); err != nil {
+		return nil, err
+	}
 	err := h.OTP.RequestCode(ctx, in.Body.Phone, in.Body.Purpose)
 	switch {
-	case errors.Is(err, ErrOTPLocked), errors.Is(err, ErrOTPCooldown), errors.Is(err, ErrOTPSendLimit):
+	case errors.Is(err, ErrOTPLocked), errors.Is(err, ErrOTPCooldown), errors.Is(err, ErrOTPSendLimit), errors.Is(err, ErrOTPGlobalCap):
 		return nil, huma.Error429TooManyRequests(err.Error())
 	case err != nil:
 		return nil, err

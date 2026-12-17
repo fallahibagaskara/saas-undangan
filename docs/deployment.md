@@ -14,7 +14,9 @@ tidak pernah ditulis di repo.
 | 3 | **Kredensial Duitku** | Sandbox dulu (merchant code + API key via Secure Vault), lalu produksi. Lihat `docs/duitku-activation.md`. |
 | 4 | **Cloudflare R2** | Account ID + access key + secret + bucket; aktivasi R2 mewajibkan payment method di akun Cloudflare (keputusan billing owner). Lihat `docs/r2-activation.md`. |
 | 5 | **WhatsApp Business (Meta)** | WhatsApp Business Account + nomor terdaftar + access token system user; template OTP + blast harus disetujui Meta dulu. Provider di kode: `WA_PROVIDER=meta` (Cloud API resmi, tanpa BSP perantara). Lihat `docs/wa-blast-activation.md`. |
-| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset. Email sudah bisa lewat **SMTP generik** (`MAIL_PROVIDER=smtp` + `SMTP_*`) dan WA lewat **Meta Cloud API** (`WA_PROVIDER=meta` + `WA_META_*`) — dari sisi kode `APP_ENV=production` kini bisa start; yang menahan launch publik tinggal kredensial/template disetujui + Turnstile (backlog B-2). |
+| 6 | **Provider email** | SMTP/API key untuk email verifikasi & reset. Email sudah bisa lewat **SMTP generik** (`TURNSTILE_SITE_KEY=<site-key-publik-cloudflare>
+TURNSTILE_SECRET_KEY=<secret-key-cloudflare>
+MAIL_PROVIDER=smtp` + `SMTP_*`) dan WA lewat **Meta Cloud API** (`WA_PROVIDER=meta` + `WA_META_*`) — dari sisi kode `APP_ENV=production` kini bisa start; yang menahan launch publik tinggal kredensial/template disetujui + kunci Turnstile (kode B-2 terpasang, wajib di production). |
 | 7 | **ADMIN_TOTP_KEY** | Kunci enkripsi secret TOTP admin: `openssl rand -base64 32`. Tanpa ini server production menolak start. |
 | 8 | **WA_LINK_ENC_KEY** | Kunci enkripsi token tautan personal WA Blast: `openssl rand -base64 32` (kunci terpisah dari ADMIN_TOTP_KEY). Tanpa ini server production menolak start. |
 
@@ -96,7 +98,7 @@ sudo -H -u saas bash -c 'export PATH=$PATH:/usr/local/go/bin; \
   go build -o /opt/saas-undangan/bin/server ./cmd/server'
 # Dashboard (Vite):
 sudo -H -u saas bash -c 'cd /opt/saas-undangan/src/app/apps/dashboard && \
-  npm ci && npm run build && cp -r dist/* /opt/saas-undangan/dashboard/'
+  npm ci && VITE_TURNSTILE_SITE_KEY=<site-key-publik> npm run build && cp -r dist/* /opt/saas-undangan/dashboard/'
 # Landing (SvelteKit) TIDAK dibangun di VPS — deploy ke Cloudflare Pages
 # (lihat apps/landing/README.md). Apex domain diarahkan ke Pages.
 chown -R saas:saas /opt/saas-undangan
@@ -165,14 +167,24 @@ opsional `WA_META_API_VERSION` (default `v26.0`), `WA_OTP_TEMPLATE`
 disetujui Meta), `WA_OTP_LANGUAGE` (default `id`). Email nyata lewat
 `MAIL_PROVIDER=smtp` + `SMTP_*` di atas (+ `MAIL_LINK_BASE_URL` bila
 origin dashboard beda dari `PUBLIC_BASE_URL`); `STORAGE_DRIVER=local`
-hanya dev. Untuk uji staging tanpa kredensial nyata, keduanya boleh
+hanya dev. Turnstile (backlog B-2) wajib di production: buat widget di
+dashboard Cloudflare dengan hostname `app.<domain>`, isi
+`TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` di atas, dan tanam site
+key yang sama ke build dashboard sebagai `VITE_TURNSTILE_SITE_KEY`
+(build-time; tanpa itu form OTP/register tidak menampilkan widget dan
+server membalas 403). Hostname yang diterima siteverify diturunkan
+dari `PUBLIC_BASE_URL`/`MAIL_LINK_BASE_URL` — `TURNSTILE_HOSTNAMES`
+(pisah koma) hanya bila widget dirender di hostname lain.
+`OTP_DAILY_GLOBAL_CAP` opsional (circuit breaker biaya OTP global,
+default 1000 kode/24 jam). Untuk uji staging tanpa kredensial nyata, keduanya boleh
 `stub` (OTP/email hanya tercatat sebagai awalan hash di log).
 
 Config menolak start di production bila: `OTP_PEPPER` < 32 karakter,
 `ADMIN_TOTP_KEY` kosong/tidak valid, `WA_LINK_ENC_KEY` kosong/tidak valid,
-`WA_PROVIDER=stub`, `MAIL_PROVIDER=stub`, `SESSION_COOKIE_NAME` tidak
-berawalan `__Host-` (berlaku juga di staging), atau pool sistem memakai
-peran yang sama dengan pool API.
+`WA_PROVIDER=stub`, `MAIL_PROVIDER=stub`, `TURNSTILE_SITE_KEY`/
+`TURNSTILE_SECRET_KEY` kosong/setengah/berisi kunci uji Cloudflare,
+`SESSION_COOKIE_NAME` tidak berawalan `__Host-` (berlaku juga di
+staging), atau pool sistem memakai peran yang sama dengan pool API.
 
 ## 5. Migrasi
 
@@ -340,5 +352,6 @@ systemctl start saas-api saas-worker
 - CI/CD otomatis (deploy masih manual mengikuti langkah di atas).
 - Salinan backup off-site otomatis (§8).
 - Pemantauan/alerting (log JSONL systemd + Caddy; alerting menyusul).
-- Turnstile sebelum OTP pertama (backlog B-2) — wajib sebelum provider WA
-  nyata dipasang.
+- Turnstile pada RSVP/ucapan publik (sisa backlog B-2 — OTP request &
+  register sudah terpasang dan wajib di production; lihat
+  `docs/backlog.md` untuk alasan RSVP/ucapan belum).

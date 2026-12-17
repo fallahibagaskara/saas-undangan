@@ -125,14 +125,42 @@ terverifikasi — bukan catatan pinggiran.
   (`POST /v1/admin/users/{id}/wa-unsuspend`). Tautan pesan saat ini URL
   publik undangan (bukan personal bertoken) — batasan yang didokumentasikan.
 
+## 0e. Selesai Turnstile OTP + register + circuit breaker OTP (2026-12-17)
+
+- **Turnstile B-2 (OTP + register)** — SELESAI, terverifikasi test
+  siteverify palsu (`internal/turnstile`) + flow test ujung-ke-ujung
+  (`internal/httpapi/turnstile_flow_test.go`): tanpa token sah OTP
+  tidak terkirim & akun tidak dibuat (403), action/hostname salah
+  ditolak, siteverify 500/timeout fail-closed (503), secret tidak
+  bocor ke respons. Keputusan "selalu di OTP request" dicatat di
+  baris B-2. Config: `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`
+  wajib berpasangan; production menolak kosong/setengah/kunci uji
+  Cloudflare; development boleh kosong = nonaktif eksplisit
+  (peringatan log). Hostname yang diharapkan dari
+  `TURNSTILE_HOSTNAMES` atau host `PUBLIC_BASE_URL`/
+  `MAIL_LINK_BASE_URL` — tidak pernah dari client. Dashboard: widget
+  di form register + halaman OTP baru `/masuk-otp` (sebelumnya
+  dashboard tidak punya UI OTP sama sekali), site key build-time
+  `VITE_TURNSTILE_SITE_KEY`, widget di-reset setelah submit/gagal.
+  Dashboard tidak punya CSP (Caddy hanya nosniff/referrer) sehingga
+  tidak ada pelonggaran CSP yang dibutuhkan di sana.
+- **Circuit breaker biaya OTP global** — SELESAI: maks kode OTP per
+  24 jam semua nomor (`OTP_DAILY_GLOBAL_CAP`, default 1000),
+  ditegakkan atomik-ish di query penerbitan
+  (`CreateOTPCodeIfUnderGlobalCap`, indeks migrasi 00022); cap
+  tercapai = 429 tanpa kode diterbitkan/dikirim + audit
+  `auth.otp.global_cap`.
+- **Sisa B-2 yang disengaja:** Turnstile RSVP/ucapan publik — lihat
+  baris B-2 §1 untuk alasan dan mitigasi sementaranya.
+
 ## 1. Gerbang pra-launch (WAJIB sebelum customer pertama)
 
 | # | Item | Sumber | Catatan |
 |---|------|--------|---------|
 | B-1 | **2FA TOTP wajib untuk peran `admin` & `support`** + sesi admin jauh lebih pendek dari sesi customer | PRD-v2 §5.2 & Lampiran A (syarat v1 #6); QA-02 | **SELESAI sprint Admin 2026-12-08** (lihat §0c): enrol/verify/disable TOTP, kode pemulihan sekali pakai ter-hash, audit enrol/verify/gagal, sesi admin 8 jam, route admin menolak tanpa 2FA. |
-| B-2 | **Turnstile (atau CAPTCHA setara) sebelum OTP pertama** dari perangkat/IP baru + circuit breaker biaya OTP global | security-review-v2 syarat baru #12 & syarat v1 #5; QA-02 | Verifikasi Turnstile wajib server-side lengkap (secret, `success`, hostname, action; token sekali pakai) dan tidak pernah menjadi kontrol tunggal untuk tindakan berbiaya. Harus selesai **sebelum provider WA nyata dipasang** — stub tidak boleh naik ke production (sudah dijaga config). |
-| B-3 | **Provider WA nyata (BSP resmi)** menggantikan stub | PRD-v2 §5.2 | Backend blast sudah selesai (sprint WA/QR 2026-12-07, lihat §0b + `docs/wa-blast-activation.md`); tersisa: pilihan BSP (riset Raka), persetujuan 4 template Meta, implementasi `wa.Provider` BSP, webhook inbound STOP. Panel admin buka suspensi sudah selesai sprint Admin 2026-12-08 (lihat §0c). Kode OTP tidak pernah dicatat (pola QA-07 berlaku untuk provider nyata). |
-| B-4 | **Provider email nyata** menggantikan stub log | QA-02 | Link verifikasi/reset memakai domain produksi; token tetap hanya ter-hash di server. |
+| B-2 | **Turnstile (atau CAPTCHA setara) sebelum OTP pertama** dari perangkat/IP baru + circuit breaker biaya OTP global | security-review-v2 syarat baru #12 & syarat v1 #5; QA-02 | **SELESAI untuk OTP + register (2026-12-17, lihat §0e)** — keputusan: Turnstile **selalu** pada setiap OTP request (action `otp_request`), bukan hanya OTP pertama dari perangkat/IP baru (lebih kuat; tanpa pelacakan perangkat yang rapuh), + register (action `register`). Verifikasi server-side lengkap (secret, `success`, hostname dari konfigurasi, action; token sekali pakai; fail-closed 403/503), wajib di production (config menolak start tanpa kunci/kunci uji), circuit breaker biaya OTP global terpasang (`OTP_DAILY_GLOBAL_CAP`, default 1000/24 jam). **SISA JUJUR: Turnstile pada POST RSVP/ucapan publik BELUM terpasang** — snapshot undangan adalah HTML statis terbitan (site key di snapshot = semua undangan terbit wajib publish ulang saat kunci dipasang/dirotasi; injeksi saat serve mengubah artefak ter-cache), hostname tamu mencakup subdomain tenant + custom domain yang tidak bisa dienumerasi ke allowlist widget/hostname server, dan CSP `/i/*` harus dilonggarkan untuk `challenges.cloudflare.com` di semua undangan. Memasangnya setengah (verifikasi opsional) = bisa dilewati = tidak dilakukan. Mitigasi sementara: limiter per-(undangan, IP) 10/menit, ucapan selalu masuk Review tersembunyi, RSVP anonim tidak menimpa tamu bertoken. Perlu keputusan desain tersendiri (kebijakan custom domain + migrasi snapshot) sebelum launch publik besar. |
+| B-3 | **Provider WA nyata** menggantikan stub | PRD-v2 §5.2 | **SELESAI di kode (2026-12-16):** `WA_PROVIDER=meta` = WhatsApp Cloud API resmi Meta langsung (tanpa BSP perantara) — OTP template AUTHENTICATION copy-code, blast template berparameter, token hanya di header Authorization, config fail-closed bila `WA_META_*` tidak lengkap. Tersisa aktivasi owner: WhatsApp Business Account + nomor, persetujuan template Meta, webhook inbound STOP (lihat `docs/wa-blast-activation.md`). Kode OTP tidak pernah dicatat (pola QA-07). |
+| B-4 | **Provider email nyata** menggantikan stub log | QA-02 | **SELESAI di kode (2026-12-15):** `MAIL_PROVIDER=smtp` = SMTP generik (STARTTLS/TLS terverifikasi sertifikat, AUTH hanya setelah TLS, anti header-injection, tautan verifikasi/reset ke origin dashboard); config fail-closed bila SMTP tidak lengkap / `SMTP_TLS=none` di production. Tersisa aktivasi owner: kredensial SMTP provider pilihan. Token tetap hanya ter-hash di server. |
 
 ## 2. Gerbang CI (WAJIB ada sebelum sprint fitur tenant meluas)
 
@@ -173,8 +201,8 @@ terverifikasi — bukan catatan pinggiran.
   fondasi sudah punya query pencabutan yang dibutuhkan.
 
 ---
-*Diperbarui: 8 Des 2026 (Dimas, batch penutup Split Invitation: data per
-varian, impor CSV kolom varian, OG per varian selesai; rollback varian
-didokumentasikan sebagai batasan yang disengaja di §0d). Item selesai
-wajib dicoret dari dokumen ini pada perubahan yang sama dengan
-implementasinya.*
+*Diperbarui: 17 Des 2026 (Dimas+Bima, Turnstile B-2 untuk OTP +
+register + circuit breaker biaya OTP global selesai §0e; B-3 provider
+WA Meta dan B-4 SMTP generik ditandai selesai di kode; sisa jujur
+B-2 = Turnstile RSVP/ucapan publik). Item selesai wajib dicoret dari
+dokumen ini pada perubahan yang sama dengan implementasinya.*

@@ -307,8 +307,9 @@ type RSVPInput struct {
 
 // SubmitRSVP mencatat RSVP publik (upsert per nama ternormalisasi —
 // anti-ganda seperti proyek riset). Undangan harus published & belum
-// kedaluwarsa. CAPTCHA/Turnstile adalah gerbang pra-launch dan belum
-// dibangun — pencatatan ini dilindungi limiter per-IP di lapisan handler.
+// kedaluwarsa. CAPTCHA/Turnstile RSVP adalah sisa backlog B-2 yang
+// belum terpasang (lihat docs/backlog.md) — pencatatan ini dilindungi
+// limiter per-(undangan, IP) di lapisan handler.
 func (s *Service) SubmitRSVP(ctx context.Context, inv sqlc.Invitation, guestID *uuid.UUID, in RSVPInput) (sqlc.Rsvp, error) {
 	if inv.Status != "published" {
 		return sqlc.Rsvp{}, fmt.Errorf("undangan tidak tersedia")

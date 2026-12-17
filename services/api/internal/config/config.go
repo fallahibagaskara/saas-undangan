@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -58,7 +60,21 @@ type Config struct {
 	SMTPFrom     string // SMTP_FROM, mis. "Undangan <noreply@platform.id>"
 	SMTPTLS      string // SMTP_TLS: starttls (default) | tls | none (dev saja)
 	MailLinkBase string // MAIL_LINK_BASE_URL: origin dashboard untuk tautan email; kosong = PUBLIC_BASE_URL
-	LogLevel     string // debug | info | warn | error
+	// Turnstile (backlog B-2): gerbang anti-bot sebelum OTP request &
+	// register. Keduanya WAJIB di production (server menolak start
+	// bila kosong/setengah); di development/test boleh keduanya kosong
+	// = Turnstile nonaktif eksplisit (peringatan log saat startup)
+	// agar alur lokal tidak rusak. Site key bersifat publik (dipakai
+	// widget dashboard lewat VITE_TURNSTILE_SITE_KEY saat build);
+	// secret hanya untuk verifikasi server-side.
+	TurnstileSiteKey   string   // TURNSTILE_SITE_KEY (publik)
+	TurnstileSecretKey string   // TURNSTILE_SECRET_KEY — rahasia
+	TurnstileHostnames []string // TURNSTILE_HOSTNAMES (pisah koma); kosong = turunkan dari PUBLIC_BASE_URL/MAIL_LINK_BASE_URL
+	// OTPDailyGlobalCap adalah circuit breaker biaya OTP global
+	// (backlog B-2): maks kode OTP diterbitkan per 24 jam untuk semua
+	// nomor. 0 = default di layanan OTP (1000).
+	OTPDailyGlobalCap int64  // OTP_DAILY_GLOBAL_CAP
+	LogLevel          string // debug | info | warn | error
 
 	// Duitku (sprint pembayaran). Kredensial HANYA via env; tidak ada nilai
 	// default berisi rahasia. Kosong = pembayaran nonaktif (fail-closed 503).
@@ -121,6 +137,10 @@ func Load() (Config, error) {
 		SMTPFrom:              os.Getenv("SMTP_FROM"),
 		SMTPTLS:               envOr("SMTP_TLS", "starttls"),
 		MailLinkBase:          strings.TrimSuffix(os.Getenv("MAIL_LINK_BASE_URL"), "/"),
+		TurnstileSiteKey:      os.Getenv("TURNSTILE_SITE_KEY"),
+		TurnstileSecretKey:    os.Getenv("TURNSTILE_SECRET_KEY"),
+		TurnstileHostnames:    parseHostnameList(os.Getenv("TURNSTILE_HOSTNAMES")),
+		OTPDailyGlobalCap:     int64(envIntOr("OTP_DAILY_GLOBAL_CAP", 0)),
 		LogLevel:              envOr("LOG_LEVEL", "info"),
 		RateAuthPerSec:        envFloatOr("RATE_LIMIT_AUTH_PER_SEC", 1.0/6),
 		RateAuthBurst:         envIntOr("RATE_LIMIT_AUTH_BURST", 5),
@@ -244,7 +264,112 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("MAIL_PROVIDER=smtp wajib MAIL_LINK_BASE_URL atau PUBLIC_BASE_URL (tautan verifikasi/reset)")
 		}
 	}
+	// Turnstile (backlog B-2) fail-closed, pola WA/SMTP:
+	//   - setengah terkonfigurasi (satu kunci ada, pasangannya kosong)
+	//     DITOLAK di semua env — widget tanpa verifikasi server adalah
+	//     dekorasi, verifikasi tanpa widget mengunci semua pengguna;
+	//   - production WAJIB keduanya (OTP/register tanpa gerbang anti-bot
+	//     tidak boleh naik ke publik);
+	//   - kunci uji/placeholder Cloudflare DITOLAK di production:
+	//     secret uji (1x000.../2x000.../3x000...) membuat siteverify
+	//     SELALU menjawab success — gerbang yang selalu terbuka;
+	//   - Turnstile aktif wajib punya hostname yang diharapkan, agar
+	//     pemeriksaan hostname siteverify tidak pernah kosong
+	//     (kosong = semua token ditolak di verifier).
+	if (c.TurnstileSiteKey == "") != (c.TurnstileSecretKey == "") {
+		return c, fmt.Errorf("TURNSTILE_SITE_KEY dan TURNSTILE_SECRET_KEY wajib diisi berpasangan (atau keduanya kosong di development untuk menonaktifkan Turnstile)")
+	}
+	if c.Env == "production" && c.TurnstileSiteKey == "" {
+		return c, fmt.Errorf("TURNSTILE_SITE_KEY dan TURNSTILE_SECRET_KEY wajib diisi di production (gerbang anti-bot sebelum OTP/register, backlog B-2)")
+	}
+	if c.TurnstileEnabled() {
+		if c.Env == "production" {
+			for _, kv := range []struct{ name, value string }{
+				{"TURNSTILE_SITE_KEY", c.TurnstileSiteKey},
+				{"TURNSTILE_SECRET_KEY", c.TurnstileSecretKey},
+			} {
+				if isPlaceholderKey(kv.value) {
+					return c, fmt.Errorf("%s berisi kunci uji/placeholder — production wajib kunci Turnstile asli dari dashboard Cloudflare", kv.name)
+				}
+			}
+		}
+		if len(c.TurnstileExpectedHostnames()) == 0 {
+			return c, fmt.Errorf("Turnstile aktif tapi hostname yang diharapkan kosong: isi TURNSTILE_HOSTNAMES atau PUBLIC_BASE_URL/MAIL_LINK_BASE_URL yang valid")
+		}
+	}
 	return c, nil
+}
+
+// TurnstileEnabled melaporkan apakah gerbang Turnstile aktif (kedua
+// kunci terisi; Load menolak keadaan setengah).
+func (c Config) TurnstileEnabled() bool {
+	return c.TurnstileSiteKey != "" && c.TurnstileSecretKey != ""
+}
+
+// TurnstileExpectedHostnames mengembalikan hostname yang diterima
+// pada respons siteverify. Sumbernya KONFIGURASI server saja — tidak
+// pernah header/klaim client: TURNSTILE_HOSTNAMES eksplisit bila
+// diisi, selain itu host dari PUBLIC_BASE_URL dan MAIL_LINK_BASE_URL
+// (origin dashboard tempat widget dirender).
+func (c Config) TurnstileExpectedHostnames() []string {
+	if len(c.TurnstileHostnames) > 0 {
+		return c.TurnstileHostnames
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range []string{c.PublicBaseURL, c.MailLinkBase} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if !seen[host] {
+			seen[host] = true
+			out = append(out, host)
+		}
+	}
+	return out
+}
+
+// parseHostnameList memecah TURNSTILE_HOSTNAMES (pisah koma) menjadi
+// daftar hostname bersih (huruf kecil, tanpa skema/port/spasi).
+func parseHostnameList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		host := strings.ToLower(strings.TrimSpace(part))
+		host = strings.TrimPrefix(host, "https://")
+		host = strings.TrimPrefix(host, "http://")
+		if i := strings.IndexAny(host, "/:"); i >= 0 {
+			host = host[:i]
+		}
+		if host != "" {
+			out = append(out, host)
+		}
+	}
+	return out
+}
+
+// dummyTurnstileKeyRe mencocokkan kunci uji resmi Cloudflare
+// (1x00000000000000000000AA, 2x000..., 3x000...): site key uji selalu
+// lolos dan secret uji selalu menjawab success di siteverify.
+var dummyTurnstileKeyRe = regexp.MustCompile(`^[123]x0{10,}`)
+
+// isPlaceholderKey menilai kunci Turnstile sebagai uji/placeholder
+// yang tidak boleh dipakai production.
+func isPlaceholderKey(v string) bool {
+	if dummyTurnstileKeyRe.MatchString(v) {
+		return true
+	}
+	lower := strings.ToLower(v)
+	for _, frag := range []string{"<", ">", "ganti", "contoh", "placeholder", "xxxx"} {
+		if strings.Contains(lower, frag) {
+			return true
+		}
+	}
+	return false
 }
 
 // SessionCookieSecure menentukan atribut Secure pada cookie sesi.

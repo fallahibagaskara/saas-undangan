@@ -5,6 +5,7 @@
 	import ShellPage from './lib/components/ShellPage.svelte';
 	import { loadSession, sessionState, isAuthed, user } from './lib/session';
 	import Login from './routes/Login.svelte';
+	import LoginOtp from './routes/LoginOtp.svelte';
 	import Register from './routes/Register.svelte';
 	import ForgotPassword from './routes/ForgotPassword.svelte';
 	import ResetPassword from './routes/ResetPassword.svelte';
@@ -21,13 +22,14 @@
 	import NotFound from './routes/NotFound.svelte';
 
 	// Halaman publik (auth) — tidak butuh sesi.
-	const AUTH_PAGES = ['/masuk', '/daftar', '/lupa-password', '/reset-password', '/verifikasi-email'];
+	const AUTH_PAGES = ['/masuk', '/masuk-otp', '/daftar', '/lupa-password', '/reset-password', '/verifikasi-email'];
 
 	// Router History API internal (lib/router.ts + lib/Router.svelte) —
 	// URL bersih tanpa '#'. Halaman terproteksi dibungkus ShellPage; guard
 	// sesi di efek lokasi di bawah.
 	const routes = {
 		'/masuk': Login,
+		'/masuk-otp': LoginOtp,
 		'/daftar': Register,
 		'/lupa-password': ForgotPassword,
 		'/reset-password': ResetPassword,

@@ -2,12 +2,16 @@
 	import { link, push } from '../lib/router';
 	import AuthLayout from '../lib/components/AuthLayout.svelte';
 	import { api, ApiError } from '../lib/api';
+	import TurnstileWidget from '../lib/components/TurnstileWidget.svelte';
+	import { turnstileEnabled } from '../lib/turnstile';
 
 	let displayName = $state('');
 	let email = $state('');
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	let turnstileToken = $state('');
+	let turnstileWidget: TurnstileWidget | undefined = $state();
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -16,14 +20,20 @@
 			error = 'Password minimal 10 karakter.';
 			return;
 		}
+		if (turnstileEnabled && !turnstileToken) {
+			error = 'Selesaikan pemeriksaan keamanan dulu, ya.';
+			return;
+		}
 		busy = true;
 		try {
-			await api.register(email.trim(), password, displayName.trim());
+			await api.register(email.trim(), password, displayName.trim(), turnstileToken);
 			push(`/verifikasi-email?email=${encodeURIComponent(email.trim())}`);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Pendaftaran gagal. Coba lagi.';
 		} finally {
 			busy = false;
+			// Token sekali pakai: reset widget untuk percobaan berikutnya.
+			turnstileWidget?.reset();
 		}
 	}
 </script>
@@ -76,6 +86,7 @@
 				<p class="error">Password masih {password.length}/10 karakter.</p>
 			{/if}
 		</div>
+		<TurnstileWidget action="register" bind:token={turnstileToken} bind:this={turnstileWidget} />
 		<button class="btn btn-primary btn-block" type="submit" disabled={busy}>
 			{busy ? 'Mendaftar…' : 'Daftar'}
 		</button>

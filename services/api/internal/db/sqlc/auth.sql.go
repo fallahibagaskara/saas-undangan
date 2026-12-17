@@ -129,6 +129,50 @@ func (q *Queries) CreateOTPCode(ctx context.Context, arg CreateOTPCodeParams) (O
 	return i, err
 }
 
+const createOTPCodeIfUnderGlobalCap = `-- name: CreateOTPCodeIfUnderGlobalCap :one
+INSERT INTO otp_codes (phone_e164, purpose, code_hash, expires_at)
+SELECT $1, $2, $3, $4
+WHERE (SELECT count(*) FROM otp_codes AS recent WHERE recent.created_at > now() - interval '24 hours') < $5::bigint
+RETURNING id, phone_e164, purpose, code_hash, attempts, expires_at, consumed_at, created_at
+`
+
+type CreateOTPCodeIfUnderGlobalCapParams struct {
+	PhoneE164 string    `json:"phone_e164"`
+	Purpose   string    `json:"purpose"`
+	CodeHash  string    `json:"code_hash"`
+	ExpiresAt time.Time `json:"expires_at"`
+	GlobalCap int64     `json:"global_cap"`
+}
+
+// Circuit breaker biaya OTP global (backlog B-2): terbitkan kode hanya
+// bila jumlah kode 24 jam terakhir masih di bawah cap global. Tanpa
+// baris hasil (pgx.ErrNoRows) = cap tercapai, kode TIDAK diterbitkan
+// dan TIDAK dikirim. Hitungan memakai indeks otp_codes_created_idx
+// (migrasi 00022). Overshoot konkurensi terbatas jumlah request yang
+// sedang berjalan (rate-limit per IP membatasinya) — cukup untuk
+// pemutus biaya, bukan kuota penagihan.
+func (q *Queries) CreateOTPCodeIfUnderGlobalCap(ctx context.Context, arg CreateOTPCodeIfUnderGlobalCapParams) (OtpCode, error) {
+	row := q.db.QueryRow(ctx, createOTPCodeIfUnderGlobalCap,
+		arg.PhoneE164,
+		arg.Purpose,
+		arg.CodeHash,
+		arg.ExpiresAt,
+		arg.GlobalCap,
+	)
+	var i OtpCode
+	err := row.Scan(
+		&i.ID,
+		&i.PhoneE164,
+		&i.Purpose,
+		&i.CodeHash,
+		&i.Attempts,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, ip, user_agent, expires_at)
 VALUES ($1, $2, $3, $4, $5)

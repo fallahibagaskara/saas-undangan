@@ -21,7 +21,7 @@ OUT=db/schema.sql
     # Semua migrasi 00004+ : hanya blok bertanda -- sqlc-schema:begin/end
     # (DDL CREATE/ALTER TABLE/INDEX). 00003 (peran/RLS/grants) sengaja tidak
     # diekstrak — tidak dikenal parser sqlc.
-    for f in db/migrations/0000[4-9]_*.sql db/migrations/0001[0-9]_*.sql; do
+    for f in db/migrations/0000[4-9]_*.sql db/migrations/0001[0-9]_*.sql db/migrations/0002[0-9]_*.sql; do
         [ -e "$f" ] || continue
         awk '/-- sqlc-schema:begin/{flag=1; next} /-- sqlc-schema:end/{flag=0} flag' "$f"
         echo

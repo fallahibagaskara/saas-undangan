@@ -18,7 +18,9 @@ func setBaseEnv(t *testing.T, env, cookieName string) {
 	for _, k := range []string{"WA_PROVIDER", "WA_META_PHONE_NUMBER_ID", "WA_META_ACCESS_TOKEN",
 		"WA_META_API_VERSION", "WA_OTP_TEMPLATE", "WA_OTP_LANGUAGE",
 		"MAIL_PROVIDER", "SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD",
-		"SMTP_TLS", "MAIL_LINK_BASE_URL", "PUBLIC_BASE_URL"} {
+		"SMTP_TLS", "MAIL_LINK_BASE_URL", "PUBLIC_BASE_URL",
+		"TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "TURNSTILE_HOSTNAMES",
+		"OTP_DAILY_GLOBAL_CAP"} {
 		t.Setenv(k, "")
 	}
 }
@@ -70,6 +72,7 @@ func TestLoadProductionWALinkKeyRequired(t *testing.T) {
 	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
 	t.Setenv("WA_PROVIDER", "bsp-nyata")
 	t.Setenv("MAIL_PROVIDER", "esp-nyata")
+	setTurnstileEnv(t)
 	t.Setenv("WA_LINK_ENC_KEY", "")
 	if _, err := Load(); err == nil {
 		t.Fatal("production tanpa WA_LINK_ENC_KEY harus DITOLAK")
@@ -110,6 +113,7 @@ func TestLoadProductionHostPrefixSecure(t *testing.T) {
 	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
 	t.Setenv("WA_PROVIDER", "bsp-nyata")
 	t.Setenv("MAIL_PROVIDER", "esp-nyata")
+	setTurnstileEnv(t)
 	// WA_LINK_ENC_KEY wajib di production (migrasi 00016): fixture
 	// production lengkap harus menyertakan kunci uji yang sah (base64
 	// 32 byte) — validasinya sendiri TIDAK dilonggarkan untuk test ini.
@@ -172,5 +176,124 @@ func TestLoadWAMetaCompleteAccepted(t *testing.T) {
 	}
 	if c.WAMetaAPIVersion != "v26.0" || c.WAOTPTemplate != "undangan_otp" || c.WAOTPLanguage != "id" {
 		t.Fatalf("default WA meta salah: %+v", c)
+	}
+}
+
+// setTurnstileEnv mengisi kunci Turnstile uji yang lolos validasi
+// production (bukan kunci dummy Cloudflare) + PUBLIC_BASE_URL sebagai
+// sumber hostname yang diharapkan.
+func setTurnstileEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("TURNSTILE_SITE_KEY", "0x4AAAAAAAujiSiteKeyProduction")
+	t.Setenv("TURNSTILE_SECRET_KEY", "0x4AAAAAAAujiSecretKeyProduction")
+	t.Setenv("PUBLIC_BASE_URL", "https://app.platform.id")
+}
+
+// Production TANPA Turnstile: DITOLAK (backlog B-2 — OTP/register
+// tanpa gerbang anti-bot tidak boleh naik ke publik).
+func TestLoadProductionTurnstileRequired(t *testing.T) {
+	setBaseEnv(t, "production", "__Host-sid")
+	t.Setenv("ADMIN_TOTP_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
+	t.Setenv("WA_PROVIDER", "meta")
+	t.Setenv("WA_META_PHONE_NUMBER_ID", "123456789012345")
+	t.Setenv("WA_META_ACCESS_TOKEN", "token-uji")
+	t.Setenv("MAIL_PROVIDER", "smtp")
+	t.Setenv("SMTP_HOST", "smtp.contoh.id")
+	t.Setenv("SMTP_FROM", "Undangan <noreply@platform.id>")
+	t.Setenv("PUBLIC_BASE_URL", "https://app.platform.id")
+	t.Setenv("WA_LINK_ENC_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if _, err := Load(); err == nil {
+		t.Fatal("production tanpa Turnstile harus DITOLAK")
+	} else if !strings.Contains(err.Error(), "TURNSTILE_") {
+		t.Fatalf("error harus menyebut TURNSTILE_*, dapat: %v", err)
+	}
+}
+
+// Turnstile setengah terkonfigurasi: DITOLAK di semua env.
+func TestLoadTurnstileHalfConfiguredRejected(t *testing.T) {
+	for name, envs := range map[string]map[string]string{
+		"hanya site key":   {"TURNSTILE_SITE_KEY": "0x4AAAAAAAuji"},
+		"hanya secret key": {"TURNSTILE_SECRET_KEY": "0x4AAAAAAAuji"},
+	} {
+		setBaseEnv(t, "development", "sid")
+		t.Setenv("ADMIN_TOTP_KEY", "")
+		for k, v := range envs {
+			t.Setenv(k, v)
+		}
+		if _, err := Load(); err == nil {
+			t.Fatalf("%s: harus DITOLAK", name)
+		} else if !strings.Contains(err.Error(), "TURNSTILE_") {
+			t.Fatalf("%s: error harus menyebut TURNSTILE_*, dapat: %v", name, err)
+		}
+	}
+}
+
+// Development tanpa kunci: diterima, Turnstile nonaktif eksplisit
+// (alur lokal owner tidak rusak).
+func TestLoadDevTurnstileDisabledAllowed(t *testing.T) {
+	setBaseEnv(t, "development", "sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("development tanpa Turnstile harus diterima: %v", err)
+	}
+	if c.TurnstileEnabled() {
+		t.Fatal("tanpa kunci Turnstile harus nonaktif")
+	}
+}
+
+// Kunci uji Cloudflare (selalu lolos) DITOLAK di production, diterima
+// di development (memang untuk uji lokal).
+func TestLoadTurnstileDummyKeysRejectedInProduction(t *testing.T) {
+	setBaseEnv(t, "production", "__Host-sid")
+	t.Setenv("ADMIN_TOTP_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("OTP_PEPPER", "pepper-uji-production-minimal-32-karakter")
+	t.Setenv("WA_PROVIDER", "meta")
+	t.Setenv("WA_META_PHONE_NUMBER_ID", "123456789012345")
+	t.Setenv("WA_META_ACCESS_TOKEN", "token-uji")
+	t.Setenv("MAIL_PROVIDER", "smtp")
+	t.Setenv("SMTP_HOST", "smtp.contoh.id")
+	t.Setenv("SMTP_FROM", "Undangan <noreply@platform.id>")
+	t.Setenv("PUBLIC_BASE_URL", "https://app.platform.id")
+	t.Setenv("WA_LINK_ENC_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	t.Setenv("TURNSTILE_SITE_KEY", "1x00000000000000000000AA")
+	t.Setenv("TURNSTILE_SECRET_KEY", "1x0000000000000000000000000000000AA")
+	if _, err := Load(); err == nil {
+		t.Fatal("kunci uji Turnstile di production harus DITOLAK")
+	} else if !strings.Contains(err.Error(), "TURNSTILE_") {
+		t.Fatalf("error harus menyebut TURNSTILE_*, dapat: %v", err)
+	}
+}
+
+// Hostname yang diharapkan: dari TURNSTILE_HOSTNAMES bila diisi,
+// selain itu host PUBLIC_BASE_URL + MAIL_LINK_BASE_URL. Turnstile
+// aktif tanpa sumber hostname mana pun DITOLAK.
+func TestLoadTurnstileHostnames(t *testing.T) {
+	setBaseEnv(t, "development", "sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	t.Setenv("TURNSTILE_SITE_KEY", "0x4AAAAAAAuji")
+	t.Setenv("TURNSTILE_SECRET_KEY", "0x4AAAAAAAujiSecret")
+	if _, err := Load(); err == nil {
+		t.Fatal("Turnstile aktif tanpa hostname yang diharapkan harus DITOLAK")
+	}
+	t.Setenv("PUBLIC_BASE_URL", "https://app.platform.id")
+	t.Setenv("MAIL_LINK_BASE_URL", "https://dashboard.platform.id")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("Turnstile + PUBLIC_BASE_URL harus diterima: %v", err)
+	}
+	hosts := c.TurnstileExpectedHostnames()
+	if len(hosts) != 2 || hosts[0] != "app.platform.id" || hosts[1] != "dashboard.platform.id" {
+		t.Fatalf("hostname turunan salah: %v", hosts)
+	}
+	t.Setenv("TURNSTILE_HOSTNAMES", "app.platform.id, www.platform.id")
+	c, err = Load()
+	if err != nil {
+		t.Fatalf("TURNSTILE_HOSTNAMES eksplisit harus diterima: %v", err)
+	}
+	hosts = c.TurnstileExpectedHostnames()
+	if len(hosts) != 2 || hosts[1] != "www.platform.id" {
+		t.Fatalf("hostname eksplisit salah: %v", hosts)
 	}
 }

@@ -214,6 +214,10 @@ langkah 3):
   isi sekali dengan hasil `openssl rand -base64 32`.
 - Semua variabel `DUITKU_*`, `R2_*`, `CF_*` boleh kosong (lihat bagian 7
   untuk konsekuensinya ke checkout).
+- `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` boleh **kosong** di lokal:
+  gerbang anti-bot OTP/register (backlog B-2) nonaktif eksplisit
+  (peringatan log saat startup) dan form dashboard tidak menampilkan
+  widget. Di production keduanya wajib — server menolak start tanpanya.
 
 ### Penting: server tidak membaca file `.env` otomatis
 

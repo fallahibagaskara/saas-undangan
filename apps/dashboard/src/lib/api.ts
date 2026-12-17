@@ -81,8 +81,23 @@ export const api = {
 	me: () => request<UserDTO>('/v1/me'),
 	login: (email: string, password: string) =>
 		post<{ ok: boolean }>('/v1/auth/login', { email, password }),
-	register: (email: string, password: string, display_name: string) =>
-		post<{ ok: boolean }>('/v1/auth/register', { email, password, display_name }),
+	// turnstile_token: token widget Turnstile sekali pakai (backlog
+	// B-2); kosong hanya di dev lokal tanpa site key.
+	register: (email: string, password: string, display_name: string, turnstile_token = '') =>
+		post<{ ok: boolean }>('/v1/auth/register', {
+			email,
+			password,
+			display_name,
+			...(turnstile_token ? { turnstile_token } : {})
+		}),
+	requestOtp: (phone: string, purpose: 'login' | 'register', turnstile_token = '') =>
+		post<{ ok: boolean }>('/v1/auth/otp/request', {
+			phone,
+			purpose,
+			...(turnstile_token ? { turnstile_token } : {})
+		}),
+	verifyOtp: (phone: string, purpose: 'login' | 'register', code: string) =>
+		post<{ ok: boolean }>('/v1/auth/otp/verify', { phone, purpose, code }),
 	logout: () => post<{ ok: boolean }>('/v1/auth/logout', {}),
 	resendVerification: (email: string) =>
 		post<{ ok: boolean }>('/v1/auth/email/resend', { email }),
