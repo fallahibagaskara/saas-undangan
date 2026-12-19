@@ -297,3 +297,59 @@ func TestLoadTurnstileHostnames(t *testing.T) {
 		t.Fatalf("hostname eksplisit salah: %v", hosts)
 	}
 }
+
+// Origin platform untuk iframe widget RSVP/ucapan (penutup B-2): Turnstile
+// aktif tanpa PUBLIC_BASE_URL valid DITOLAK (halaman widget tidak punya
+// asal), dan TURNSTILE_HOSTNAMES eksplisit yang tidak memuat host
+// platform DITOLAK (token publik dirender di host platform dan pasti
+// ditolak siteverify — form tamu terkunci senyap).
+func TestLoadTurnstilePlatformOriginRequired(t *testing.T) {
+	setBaseEnv(t, "development", "sid")
+	t.Setenv("ADMIN_TOTP_KEY", "")
+	t.Setenv("TURNSTILE_SITE_KEY", "0x4AAAAAAAuji")
+	t.Setenv("TURNSTILE_SECRET_KEY", "0x4AAAAAAAujiSecret")
+	// Hanya MAIL_LINK_BASE_URL: hostname ada, tapi origin platform
+	// (PUBLIC_BASE_URL) kosong -> ditolak.
+	t.Setenv("MAIL_LINK_BASE_URL", "https://dashboard.platform.id")
+	if _, err := Load(); err == nil {
+		t.Fatal("Turnstile aktif tanpa PUBLIC_BASE_URL harus DITOLAK")
+	} else if !strings.Contains(err.Error(), "PUBLIC_BASE_URL") {
+		t.Fatalf("error harus menyebut PUBLIC_BASE_URL, dapat: %v", err)
+	}
+	// PUBLIC_BASE_URL ada tapi allowlist eksplisit tidak memuat host-nya.
+	t.Setenv("PUBLIC_BASE_URL", "https://app.platform.id")
+	t.Setenv("TURNSTILE_HOSTNAMES", "dashboard.platform.id")
+	if _, err := Load(); err == nil {
+		t.Fatal("host platform di luar TURNSTILE_HOSTNAMES harus DITOLAK")
+	} else if !strings.Contains(err.Error(), "TURNSTILE_HOSTNAMES") {
+		t.Fatalf("error harus menyebut TURNSTILE_HOSTNAMES, dapat: %v", err)
+	}
+	// Allowlist memuat host platform: diterima, origin terderivasi bersih.
+	t.Setenv("TURNSTILE_HOSTNAMES", "app.platform.id, dashboard.platform.id")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("konfigurasi lengkap harus diterima: %v", err)
+	}
+	if got := c.PlatformOrigin(); got != "https://app.platform.id" {
+		t.Fatalf("PlatformOrigin = %q, mau https://app.platform.id", got)
+	}
+}
+
+// PlatformOrigin: hanya scheme+host dari PUBLIC_BASE_URL; nilai rusak
+// menghasilkan kosong (Load menolaknya bila Turnstile aktif).
+func TestPlatformOrigin(t *testing.T) {
+	cases := map[string]string{
+		"https://app.platform.id":        "https://app.platform.id",
+		"https://app.platform.id/":       "https://app.platform.id",
+		"https://app.platform.id:8443/x": "https://app.platform.id:8443",
+		"http://localhost:8080":          "http://localhost:8080",
+		"":                               "",
+		"app.platform.id":                "",
+		"ftp://app.platform.id":          "",
+	}
+	for in, want := range cases {
+		if got := (Config{PublicBaseURL: in}).PlatformOrigin(); got != want {
+			t.Errorf("PlatformOrigin(%q) = %q, mau %q", in, got, want)
+		}
+	}
+}

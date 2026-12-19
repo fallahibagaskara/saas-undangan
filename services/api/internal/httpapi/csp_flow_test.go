@@ -40,20 +40,26 @@ import (
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/duitku"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/jobs"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/payments"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/public"
 )
 
 // ---------- unit: pemisahan header per jalur di middleware ----------
 
 func TestSecurityHeadersPerJalur(t *testing.T) {
+	const platformOrigin = "https://app.platform.id"
 	cases := []struct {
 		path    string
 		wantCSP string
 		wantXFO string
 	}{
-		{"/i/sela-dimas", publicInvitationCSP, "SAMEORIGIN"},
-		{"/i/sela-dimas/og.png", publicInvitationCSP, "SAMEORIGIN"},
+		{"/i/sela-dimas", publicInvitationCSPFor(platformOrigin), "SAMEORIGIN"},
+		{"/i/sela-dimas/og.png", publicInvitationCSPFor(platformOrigin), "SAMEORIGIN"},
+		// Halaman widget Turnstile: CSP ketatnya sendiri, TANPA
+		// X-Frame-Options (di-iframe undangan custom domain).
+		{public.TurnstileWidgetPath, public.TurnstileWidgetCSP, ""},
 		{"/v1/me", apiCSP, "DENY"},
 		{"/v1/public/sela-dimas/rsvp", apiCSP, "DENY"},
+		{public.TurnstileConfigPath, apiCSP, "DENY"},
 		{"/openapi.json", apiCSP, "DENY"},
 		{"/healthz", apiCSP, "DENY"},
 		{"/media/undangan/foto.png", apiCSP, "DENY"},
@@ -61,7 +67,7 @@ func TestSecurityHeadersPerJalur(t *testing.T) {
 	for _, c := range cases {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, c.path, nil)
-		securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		securityHeaders(platformOrigin)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		})).ServeHTTP(rec, req)
 		if got := rec.Header().Get("Content-Security-Policy"); got != c.wantCSP {
@@ -73,6 +79,35 @@ func TestSecurityHeadersPerJalur(t *testing.T) {
 		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("%s: X-Content-Type-Options = %q, mau nosniff", c.path, got)
 		}
+	}
+
+	// frame-src /i/*: origin platform dinamis dari konfigurasi (bukan
+	// hardcode), tetap youtube-nocookie, dan TIDAK memuat
+	// challenges.cloudflare.com (itu hanya di halaman widget).
+	policy := parseCSP(publicInvitationCSPFor(platformOrigin))
+	frameSrc := cspSources(policy, "frame-src")
+	for _, want := range []string{"'self'", platformOrigin, "https://www.youtube-nocookie.com"} {
+		if !containsStr(frameSrc, want) {
+			t.Errorf("frame-src %v tidak memuat %q", frameSrc, want)
+		}
+	}
+	if containsStr(frameSrc, "https://challenges.cloudflare.com") {
+		t.Errorf("frame-src /i/* tidak boleh memuat challenges.cloudflare.com: %v", frameSrc)
+	}
+	// Origin platform kosong (dev): frame-src 'self' + youtube saja.
+	frameSrcDev := cspSources(parseCSP(publicInvitationCSPFor("")), "frame-src")
+	if len(frameSrcDev) != 2 || frameSrcDev[0] != "'self'" ||
+		frameSrcDev[1] != "https://www.youtube-nocookie.com" {
+		t.Errorf("frame-src dev (origin kosong) = %v, mau ['self' youtube-nocookie]", frameSrcDev)
+	}
+	// CSP halaman widget: script/frame hanya challenges.cloudflare.com
+	// (+ inline), frame-ancestors mengizinkan embedding https.
+	widgetPolicy := parseCSP(public.TurnstileWidgetCSP)
+	if got := cspSources(widgetPolicy, "frame-src"); len(got) != 1 || got[0] != "https://challenges.cloudflare.com" {
+		t.Errorf("widget frame-src = %v, mau hanya challenges.cloudflare.com", got)
+	}
+	if fa := widgetPolicy["frame-ancestors"]; !containsStr(fa, "https:") {
+		t.Errorf("widget frame-ancestors = %v, mau memuat https: (custom domain)", fa)
 	}
 }
 
@@ -145,8 +180,9 @@ var (
 // assertSnapshotDiizinkanCSP mem-parse snapshot HTML terbitan dan memastikan
 // CSP yang menyertainya TIDAK memblokir satu pun sumber daya yang benar-benar
 // dipakai snapshot: script & style inline, gambar/media (termasuk musicUrl
-// https eksternal), iframe embed, dan fetch ke API publik.
-func assertSnapshotDiizinkanCSP(t *testing.T, htmlStr, csp, selfOrigin string) {
+// https eksternal), iframe embed, iframe widget Turnstile yang disisipkan
+// JS dari konfigurasi dinamis, dan fetch ke API publik.
+func assertSnapshotDiizinkanCSP(t *testing.T, htmlStr, csp, selfOrigin, platformOrigin string) {
 	t.Helper()
 	policy := parseCSP(csp)
 
@@ -204,6 +240,36 @@ func assertSnapshotDiizinkanCSP(t *testing.T, htmlStr, csp, selfOrigin string) {
 	}
 	if !cspAllowsURL(cspSources(policy, "connect-src"), selfOrigin, "/v1/public/slug/rsvp") {
 		t.Errorf("fetch API publik DIBLOKIR CSP: connect-src=%v", cspSources(policy, "connect-src"))
+	}
+	// Turnstile RSVP/ucapan (backlog B-2): snapshot TIDAK memuat site
+	// key/widget langsung — skrip mengambil konfigurasi dinamis
+	// same-origin, menyisipkan iframe widget origin platform, dan
+	// memvalidasi origin postMessage. Ketiganya wajib ada di snapshot
+	// terbitan dan lolos CSP yang menyertainya.
+	for _, want := range []string{
+		"fetch('/v1/public/turnstile-config')",
+		`data-turnstile-slot="public_rsvp"`,
+		`data-turnstile-slot="public_wish"`,
+		"ev.origin!==tsState.origin", // validasi origin postMessage
+		"saas-turnstile-reset",       // reset token setelah submit
+		"turnstile_token",
+	} {
+		if !strings.Contains(htmlStr, want) {
+			t.Errorf("snapshot tidak memuat %q — kode Turnstile publik hilang", want)
+		}
+	}
+	if strings.Contains(htmlStr, "challenges.cloudflare.com") {
+		t.Errorf("snapshot tidak boleh memuat challenges.cloudflare.com langsung — widget hanya di iframe origin platform")
+	}
+	if !cspAllowsURL(cspSources(policy, "connect-src"), selfOrigin, public.TurnstileConfigPath) {
+		t.Errorf("fetch konfigurasi Turnstile DIBLOKIR CSP: connect-src=%v", cspSources(policy, "connect-src"))
+	}
+	// Iframe widget yang disisipkan JS menunjuk URL absolut origin
+	// platform dari konfigurasi server — frame-src wajib mengizinkannya
+	// (ini yang membuat widget jalan di subdomain tenant/custom domain).
+	widgetURL := platformOrigin + public.TurnstileWidgetPath + "?action=" + public.TurnstileActionRSVP
+	if !cspAllowsURL(cspSources(policy, "frame-src"), selfOrigin, widgetURL) {
+		t.Errorf("iframe widget %q DIBLOKIR CSP: frame-src=%v", widgetURL, cspSources(policy, "frame-src"))
 	}
 }
 
@@ -417,5 +483,6 @@ func TestPublicInvitationCSPFlowEndToEnd(t *testing.T) {
 		t.Errorf("/i/:slug frame-ancestors = %v, mau 'self' (bukan 'none')", fa)
 	}
 	// Snapshot yang benar-benar tersaji harus lolos CSP-nya sendiri.
-	assertSnapshotDiizinkanCSP(t, htmlStr, pubCSP, ts.URL)
+	// Origin platform = PUBLIC_BASE_URL konfigurasi test di atas.
+	assertSnapshotDiizinkanCSP(t, htmlStr, pubCSP, ts.URL, cfg.PublicBaseURL)
 }

@@ -303,13 +303,18 @@ type RSVPInput struct {
 	Attendance string `json:"attendance"` // attending | declined (constraint DB 00002)
 	GuestCount int    `json:"guest_count"`
 	Token      string `json:"token,omitempty"` // alternatif ?t= di query
+	// TurnstileToken adalah token sekali pakai gerbang B-2 (action
+	// public_rsvp). Opsional di skema agar mode nonaktif dev tetap
+	// jalan; diverifikasi fail-closed di handler publik bila
+	// Turnstile aktif (production selalu).
+	TurnstileToken string `json:"turnstile_token,omitempty"`
 }
 
 // SubmitRSVP mencatat RSVP publik (upsert per nama ternormalisasi —
 // anti-ganda seperti proyek riset). Undangan harus published & belum
-// kedaluwarsa. CAPTCHA/Turnstile RSVP adalah sisa backlog B-2 yang
-// belum terpasang (lihat docs/backlog.md) — pencatatan ini dilindungi
-// limiter per-(undangan, IP) di lapisan handler.
+// kedaluwarsa. Gerbang Turnstile B-2 (action public_rsvp) +
+// limiter per-(undangan, IP) ditegakkan di lapisan handler publik
+// sebelum fungsi ini dipanggil.
 func (s *Service) SubmitRSVP(ctx context.Context, inv sqlc.Invitation, guestID *uuid.UUID, in RSVPInput) (sqlc.Rsvp, error) {
 	if inv.Status != "published" {
 		return sqlc.Rsvp{}, fmt.Errorf("undangan tidak tersedia")
@@ -353,6 +358,9 @@ type WishInput struct {
 	Name    string `json:"name"`
 	Message string `json:"message"`
 	Token   string `json:"token,omitempty"` // alternatif ?t= di query
+	// TurnstileToken: token sekali pakai gerbang B-2 (action
+	// public_wish) — lihat RSVPInput.TurnstileToken.
+	TurnstileToken string `json:"turnstile_token,omitempty"`
 }
 
 // SubmitWish mencatat ucapan publik — SELALU masuk Review (is_hidden=true),

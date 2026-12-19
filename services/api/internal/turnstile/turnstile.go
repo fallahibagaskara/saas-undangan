@@ -6,13 +6,16 @@
 //   - periksa `success`, `hostname` (harus termasuk hostname yang
 //     diharapkan dari KONFIGURASI server — tidak pernah dari klaim
 //     client), dan `action` (harus persis konteks endpoint, mis.
-//     "otp_request" / "register" — token untuk action lain ditolak);
+//     "otp_request" / "register" / "public_rsvp" / "public_wish" —
+//     token untuk action lain ditolak). Untuk RSVP/ucapan publik
+//     widget dirender di iframe origin platform sehingga hostname
+//     siteverify selalu host platform (internal/public/turnstile.go);
 //   - token sekali pakai & berumur pendek dijaga Cloudflare sendiri
 //     (token yang sama diverifikasi dua kali ditolak siteverify);
 //     paket ini tidak pernah meng-cache token;
 //   - FAIL-CLOSED: siteverify error/timeout/respons tidak masuk akal
 //     berarti verifikasi GAGAL — pemanggil tidak boleh melanjutkan
-//     tindakan berbiaya (kirim OTP, buat akun).
+//     tindakan berbiaya (kirim OTP, buat akun, catat RSVP/ucapan).
 //
 // Secret tidak pernah muncul di error, log, atau URL: secret hanya ada
 // di body POST ke Cloudflare, dan pesan error paket ini dibangun dari

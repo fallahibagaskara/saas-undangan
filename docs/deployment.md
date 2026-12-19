@@ -167,14 +167,22 @@ opsional `WA_META_API_VERSION` (default `v26.0`), `WA_OTP_TEMPLATE`
 disetujui Meta), `WA_OTP_LANGUAGE` (default `id`). Email nyata lewat
 `MAIL_PROVIDER=smtp` + `SMTP_*` di atas (+ `MAIL_LINK_BASE_URL` bila
 origin dashboard beda dari `PUBLIC_BASE_URL`); `STORAGE_DRIVER=local`
-hanya dev. Turnstile (backlog B-2) wajib di production: buat widget di
-dashboard Cloudflare dengan hostname `app.<domain>`, isi
-`TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` di atas, dan tanam site
-key yang sama ke build dashboard sebagai `VITE_TURNSTILE_SITE_KEY`
-(build-time; tanpa itu form OTP/register tidak menampilkan widget dan
-server membalas 403). Hostname yang diterima siteverify diturunkan
-dari `PUBLIC_BASE_URL`/`MAIL_LINK_BASE_URL` — `TURNSTILE_HOSTNAMES`
-(pisah koma) hanya bila widget dirender di hostname lain.
+hanya dev. Turnstile (backlog B-2, tuntas: OTP request + register +
+POST RSVP/ucapan publik) wajib di production: buat widget di
+dashboard Cloudflare dengan hostname `app.<domain>` saja — widget
+RSVP/ucapan dirender server di iframe origin platform
+(`PUBLIC_BASE_URL`), jadi subdomain tenant/custom domain tidak perlu
+didaftarkan satu per satu — isi `TURNSTILE_SITE_KEY` +
+`TURNSTILE_SECRET_KEY` di atas, dan tanam site key yang sama ke build
+dashboard sebagai `VITE_TURNSTILE_SITE_KEY` (build-time; tanpa itu
+form OTP/register tidak menampilkan widget dan server membalas 403;
+snapshot undangan mengambil site key dinamis dari server). Hostname
+yang diterima siteverify diturunkan dari
+`PUBLIC_BASE_URL`/`MAIL_LINK_BASE_URL` — `TURNSTILE_HOSTNAMES` (pisah
+koma) hanya untuk menimpa daftar itu dan wajib tetap memuat host
+`PUBLIC_BASE_URL`; server menolak start bila Turnstile aktif tapi
+`PUBLIC_BASE_URL` kosong/bukan https di production/host-nya di luar
+allowlist.
 `OTP_DAILY_GLOBAL_CAP` opsional (circuit breaker biaya OTP global,
 default 1000 kode/24 jam). Untuk uji staging tanpa kredensial nyata, keduanya boleh
 `stub` (OTP/email hanya tercatat sebagai awalan hash di log).
@@ -352,6 +360,7 @@ systemctl start saas-api saas-worker
 - CI/CD otomatis (deploy masih manual mengikuti langkah di atas).
 - Salinan backup off-site otomatis (§8).
 - Pemantauan/alerting (log JSONL systemd + Caddy; alerting menyusul).
-- Turnstile pada RSVP/ucapan publik (sisa backlog B-2 — OTP request &
-  register sudah terpasang dan wajib di production; lihat
-  `docs/backlog.md` untuk alasan RSVP/ucapan belum).
+- Turnstile pada klaim gift-registry (di luar scope B-2 yang sudah
+  tuntas untuk OTP + register + RSVP + ucapan publik, 2026-12-19 —
+  klaim saat ini hanya dilindungi limiter per-(undangan, IP); lihat
+  `docs/backlog.md` §0f).

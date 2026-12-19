@@ -15,6 +15,7 @@ import (
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/auth"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/config"
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/db/sqlc"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/public"
 )
 
 // ---------- logging & recover ----------
@@ -67,7 +68,7 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 // ditolak. JANGAN terapkan kebijakan ini ke halaman HTML.
 const apiCSP = "default-src 'none'; frame-ancestors 'none'"
 
-// publicInvitationCSP adalah kebijakan khusus halaman undangan publik
+// publicInvitationCSPFor adalah kebijakan khusus halaman undangan publik
 // (/i/*). Snapshot undangan adalah SATU berkas HTML mandiri yang dirender
 // server dari template tepercaya (render/templates/invitation.tmpl) dengan
 // konten pengguna ter-escape kontekstual (html/template) — gaya dan
@@ -93,12 +94,26 @@ const apiCSP = "default-src 'none'; frame-ancestors 'none'"
 //     skema JSON-nya memaksa ^https:// di host ARBITRER pilihan pemilik
 //     undangan (tautan MP3 sah miliknya) — host tidak bisa dienumerasi,
 //     jadi sumber skema https: diperlukan. http:// sudah ditolak validasi.
-//   - frame-src https://www.youtube-nocookie.com: satu-satunya <iframe>
-//     yang bisa diterbitkan renderer adalah embed livestream, dan
-//     youtubeEmbedURL selalu menulis ulang URL pengguna (host di-allowlist)
-//     menjadi https://www.youtube-nocookie.com/embed/{id}.
+//   - frame-src 'self' <origin platform> https://www.youtube-nocookie.com:
+//     dua iframe yang bisa muncul adalah embed livestream (renderer
+//     menulis ulang URL pengguna yang host-nya di-allowlist menjadi
+//     https://www.youtube-nocookie.com/embed/{id}) dan iframe widget
+//     Turnstile RSVP/ucapan (backlog B-2) yang disisipkan SKRIP
+//     snapshot dari konfigurasi dinamis server — widget dirender di
+//     origin platform (turunan PUBLIC_BASE_URL, dinyatakan dinamis di
+//     sini, tidak pernah hardcode domain) agar hostname tamu/custom
+//     domain tidak perlu dienumerasi ke widget Cloudflare. 'self'
+//     menutup keadaan origin platform kosong/dev (widget same-origin
+//     bila PUBLIC_BASE_URL menunjuk host ini sendiri) dan tetap
+//     sempit: hanya origin sendiri + origin platform terkonfigurasi +
+//     youtube-nocookie. challenges.cloudflare.com SENGAJA tidak ada di
+//     sini — ia hanya dimuat di dalam halaman widget origin platform
+//     (CSP-nya sendiri, public.TurnstileWidgetCSP).
 //   - connect-src 'self': fetch() skrip snapshot hanya menuju API publik
-//     same-origin (/v1/public/{slug}/rsvp|wishes|gift-registry).
+//     same-origin (/v1/public/turnstile-config dan
+//     /v1/public/{slug}/rsvp|wishes|gift-registry). Token Turnstile
+//     datang lewat postMessage dari iframe widget, bukan fetch
+//     lintas-origin — jadi connect-src tidak perlu dilonggarkan.
 //   - font-src 'none': snapshot hanya menyebut NAMA font-family; tidak
 //     ada @font-face dan tidak ada webfont yang dimuat.
 //   - object-src 'none' + base-uri 'none': tidak ada plugin/<base>;
@@ -112,40 +127,69 @@ const apiCSP = "default-src 'none'; frame-ancestors 'none'"
 //     /i/* — ia menyuntikkan HTML render lewat srcdoc — jadi keputusan
 //     ini tidak memengaruhi fitur apa pun. Pasangan legacy-nya
 //     X-Frame-Options: SAMEORIGIN (bukan DENY).
-const publicInvitationCSP = "default-src 'none'; " +
-	"script-src 'unsafe-inline'; " +
-	"style-src 'unsafe-inline'; " +
-	"img-src 'self'; " +
-	"media-src 'self' https:; " +
-	"frame-src https://www.youtube-nocookie.com; " +
-	"connect-src 'self'; " +
-	"font-src 'none'; " +
-	"object-src 'none'; " +
-	"base-uri 'none'; " +
-	"form-action 'none'; " +
-	"frame-ancestors 'self'"
+//
+// publicInvitationCSPFor merakit CSP /i/* untuk origin platform
+// terkonfigurasi (config.PlatformOrigin, turunan PUBLIC_BASE_URL).
+// Origin kosong (dev tanpa PUBLIC_BASE_URL) = frame-src 'self' +
+// youtube-nocookie saja. Nilai origin berasal dari konfigurasi server
+// yang sudah divalidasi config.Load (scheme http/https + host), bukan
+// dari client, jadi aman disisipkan ke header.
+func publicInvitationCSPFor(platformOrigin string) string {
+	frameSrc := "'self'"
+	if platformOrigin != "" {
+		frameSrc += " " + platformOrigin
+	}
+	frameSrc += " https://www.youtube-nocookie.com"
+	return "default-src 'none'; " +
+		"script-src 'unsafe-inline'; " +
+		"style-src 'unsafe-inline'; " +
+		"img-src 'self'; " +
+		"media-src 'self' https:; " +
+		"frame-src " + frameSrc + "; " +
+		"connect-src 'self'; " +
+		"font-src 'none'; " +
+		"object-src 'none'; " +
+		"base-uri 'none'; " +
+		"form-action 'none'; " +
+		"frame-ancestors 'self'"
+}
 
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		if strings.HasPrefix(r.URL.Path, "/i/") {
-			// Halaman publik undangan: dokumen HTML mandiri — CSP-nya
-			// sendiri (lihat publicInvitationCSP). Penyaji publik
-			// (internal/public) tidak menimpa header ini.
-			h.Set("Content-Security-Policy", publicInvitationCSP)
-			h.Set("X-Frame-Options", "SAMEORIGIN")
-		} else {
-			h.Set("Content-Security-Policy", apiCSP)
-			h.Set("X-Frame-Options", "DENY")
-		}
-		if strings.HasPrefix(r.URL.Path, "/v1/") {
-			// Respons API tidak pernah boleh di-cache (pelajaran insiden panel proyek riset).
-			h.Set("Cache-Control", "no-store")
-		}
-		next.ServeHTTP(w, r)
-	})
+// securityHeaders memasang header keamanan per kelas jalur.
+// platformOrigin adalah config.PlatformOrigin() (boleh kosong di dev).
+func securityHeaders(platformOrigin string) func(http.Handler) http.Handler {
+	invitationCSP := publicInvitationCSPFor(platformOrigin)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "no-referrer")
+			switch {
+			case r.URL.Path == public.TurnstileWidgetPath:
+				// Halaman widget Turnstile (backlog B-2): dokumen HTML
+				// origin platform yang SENGAJA di-iframe undangan di
+				// hostname tamu/custom domain. CSP ketatnya sendiri
+				// (public.TurnstileWidgetCSP, frame-ancestors https:)
+				// dan TANPA X-Frame-Options — SAMEORIGIN/DENY akan
+				// memblokir embedding custom domain. Handler widget
+				// memasang header yang sama secara defensif.
+				h.Set("Content-Security-Policy", public.TurnstileWidgetCSP)
+			case strings.HasPrefix(r.URL.Path, "/i/"):
+				// Halaman publik undangan: dokumen HTML mandiri — CSP-nya
+				// sendiri (lihat publicInvitationCSPFor). Penyaji publik
+				// (internal/public) tidak menimpa header ini.
+				h.Set("Content-Security-Policy", invitationCSP)
+				h.Set("X-Frame-Options", "SAMEORIGIN")
+			default:
+				h.Set("Content-Security-Policy", apiCSP)
+				h.Set("X-Frame-Options", "DENY")
+			}
+			if strings.HasPrefix(r.URL.Path, "/v1/") {
+				// Respons API tidak pernah boleh di-cache (pelajaran insiden panel proyek riset).
+				h.Set("Cache-Control", "no-store")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // ---------- batas ukuran body per kelas endpoint ----------

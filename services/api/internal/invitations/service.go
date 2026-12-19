@@ -68,6 +68,9 @@ var reservedSlugs = map[string]bool{
 	"payment": true, "payments": true, "gift": true, "rsvp": true, "wishes": true,
 	"guest": true, "guests": true, "event": true, "events": true, "wedding": true,
 	"nikah": true, "sitemap": true, "robots": true, "favicon": true,
+	// Segmen statis rute publik Turnstile (/v1/public/turnstile-*) —
+	// slug yang sama akan tertimpa rute itu dan data publiknya hilang.
+	"turnstile-config": true, "turnstile-widget": true,
 }
 
 // ValidateSlug memeriksa format + daftar terlarang slug.

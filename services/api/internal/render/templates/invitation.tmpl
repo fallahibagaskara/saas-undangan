@@ -270,6 +270,14 @@ textarea{min-height:96px;resize:vertical}
 .choice input{position:absolute;opacity:0}
 .choice:has(input:checked){border-color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 12%,transparent)}
 .note{font-size:13px;color:var(--c-muted);margin-top:10px}
+/* Widget Turnstile RSVP/ucapan (backlog B-2): iframe origin platform
+   disisipkan skrip dari konfigurasi dinamis server — site key TIDAK
+   dibakar ke snapshot. Lebar widget Cloudflare tetap ~300px; wadah
+   dibatasi lebar form dan iframe menyusut (max-width:100%) agar tidak
+   overflow di layar sempit. */
+.ts-slot{margin-top:16px;display:flex;justify-content:center;max-width:100%}
+.ts-slot iframe{width:300px;max-width:100%;height:65px;border:0}
+.ts-slot[hidden]{display:none}
 /* Ucapan */
 .wish{background:var(--c-surface);border-radius:var(--r-card);padding:14px 16px;margin:10px 0;text-align:left}
 .wish .who{font-weight:700}
@@ -604,6 +612,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
       </div>
       {{if cfgBool $cfg "showGuestCount"}}<label for="rsvp-count">Jumlah Tamu</label>
       <select id="rsvp-count" name="guest_count"><option value="1">1 orang</option><option value="2" selected>2 orang</option><option value="3">3 orang</option><option value="4">4 orang</option><option value="5">5 orang</option></select>{{end}}
+      <div class="ts-slot" data-turnstile-slot="public_rsvp" hidden></div>
       <p style="margin-top:18px"><button class="btn" type="submit">Kirim Konfirmasi</button></p>
       <p class="note" id="rsvp-status" role="status"></p>
     </form>
@@ -621,6 +630,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
       <input type="text" id="wish-name" name="name" maxlength="120" required autocomplete="name">
       <label for="wish-message">Ucapan</label>
       <textarea id="wish-message" name="message" maxlength="1000" required></textarea>
+      <div class="ts-slot" data-turnstile-slot="public_wish" hidden></div>
       <p style="margin-top:18px"><button class="btn" type="submit">Kirim Ucapan</button></p>
       <p class="note">Ucapan ditampilkan setelah ditinjau mempelai.</p>
       <p class="note" id="wish-status" role="status"></p>
@@ -760,26 +770,129 @@ document.querySelectorAll('[data-video-src]').forEach(function(btn){ btn.addEven
   var m=document.getElementById('bg-music'); if(m)m.pause();
   wrap.innerHTML=''; wrap.appendChild(v);
 });});
+/* Turnstile RSVP/ucapan (backlog B-2). Site key TIDAK dibakar ke
+   snapshot: konfigurasi diambil dinamis same-origin dari server
+   (GET /v1/public/turnstile-config), lalu widget dirender di iframe
+   ORIGIN PLATFORM (bukan hostname tamu/custom domain) dan token
+   diterima via postMessage yang origin-nya WAJIB sama dengan origin
+   platform dari konfigurasi server — token dari origin lain diabaikan.
+   Token sekali pakai: setelah setiap percobaan submit (sukses/gagal)
+   widget di-reset untuk token baru.
+   Batas yang disengaja: bila konfigurasi gagal diambil di halaman
+   publik nyata, submit DITAHAN dengan pesan coba lagi (bukan diam-diam
+   POST tokenless yang pasti ditolak 403 bila server mewajibkan token);
+   klien tidak bisa membedakan "server nonaktif tapi konfigurasi rusak"
+   dari "server mewajibkan token" — yang aman adalah menahan. Preview
+   editor (iframe srcdoc, location about:srcdoc) melewati widget sama
+   sekali agar pratinjau tidak rusak/terblokir; itu hanya UI preview —
+   POST nyata tetap diverifikasi fail-closed di server. */
+var tsEn=(document.documentElement.lang||'id').indexOf('en')===0;
+var tsMsg=tsEn?{
+  sending:'Sending…',wait:'Please complete the security check above, then send again.',
+  retry:'The security check could not be loaded. Check your connection, then try again.',
+  failed:'Failed to send. Please try again.',conn:'Failed to send. Check your connection.',
+  rsvpOk:'Thank you! Your confirmation has been recorded.',
+  wishOk:'Thank you! Your wish is awaiting the couple\u2019s review.'
+}:{
+  sending:'Mengirim…',wait:'Selesaikan pemeriksaan keamanan di atas, lalu kirim lagi.',
+  retry:'Pemeriksaan keamanan belum bisa dimuat. Periksa koneksi Anda, lalu coba lagi.',
+  failed:'Gagal mengirim. Coba lagi.',conn:'Gagal mengirim. Periksa koneksi Anda.',
+  rsvpOk:'Terima kasih! Konfirmasi Anda tercatat.',
+  wishOk:'Terima kasih! Ucapan Anda menunggu ditinjau mempelai.'
+};
+var tsPreview=location.href==='about:srcdoc';
+var tsState={ready:false,enabled:false,failed:false,origin:'',tokens:{},frames:{}};
+function tsForm(action){return document.getElementById(action==='public_rsvp'?'rsvp-form':'wishes-form');}
+function tsSyncSubmit(action){
+  var form=tsForm(action); if(!form)return;
+  var btn=form.querySelector('button[type=submit]'); if(!btn)return;
+  btn.disabled=!!(tsState.enabled&&!tsState.tokens[action]);
+}
+function tsReset(action){
+  tsState.tokens[action]='';
+  tsSyncSubmit(action);
+  var fr=tsState.frames[action];
+  if(fr&&fr.contentWindow&&tsState.origin){
+    fr.contentWindow.postMessage({type:'saas-turnstile-reset',action:action},tsState.origin);
+  }
+}
+window.addEventListener('message',function(ev){
+  /* Validasi origin: hanya token dari origin platform menurut
+     konfigurasi server yang diterima — bukan dari iframe/jendela lain. */
+  if(!tsState.origin||ev.origin!==tsState.origin)return;
+  var d=ev.data;
+  if(!d||d.type!=='saas-turnstile')return;
+  if(d.action!=='public_rsvp'&&d.action!=='public_wish')return;
+  tsState.tokens[d.action]=(typeof d.token==='string')?d.token:'';
+  tsSyncSubmit(d.action);
+});
+function tsLoadConfig(){
+  if(tsPreview)return;
+  if(!document.querySelector('[data-turnstile-slot]')){tsState.ready=true;return;}
+  fetch('/v1/public/turnstile-config')
+    .then(function(r){ if(!r.ok)throw new Error('config'); return r.json(); })
+    .then(function(cfg){
+      tsState.ready=true;
+      if(!cfg||!cfg.enabled){tsState.enabled=false;tsState.failed=false;return;}
+      if(!cfg.platform_origin||!cfg.widgets){tsState.enabled=true;tsState.failed=true;return;}
+      tsState.enabled=true; tsState.failed=false; tsState.origin=cfg.platform_origin;
+      ['public_rsvp','public_wish'].forEach(function(action){
+        var slot=document.querySelector('[data-turnstile-slot="'+action+'"]');
+        var url=cfg.widgets[action];
+        if(!slot||!url)return;
+        if(!tsState.frames[action]){
+          var fr=document.createElement('iframe');
+          fr.src=url;
+          fr.title=tsEn?'Security check':'Pemeriksaan keamanan';
+          fr.setAttribute('loading','lazy');
+          slot.appendChild(fr);
+          tsState.frames[action]=fr;
+        }
+        slot.hidden=false;
+        tsSyncSubmit(action);
+      });
+    })
+    .catch(function(){ tsState.ready=true; tsState.failed=true; });
+}
+tsLoadConfig();
+/* tsGuard menjalankan proceed(token) hanya bila gerbang tidak aktif
+   atau token sah sudah di tangan; selain itu menampilkan pesan
+   dwibahasa dan menahan submit. */
+function tsGuard(action,st,proceed){
+  if(tsPreview||(tsState.ready&&!tsState.enabled&&!tsState.failed)){proceed('');return;}
+  if(tsState.enabled&&tsState.tokens[action]){proceed(tsState.tokens[action]);return;}
+  if(tsState.failed){ st.textContent=tsMsg.retry; tsLoadConfig(); return; }
+  st.textContent=tsMsg.wait;
+}
 /* RSVP */
 var rf=document.getElementById('rsvp-form');
 if(rf){rf.addEventListener('submit',function(ev){ ev.preventDefault();
-  var st=document.getElementById('rsvp-status'); st.textContent='Mengirim…';
-  var body={name:rf.name.value,attendance:(rf.querySelector('input[name=attendance]:checked')||{}).value||'attending',guest_count:parseInt((rf.guest_count||{}).value||'1',10)};
-  var q=new URLSearchParams(location.search); var rsvpUrl='/v1/public/'+rf.dataset.slug+'/rsvp'; if(q.get('t'))rsvpUrl+='?t='+encodeURIComponent(q.get('t'));
-  fetch(rsvpUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
-    .then(function(res){ st.textContent=res.ok?'Terima kasih! Konfirmasi Anda tercatat.':(res.j.error||'Gagal mengirim. Coba lagi.'); })
-    .catch(function(){ st.textContent='Gagal mengirim. Periksa koneksi Anda.'; });
+  var st=document.getElementById('rsvp-status');
+  tsGuard('public_rsvp',st,function(tsToken){
+    st.textContent=tsMsg.sending;
+    var body={name:rf.name.value,attendance:(rf.querySelector('input[name=attendance]:checked')||{}).value||'attending',guest_count:parseInt((rf.guest_count||{}).value||'1',10)};
+    if(tsToken)body.turnstile_token=tsToken;
+    var q=new URLSearchParams(location.search); var rsvpUrl='/v1/public/'+rf.dataset.slug+'/rsvp'; if(q.get('t'))rsvpUrl+='?t='+encodeURIComponent(q.get('t'));
+    fetch(rsvpUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+      .then(function(res){ st.textContent=res.ok?tsMsg.rsvpOk:(res.j.error||tsMsg.failed); tsReset('public_rsvp'); })
+      .catch(function(){ st.textContent=tsMsg.conn; tsReset('public_rsvp'); });
+  });
 });}
 /* Ucapan: kirim + muat daftar terpublish */
 var wf=document.getElementById('wishes-form');
 if(wf){wf.addEventListener('submit',function(ev){ ev.preventDefault();
-  var st=document.getElementById('wish-status'); st.textContent='Mengirim…';
-  var wq=new URLSearchParams(location.search); var wishUrl='/v1/public/'+wf.dataset.slug+'/wishes'; if(wq.get('t'))wishUrl+='?t='+encodeURIComponent(wq.get('t'));
-  fetch(wishUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:wf.name.value,message:wf.message.value})})
-    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
-    .then(function(res){ if(res.ok){st.textContent='Terima kasih! Ucapan Anda menunggu ditinjau mempelai.'; wf.reset();} else st.textContent=res.j.error||'Gagal mengirim. Coba lagi.'; })
-    .catch(function(){ st.textContent='Gagal mengirim. Periksa koneksi Anda.'; });
+  var st=document.getElementById('wish-status');
+  tsGuard('public_wish',st,function(tsToken){
+    st.textContent=tsMsg.sending;
+    var wbody={name:wf.name.value,message:wf.message.value};
+    if(tsToken)wbody.turnstile_token=tsToken;
+    var wq=new URLSearchParams(location.search); var wishUrl='/v1/public/'+wf.dataset.slug+'/wishes'; if(wq.get('t'))wishUrl+='?t='+encodeURIComponent(wq.get('t'));
+    fetch(wishUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(wbody)})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+      .then(function(res){ if(res.ok){st.textContent=tsMsg.wishOk; wf.reset();} else st.textContent=res.j.error||tsMsg.failed; tsReset('public_wish'); })
+      .catch(function(){ st.textContent=tsMsg.conn; tsReset('public_wish'); });
+  });
 });}
 /* Gift Registry: muat daftar publik + klaim "akan dibeli" (nama pengklaim
    hanya dikirim ke server untuk mempelai; tidak pernah ditampilkan). */

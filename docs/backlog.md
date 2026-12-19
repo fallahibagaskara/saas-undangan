@@ -150,15 +150,77 @@ terverifikasi — bukan catatan pinggiran.
   (`CreateOTPCodeIfUnderGlobalCap`, indeks migrasi 00022); cap
   tercapai = 429 tanpa kode diterbitkan/dikirim + audit
   `auth.otp.global_cap`.
-- **Sisa B-2 yang disengaja:** Turnstile RSVP/ucapan publik — lihat
-  baris B-2 §1 untuk alasan dan mitigasi sementaranya.
+- **Sisa B-2 yang disengaja (saat itu):** Turnstile RSVP/ucapan
+  publik — ditutup 2026-12-19, lihat §0f.
+
+## 0f. Selesai Turnstile RSVP + ucapan publik — B-2 tuntas (2026-12-19)
+
+- **Turnstile POST RSVP + ucapan publik** — SELESAI, terverifikasi
+  flow test siteverify palsu
+  (`internal/httpapi/public_turnstile_flow_test.go`): token sah lolos
+  RSVP+ucapan dan tercatat, tanpa token/action salah/hostname salah
+  403 dan tidak tercatat, siteverify 500/timeout fail-closed 503,
+  mode nonaktif eksplisit (dev) tetap jalan tanpa token, secret tidak
+  bocor ke respons mana pun. Action terpisah `public_rsvp` /
+  `public_wish`; verifikasi server fail-closed persis pola
+  OTP/register.
+- **Desain iframe origin platform:** widget TIDAK dirender di hostname
+  tamu. Halaman widget disajikan server dari origin platform
+  (turunan `PUBLIC_BASE_URL`, `GET /v1/public/turnstile-widget`) dan
+  disisipkan snapshot sebagai iframe; token dikirim via postMessage
+  dan snapshot memvalidasi `event.origin` == origin platform dari
+  konfigurasi server. Satu hostname terdaftar di widget Cloudflare
+  (`app.<domain>`) melayani subdomain tenant DAN custom domain masa
+  depan, karena hostname yang dicek Turnstile adalah hostname dokumen
+  tempat widget dirender; hostname siteverify token publik selalu
+  host platform yang sudah ada di allowlist verifier. Config menolak
+  start bila Turnstile aktif tapi `PUBLIC_BASE_URL` kosong/tidak
+  valid, host-nya di luar `TURNSTILE_HOSTNAMES`, atau bukan https di
+  production.
+- **Site key tidak dibakar ke snapshot:** skrip snapshot mengambil
+  konfigurasi dinamis same-origin
+  (`GET /v1/public/turnstile-config`: enabled + origin platform + URL
+  widget absolut per action) lalu menyisipkan iframe. Rotasi kunci
+  tidak mewajibkan publish ulang. Token sekali pakai; widget di-reset
+  setelah setiap percobaan submit. Tombol submit menunggu token bila
+  gerbang aktif; pesan gagal dwibahasa ID/EN; wadah widget responsif
+  (iframe maks lebar form, tidak overflow layar sempit). Preview
+  editor (srcdoc) melewati widget agar tidak terblokir — hanya UI
+  preview, POST nyata tetap diverifikasi server. Bila konfigurasi
+  gagal diambil di halaman publik nyata, submit ditahan dengan pesan
+  coba lagi (bukan POST tokenless yang pasti 403); klien tidak bisa
+  membedakan server nonaktif-dengan-konfigurasi-rusak dari server
+  mewajibkan token, jadi yang aman adalah menahan.
+- **CSP:** halaman widget ber-CSP ketat sendiri (script/frame/connect/
+  img hanya `challenges.cloudflare.com` + inline seperlunya) dengan
+  `frame-ancestors 'self' https:` (+ http localhost dev) dan tanpa
+  X-Frame-Options, agar undangan custom domain bisa embed.
+  Trade-off jujur: situs lain pun bisa embed dan memanen token, tapi
+  tiap token tetap harus dipecahkan Turnstile dan sekali pakai —
+  gesekan anti-bot massal, bukan bukti kemanusiaan; limiter
+  per-(undangan, IP) tetap berlaku. CSP `/i/*` frame-src kini
+  `'self'` + origin platform dinamis dari konfigurasi + youtube-
+  nocookie (origin kosong/dev = `'self'` + youtube); audit CSP di
+  `middleware.go` dan uji silang snapshot di `csp_flow_test.go`
+  diperbarui termasuk iframe widget yang disisipkan JS.
+- **Snapshot lama pra-fitur:** POST tanpa token dan DITOLAK bila
+  Turnstile aktif. Diterima: produk belum launch publik, belum ada
+  undangan pelanggan nyata; undangan lama cukup publish ulang. Tidak
+  ada jalur bypass tokenless per-undangan (bisa dilewati penyerang).
+- **Sisa jujur di luar scope:** klaim gift-registry
+  (`POST /v1/public/{slug}/gift-registry/{itemID}/claim`) TIDAK
+  dilindungi Turnstile — perlindungannya saat ini hanya limiter
+  per-(undangan, IP) 10/menit yang sama dengan RSVP/ucapan, dan klaim
+  bersifat sekali per barang (409 bila sudah diklaim). Memasangnya
+  adalah pekerjaan tersendiri bila owner menganggapnya perlu; B-2
+  sendiri tuntas untuk OTP + register + RSVP + ucapan.
 
 ## 1. Gerbang pra-launch (WAJIB sebelum customer pertama)
 
 | # | Item | Sumber | Catatan |
 |---|------|--------|---------|
 | B-1 | **2FA TOTP wajib untuk peran `admin` & `support`** + sesi admin jauh lebih pendek dari sesi customer | PRD-v2 §5.2 & Lampiran A (syarat v1 #6); QA-02 | **SELESAI sprint Admin 2026-12-08** (lihat §0c): enrol/verify/disable TOTP, kode pemulihan sekali pakai ter-hash, audit enrol/verify/gagal, sesi admin 8 jam, route admin menolak tanpa 2FA. |
-| B-2 | **Turnstile (atau CAPTCHA setara) sebelum OTP pertama** dari perangkat/IP baru + circuit breaker biaya OTP global | security-review-v2 syarat baru #12 & syarat v1 #5; QA-02 | **SELESAI untuk OTP + register (2026-12-17, lihat §0e)** — keputusan: Turnstile **selalu** pada setiap OTP request (action `otp_request`), bukan hanya OTP pertama dari perangkat/IP baru (lebih kuat; tanpa pelacakan perangkat yang rapuh), + register (action `register`). Verifikasi server-side lengkap (secret, `success`, hostname dari konfigurasi, action; token sekali pakai; fail-closed 403/503), wajib di production (config menolak start tanpa kunci/kunci uji), circuit breaker biaya OTP global terpasang (`OTP_DAILY_GLOBAL_CAP`, default 1000/24 jam). **SISA JUJUR: Turnstile pada POST RSVP/ucapan publik BELUM terpasang** — snapshot undangan adalah HTML statis terbitan (site key di snapshot = semua undangan terbit wajib publish ulang saat kunci dipasang/dirotasi; injeksi saat serve mengubah artefak ter-cache), hostname tamu mencakup subdomain tenant + custom domain yang tidak bisa dienumerasi ke allowlist widget/hostname server, dan CSP `/i/*` harus dilonggarkan untuk `challenges.cloudflare.com` di semua undangan. Memasangnya setengah (verifikasi opsional) = bisa dilewati = tidak dilakukan. Mitigasi sementara: limiter per-(undangan, IP) 10/menit, ucapan selalu masuk Review tersembunyi, RSVP anonim tidak menimpa tamu bertoken. Perlu keputusan desain tersendiri (kebijakan custom domain + migrasi snapshot) sebelum launch publik besar. |
+| B-2 | **Turnstile (atau CAPTCHA setara) sebelum OTP pertama** dari perangkat/IP baru + circuit breaker biaya OTP global | security-review-v2 syarat baru #12 & syarat v1 #5; QA-02 | **SELESAI PENUH (OTP + register 2026-12-17 §0e; RSVP + ucapan publik 2026-12-19 §0f)** — keputusan: Turnstile **selalu** pada setiap OTP request (action `otp_request`), bukan hanya OTP pertama dari perangkat/IP baru (lebih kuat; tanpa pelacakan perangkat yang rapuh), + register (action `register`). Verifikasi server-side lengkap (secret, `success`, hostname dari konfigurasi, action; token sekali pakai; fail-closed 403/503), wajib di production (config menolak start tanpa kunci/kunci uji), circuit breaker biaya OTP global terpasang (`OTP_DAILY_GLOBAL_CAP`, default 1000/24 jam). **SELESAI PENUH 2026-12-19 (lihat §0f):** Turnstile pada POST RSVP + ucapan publik terpasang (action `public_rsvp`/`public_wish`, fail-closed 403/503) dengan desain iframe origin platform — widget dirender di halaman yang disajikan server dari origin `PUBLIC_BASE_URL` dan disisipkan snapshot sebagai iframe + postMessage tervalidasi origin, sehingga hostname tamu/custom domain tidak perlu dienumerasi ke widget Cloudflare; site key tidak dibakar ke snapshot (konfigurasi dinamis same-origin), rotasi kunci tanpa publish ulang. Snapshot lama pra-fitur POST tokenless dan ditolak bila Turnstile aktif (diterima: belum launch publik, cukup publish ulang; tanpa bypass tokenless). Sisa jujur di luar B-2: klaim gift-registry belum ber-Turnstile, hanya limiter per-(undangan, IP) — lihat §0f. |
 | B-3 | **Provider WA nyata** menggantikan stub | PRD-v2 §5.2 | **SELESAI di kode (2026-12-16):** `WA_PROVIDER=meta` = WhatsApp Cloud API resmi Meta langsung (tanpa BSP perantara) — OTP template AUTHENTICATION copy-code, blast template berparameter, token hanya di header Authorization, config fail-closed bila `WA_META_*` tidak lengkap. Tersisa aktivasi owner: WhatsApp Business Account + nomor, persetujuan template Meta, webhook inbound STOP (lihat `docs/wa-blast-activation.md`). Kode OTP tidak pernah dicatat (pola QA-07). |
 | B-4 | **Provider email nyata** menggantikan stub log | QA-02 | **SELESAI di kode (2026-12-15):** `MAIL_PROVIDER=smtp` = SMTP generik (STARTTLS/TLS terverifikasi sertifikat, AUTH hanya setelah TLS, anti header-injection, tautan verifikasi/reset ke origin dashboard); config fail-closed bila SMTP tidak lengkap / `SMTP_TLS=none` di production. Tersisa aktivasi owner: kredensial SMTP provider pilihan. Token tetap hanya ter-hash di server. |
 
@@ -201,8 +263,9 @@ terverifikasi — bukan catatan pinggiran.
   fondasi sudah punya query pencabutan yang dibutuhkan.
 
 ---
-*Diperbarui: 17 Des 2026 (Dimas+Bima, Turnstile B-2 untuk OTP +
-register + circuit breaker biaya OTP global selesai §0e; B-3 provider
-WA Meta dan B-4 SMTP generik ditandai selesai di kode; sisa jujur
-B-2 = Turnstile RSVP/ucapan publik). Item selesai wajib dicoret dari
+*Diperbarui: 19 Des 2026 (Turnstile RSVP + ucapan publik selesai §0f —
+B-2 tuntas penuh; sisa jujur di luar scope: klaim gift-registry hanya
+ber-limiter. Sebelumnya 17 Des 2026: Turnstile B-2 OTP + register +
+circuit breaker biaya OTP global §0e; B-3 provider WA Meta dan B-4
+SMTP generik selesai di kode). Item selesai wajib dicoret dari
 dokumen ini pada perubahan yang sama dengan implementasinya.*

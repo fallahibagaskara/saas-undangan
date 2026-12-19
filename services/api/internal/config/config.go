@@ -61,12 +61,16 @@ type Config struct {
 	SMTPTLS      string // SMTP_TLS: starttls (default) | tls | none (dev saja)
 	MailLinkBase string // MAIL_LINK_BASE_URL: origin dashboard untuk tautan email; kosong = PUBLIC_BASE_URL
 	// Turnstile (backlog B-2): gerbang anti-bot sebelum OTP request &
-	// register. Keduanya WAJIB di production (server menolak start
+	// register, dan pada POST RSVP/ucapan publik (action public_rsvp /
+	// public_wish; widget dirender di iframe origin platform —
+	// internal/public — agar hostname tamu/custom domain tidak perlu
+	// dienumerasi). Keduanya WAJIB di production (server menolak start
 	// bila kosong/setengah); di development/test boleh keduanya kosong
 	// = Turnstile nonaktif eksplisit (peringatan log saat startup)
 	// agar alur lokal tidak rusak. Site key bersifat publik (dipakai
-	// widget dashboard lewat VITE_TURNSTILE_SITE_KEY saat build);
-	// secret hanya untuk verifikasi server-side.
+	// widget dashboard lewat VITE_TURNSTILE_SITE_KEY saat build dan
+	// halaman widget publik yang disajikan server); secret hanya
+	// untuk verifikasi server-side.
 	TurnstileSiteKey   string   // TURNSTILE_SITE_KEY (publik)
 	TurnstileSecretKey string   // TURNSTILE_SECRET_KEY — rahasia
 	TurnstileHostnames []string // TURNSTILE_HOSTNAMES (pisah koma); kosong = turunkan dari PUBLIC_BASE_URL/MAIL_LINK_BASE_URL
@@ -275,12 +279,20 @@ func Load() (Config, error) {
 	//     SELALU menjawab success — gerbang yang selalu terbuka;
 	//   - Turnstile aktif wajib punya hostname yang diharapkan, agar
 	//     pemeriksaan hostname siteverify tidak pernah kosong
-	//     (kosong = semua token ditolak di verifier).
+	//     (kosong = semua token ditolak di verifier);
+	//   - Turnstile aktif wajib PUBLIC_BASE_URL yang valid dan host-nya
+	//     termasuk hostname yang diharapkan: halaman widget RSVP/ucapan
+	//     disajikan dari origin platform itu (iframe), jadi hostname
+	//     pada respons siteverify untuk token publik SELALU host
+	//     platform — bila host itu tidak ada di allowlist, semua token
+	//     publik pasti ditolak dan form tamu terkunci senyap. Di
+	//     production origin platform wajib https (widget Turnstile
+	//     tidak jalan di http polos selain localhost dev).
 	if (c.TurnstileSiteKey == "") != (c.TurnstileSecretKey == "") {
 		return c, fmt.Errorf("TURNSTILE_SITE_KEY dan TURNSTILE_SECRET_KEY wajib diisi berpasangan (atau keduanya kosong di development untuk menonaktifkan Turnstile)")
 	}
 	if c.Env == "production" && c.TurnstileSiteKey == "" {
-		return c, fmt.Errorf("TURNSTILE_SITE_KEY dan TURNSTILE_SECRET_KEY wajib diisi di production (gerbang anti-bot sebelum OTP/register, backlog B-2)")
+		return c, fmt.Errorf("TURNSTILE_SITE_KEY dan TURNSTILE_SECRET_KEY wajib diisi di production (gerbang anti-bot OTP/register/RSVP/ucapan publik, backlog B-2)")
 	}
 	if c.TurnstileEnabled() {
 		if c.Env == "production" {
@@ -296,6 +308,27 @@ func Load() (Config, error) {
 		if len(c.TurnstileExpectedHostnames()) == 0 {
 			return c, fmt.Errorf("Turnstile aktif tapi hostname yang diharapkan kosong: isi TURNSTILE_HOSTNAMES atau PUBLIC_BASE_URL/MAIL_LINK_BASE_URL yang valid")
 		}
+		origin := c.PlatformOrigin()
+		if origin == "" {
+			return c, fmt.Errorf("Turnstile aktif tapi PUBLIC_BASE_URL kosong/tidak valid: origin platform wajib ada untuk halaman widget RSVP/ucapan publik (mis. https://app.<domain>)")
+		}
+		if c.Env == "production" && !strings.HasPrefix(origin, "https://") {
+			return c, fmt.Errorf("PUBLIC_BASE_URL wajib https di production bila Turnstile aktif (halaman widget RSVP/ucapan publik disajikan dari origin itu)")
+		}
+		platformHost := ""
+		if u, err := url.Parse(origin); err == nil {
+			platformHost = strings.ToLower(u.Hostname())
+		}
+		hostAllowed := false
+		for _, h := range c.TurnstileExpectedHostnames() {
+			if h == platformHost {
+				hostAllowed = true
+				break
+			}
+		}
+		if !hostAllowed {
+			return c, fmt.Errorf("hostname PUBLIC_BASE_URL (%s) tidak ada di TURNSTILE_HOSTNAMES: token widget RSVP/ucapan publik dirender di host platform dan pasti ditolak siteverify — tambahkan host itu ke TURNSTILE_HOSTNAMES dan ke widget Cloudflare", platformHost)
+		}
 	}
 	return c, nil
 }
@@ -304,6 +337,24 @@ func Load() (Config, error) {
 // kunci terisi; Load menolak keadaan setengah).
 func (c Config) TurnstileEnabled() bool {
 	return c.TurnstileSiteKey != "" && c.TurnstileSecretKey != ""
+}
+
+// PlatformOrigin mengembalikan origin platform (scheme://host[:port],
+// tanpa path) turunan PUBLIC_BASE_URL — tempat halaman widget
+// Turnstile RSVP/ucapan publik disajikan sebagai iframe. Kosong bila
+// PUBLIC_BASE_URL kosong/bukan URL http(s) berhost; Load menolak
+// start bila Turnstile aktif dan origin ini kosong, jadi pemanggil di
+// jalur publik boleh menganggapnya ada saat gerbang aktif.
+func (c Config) PlatformOrigin() string {
+	raw := strings.TrimSpace(c.PublicBaseURL)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // TurnstileExpectedHostnames mengembalikan hostname yang diterima

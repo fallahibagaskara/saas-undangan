@@ -9,10 +9,12 @@
 //     Referrer-Policy: no-referrer agar URL bertoken tidak bocor ke cache
 //     atau referer.
 //   - Tanpa token: snapshot boleh di-cache edge 5 menit.
-//   - RSVP publik dilindungi limiter per-(undangan, IP) di memori.
-//     Turnstile untuk RSVP/ucapan adalah SISA backlog B-2 yang belum
-//     terpasang (OTP request + register sudah, 2026-12-17) — alasan &
-//     mitigasi sementara di docs/backlog.md.
+//   - RSVP/ucapan publik dilindungi limiter per-(undangan, IP) di
+//     memori DAN gerbang Turnstile backlog B-2 (action public_rsvp /
+//     public_wish, fail-closed 403/503 persis pola OTP/register) bila
+//     verifier terkonfigurasi — widget dirender di iframe origin
+//     platform, lihat turnstile.go di paket ini. Klaim gift-registry
+//     hanya dilindungi limiter (sisa jujur di docs/backlog.md).
 //   - Ucapan publik SELALU masuk Review (is_hidden=true).
 package public
 
@@ -32,13 +34,26 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/fallahibagaskara/saas-undangan/services/api/internal/invitations"
+	"github.com/fallahibagaskara/saas-undangan/services/api/internal/turnstile"
 )
 
 // Handler melayani rute publik undangan.
 type Handler struct {
 	Invitations *invitations.Service
 	Logger      *slog.Logger
-	limiter     *ipLimiter
+	// Turnstile adalah gerbang anti-bot backlog B-2 untuk POST RSVP +
+	// ucapan publik. Nil = nonaktif eksplisit (hanya development/test
+	// tanpa kunci — config.Load menolak production tanpa kunci, dan
+	// httpapi.New merakit verifier dari config bila aktif).
+	Turnstile *turnstile.Verifier
+	// TurnstileSiteKey adalah site key PUBLIK untuk halaman widget
+	// (turnstile.go). Secret tidak pernah masuk paket ini.
+	TurnstileSiteKey string
+	// PlatformOrigin adalah origin platform turunan PUBLIC_BASE_URL
+	// (config.PlatformOrigin) — asal halaman widget iframe dan nilai
+	// yang divalidasi snapshot pada postMessage token.
+	PlatformOrigin string
+	limiter        *ipLimiter
 }
 
 func New(inv *invitations.Service, logger *slog.Logger) *Handler {
@@ -50,6 +65,12 @@ func New(inv *invitations.Service, logger *slog.Logger) *Handler {
 
 // Routes mendaftarkan rute publik ke chi router.
 func (h *Handler) Routes(r chi.Router) {
+	// Konfigurasi + halaman widget Turnstile publik (segmen statis;
+	// slug yang sama dilarang reservedSlugs). Didaftarkan sebelum
+	// rute {slug} agar maksudnya terbaca jelas — chi memang
+	// memprioritaskan segmen statis atas parameter.
+	r.Get(TurnstileConfigPath, h.turnstileConfig)
+	r.Get(TurnstileWidgetPath, h.turnstileWidget)
 	r.Get("/i/{slug}", h.serveInvitation)
 	r.Get("/i/{slug}/og.png", h.serveOG)
 	r.Get("/v1/public/{slug}", h.publicData)
@@ -300,6 +321,10 @@ func (h *Handler) submitRSVP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body bukan JSON valid"})
 		return
 	}
+	// Gerbang Turnstile B-2 (fail-closed) sebelum pencatatan apa pun.
+	if !h.verifyTurnstile(w, r, in.TurnstileToken, TurnstileActionRSVP) {
+		return
+	}
 	var guestID *uuid.UUID
 	token := strings.TrimSpace(r.URL.Query().Get("t"))
 	if token == "" {
@@ -337,6 +362,10 @@ func (h *Handler) submitWish(w http.ResponseWriter, r *http.Request) {
 	var in invitations.WishInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body bukan JSON valid"})
+		return
+	}
+	// Gerbang Turnstile B-2 (fail-closed) sebelum pencatatan apa pun.
+	if !h.verifyTurnstile(w, r, in.TurnstileToken, TurnstileActionWish) {
 		return
 	}
 	var guestID *uuid.UUID

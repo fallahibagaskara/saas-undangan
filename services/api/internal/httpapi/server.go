@@ -60,6 +60,8 @@ type Deps struct {
 	// Turnstile boleh nil: server merakit verifier dari config bila
 	// kunci terisi (production selalu — config.Load menolak tanpa
 	// kunci). Test menyuntikkan verifier ke siteverify palsu.
+	// Verifier yang sama menjaga OTP/register dan POST RSVP/ucapan
+	// publik (action berbeda per konteks).
 	Turnstile *turnstile.Verifier
 }
 
@@ -72,7 +74,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, deps Deps, logger *slog.Logger) 
 	r.Use(chimw.RequestID)
 	r.Use(recoverer(logger))
 	r.Use(accessLog(logger))
-	r.Use(securityHeaders)
+	r.Use(securityHeaders(cfg.PlatformOrigin()))
 	r.Use(bodyLimit)
 	// Rate limit dasar: umum 20/dtk burst 60; auth per config (default
 	// 1 per 6 dtk, burst 5) per IP. Nilai config <= 0 jatuh ke default agar
@@ -179,7 +181,14 @@ func New(cfg config.Config, pool *pgxpool.Pool, deps Deps, logger *slog.Logger) 
 	if invSvc != nil {
 		invitations.RegisterRoutes(api, invSvc)
 		// Penyaji publik: snapshot /i/:slug + API publik RSVP/ucapan.
+		// Gerbang Turnstile B-2 publik memakai verifier yang sama
+		// dengan OTP/register (hostname siteverify token publik =
+		// host platform karena widget dirender di iframe origin
+		// platform — internal/public/turnstile.go).
 		pubHandler := public.New(invSvc, logger)
+		pubHandler.Turnstile = turnstileVerifier
+		pubHandler.TurnstileSiteKey = cfg.TurnstileSiteKey
+		pubHandler.PlatformOrigin = cfg.PlatformOrigin()
 		pubHandler.Routes(r)
 	}
 	// WA Blast + opt-out (PRD-v2 §5.8).
