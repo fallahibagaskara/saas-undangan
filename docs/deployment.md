@@ -168,7 +168,7 @@ disetujui Meta), `WA_OTP_LANGUAGE` (default `id`). Email nyata lewat
 `MAIL_PROVIDER=smtp` + `SMTP_*` di atas (+ `MAIL_LINK_BASE_URL` bila
 origin dashboard beda dari `PUBLIC_BASE_URL`); `STORAGE_DRIVER=local`
 hanya dev. Turnstile (backlog B-2, tuntas: OTP request + register +
-POST RSVP/ucapan publik) wajib di production: buat widget di
+POST RSVP/ucapan/klaim gift-registry publik) wajib di production: buat widget di
 dashboard Cloudflare dengan hostname `app.<domain>` saja — widget
 RSVP/ucapan dirender server di iframe origin platform
 (`PUBLIC_BASE_URL`), jadi subdomain tenant/custom domain tidak perlu
@@ -360,7 +360,3 @@ systemctl start saas-api saas-worker
 - CI/CD otomatis (deploy masih manual mengikuti langkah di atas).
 - Salinan backup off-site otomatis (§8).
 - Pemantauan/alerting (log JSONL systemd + Caddy; alerting menyusul).
-- Turnstile pada klaim gift-registry (di luar scope B-2 yang sudah
-  tuntas untuk OTP + register + RSVP + ucapan publik, 2026-12-19 —
-  klaim saat ini hanya dilindungi limiter per-(undangan, IP); lihat
-  `docs/backlog.md` §0f).

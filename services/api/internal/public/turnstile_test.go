@@ -31,7 +31,7 @@ func enabledHandler() *Handler {
 
 func TestTurnstileWidgetPage(t *testing.T) {
 	h := enabledHandler()
-	for _, action := range []string{TurnstileActionRSVP, TurnstileActionWish} {
+	for _, action := range []string{TurnstileActionRSVP, TurnstileActionWish, TurnstileActionGiftClaim} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, TurnstileWidgetPath+"?action="+action, nil)
 		h.turnstileWidget(rec, req)
@@ -72,7 +72,7 @@ func TestTurnstileWidgetPage(t *testing.T) {
 		}
 	}
 
-	// Action di luar dua konteks publik ditolak — halaman widget tidak
+	// Action di luar tiga konteks publik ditolak — halaman widget tidak
 	// boleh dipakai memanen token otp_request/register.
 	for _, action := range []string{"", "otp_request", "register", "public_rsvp2"} {
 		rec := httptest.NewRecorder()
@@ -116,7 +116,7 @@ func TestTurnstileConfigEndpoint(t *testing.T) {
 	if !out.Enabled || out.PlatformOrigin != testOrigin {
 		t.Fatalf("config enabled/origin salah: %+v", out)
 	}
-	for _, action := range []string{TurnstileActionRSVP, TurnstileActionWish} {
+	for _, action := range []string{TurnstileActionRSVP, TurnstileActionWish, TurnstileActionGiftClaim} {
 		want := testOrigin + TurnstileWidgetPath + "?action=" + action
 		if out.Widgets[action] != want {
 			t.Errorf("widgets[%s] = %q, mau %q (absolut origin platform)", action, out.Widgets[action], want)

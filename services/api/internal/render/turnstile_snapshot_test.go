@@ -25,6 +25,7 @@ func TestRenderTurnstilePublik(t *testing.T) {
 		// Slot widget di kedua form, per action terpisah.
 		`data-turnstile-slot="public_rsvp"`,
 		`data-turnstile-slot="public_wish"`,
+		`data-turnstile-slot="public_gift_claim"`,
 		// Konfigurasi dinamis same-origin (bukan site key di snapshot).
 		"fetch('/v1/public/turnstile-config')",
 		// Iframe disisipkan JS dari URL konfigurasi server.
@@ -35,6 +36,7 @@ func TestRenderTurnstilePublik(t *testing.T) {
 		// Token dikirim sebagai turnstile_token; reset setelah submit.
 		"body.turnstile_token=tsToken",
 		"wbody.turnstile_token=tsToken",
+		"cbody.turnstile_token=tsToken",
 		"saas-turnstile-reset",
 		// Preview editor srcdoc melewati widget (tidak terblokir).
 		"location.href==='about:srcdoc'",

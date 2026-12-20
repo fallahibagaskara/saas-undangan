@@ -1,7 +1,8 @@
 package public
 
-// Gerbang Turnstile pada POST RSVP + ucapan publik (sisa backlog B-2,
-// ditutup 2026-12-19). Desain iframe origin platform:
+// Gerbang Turnstile pada POST RSVP + ucapan + klaim gift-registry
+// publik (sisa backlog B-2 ditutup 2026-12-19; klaim gift-registry
+// menyusul 2026-12-20). Desain iframe origin platform:
 //
 // Widget TIDAK dirender langsung di hostname tamu. Halaman widget
 // disajikan server dari origin platform (turunan PUBLIC_BASE_URL) dan
@@ -34,9 +35,9 @@ package public
 // (security-review-v2 §5.3) — dan limiter per-(undangan, IP) tetap
 // berlaku di belakangnya.
 //
-// Scope HANYA RSVP + ucapan. Klaim gift-registry TIDAK dilindungi
-// Turnstile (hanya limiter per-(undangan, IP) yang sama) — sisa jujur
-// di docs/backlog.md.
+// Scope: RSVP, ucapan, dan klaim gift-registry — ketiganya POST
+// publik tanpa autentikasi, masing-masing action sendiri, dan tetap
+// di belakang limiter per-(undangan, IP) yang sama.
 
 import (
 	"encoding/json"
@@ -51,8 +52,9 @@ import (
 // respons siteverify; halaman widget memakai action yang sama).
 // Token untuk action lain — termasuk otp_request/register — ditolak.
 const (
-	TurnstileActionRSVP = "public_rsvp"
-	TurnstileActionWish = "public_wish"
+	TurnstileActionRSVP      = "public_rsvp"
+	TurnstileActionWish      = "public_wish"
+	TurnstileActionGiftClaim = "public_gift_claim"
 )
 
 // Path halaman widget + konfigurasi dinamis. Keduanya segmen statis di
@@ -92,7 +94,7 @@ func (h *Handler) turnstileEnabled() bool { return h.Turnstile != nil }
 // verifyTurnstile menegakkan gerbang B-2 publik bila aktif, pola yang
 // sama persis dengan OTP/register (auth.Handlers.verifyTurnstile):
 // fail-closed — token hilang/ditolak = 403, siteverify tidak
-// terjangkau/bermasalah = 503; pada kedua kasus RSVP/ucapan TIDAK
+// terjangkau/bermasalah = 503; pada kedua kasus kiriman TIDAK
 // dicatat. Token tidak pernah dicatat/digemakan; error verifier hanya
 // memuat kode Cloudflare/klasifikasi. Mengembalikan false bila respons
 // error sudah ditulis.
@@ -140,8 +142,9 @@ func (h *Handler) turnstileConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.PlatformOrigin != "" {
 		out["platform_origin"] = h.PlatformOrigin
 		out["widgets"] = map[string]any{
-			TurnstileActionRSVP: h.PlatformOrigin + TurnstileWidgetPath + "?action=" + TurnstileActionRSVP,
-			TurnstileActionWish: h.PlatformOrigin + TurnstileWidgetPath + "?action=" + TurnstileActionWish,
+			TurnstileActionRSVP:      h.PlatformOrigin + TurnstileWidgetPath + "?action=" + TurnstileActionRSVP,
+			TurnstileActionWish:      h.PlatformOrigin + TurnstileWidgetPath + "?action=" + TurnstileActionWish,
+			TurnstileActionGiftClaim: h.PlatformOrigin + TurnstileWidgetPath + "?action=" + TurnstileActionGiftClaim,
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -160,7 +163,7 @@ func (h *Handler) turnstileConfig(w http.ResponseWriter, _ *http.Request) {
 // mengirim reset — tidak berbahaya, hanya me-render ulang widget.
 func (h *Handler) turnstileWidget(w http.ResponseWriter, r *http.Request) {
 	action := r.URL.Query().Get("action")
-	if action != TurnstileActionRSVP && action != TurnstileActionWish {
+	if action != TurnstileActionRSVP && action != TurnstileActionWish && action != TurnstileActionGiftClaim {
 		http.Error(w, "action tidak dikenal", http.StatusBadRequest)
 		return
 	}

@@ -658,6 +658,7 @@ footer{padding:32px 20px 48px;text-align:center;font-size:13px;color:var(--c-mut
       <h3 style="margin-top:26px">Daftar Hadiah</h3>
       <p class="muted">Bila berkenan memberi dalam bentuk barang, berikut yang kami harapkan. Tandai yang akan Anda beli agar tidak ganda.</p>
       <div id="gift-registry-list"></div>
+      <div class="ts-slot" data-turnstile-slot="public_gift_claim" hidden></div>
       <p class="note" id="gift-registry-status" role="status"></p>
     </div>
   </div>
@@ -804,9 +805,15 @@ var tsPreview=location.href==='about:srcdoc';
 var tsState={ready:false,enabled:false,failed:false,origin:'',tokens:{},frames:{}};
 function tsForm(action){return document.getElementById(action==='public_rsvp'?'rsvp-form':'wishes-form');}
 function tsSyncSubmit(action){
+  var dis=!!(tsState.enabled&&!tsState.tokens[action]);
+  if(action==='public_gift_claim'){
+    /* Tombol klaim dirender dinamis per barang — semua menunggu token. */
+    document.querySelectorAll('.registry-claim button[type=submit]').forEach(function(b){b.disabled=dis;});
+    return;
+  }
   var form=tsForm(action); if(!form)return;
   var btn=form.querySelector('button[type=submit]'); if(!btn)return;
-  btn.disabled=!!(tsState.enabled&&!tsState.tokens[action]);
+  btn.disabled=dis;
 }
 function tsReset(action){
   tsState.tokens[action]='';
@@ -822,7 +829,7 @@ window.addEventListener('message',function(ev){
   if(!tsState.origin||ev.origin!==tsState.origin)return;
   var d=ev.data;
   if(!d||d.type!=='saas-turnstile')return;
-  if(d.action!=='public_rsvp'&&d.action!=='public_wish')return;
+  if(d.action!=='public_rsvp'&&d.action!=='public_wish'&&d.action!=='public_gift_claim')return;
   tsState.tokens[d.action]=(typeof d.token==='string')?d.token:'';
   tsSyncSubmit(d.action);
 });
@@ -836,7 +843,7 @@ function tsLoadConfig(){
       if(!cfg||!cfg.enabled){tsState.enabled=false;tsState.failed=false;return;}
       if(!cfg.platform_origin||!cfg.widgets){tsState.enabled=true;tsState.failed=true;return;}
       tsState.enabled=true; tsState.failed=false; tsState.origin=cfg.platform_origin;
-      ['public_rsvp','public_wish'].forEach(function(action){
+      ['public_rsvp','public_wish','public_gift_claim'].forEach(function(action){
         var slot=document.querySelector('[data-turnstile-slot="'+action+'"]');
         var url=cfg.widgets[action];
         if(!slot||!url)return;
@@ -919,16 +926,22 @@ function loadRegistry(){
         var btn=document.createElement('button'); btn.className='btn ghost'; btn.type='submit'; btn.textContent='Akan saya beli';
         form.appendChild(inp); form.appendChild(btn);
         form.addEventListener('submit',function(ev){ ev.preventDefault();
-          var st=document.getElementById('gift-registry-status'); st.textContent='Mengirim…';
-          fetch('/v1/public/'+slug+'/gift-registry/'+it.id+'/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:inp.value})})
-            .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
-            .then(function(res){ st.textContent=res.ok?'Terima kasih! Pilihan Anda tercatat.':(res.j.error||'Gagal mencatat. Coba lagi.'); if(res.ok)loadRegistry(); })
-            .catch(function(){ st.textContent='Gagal mencatat. Periksa koneksi Anda.'; });
+          var st=document.getElementById('gift-registry-status');
+          tsGuard('public_gift_claim',st,function(tsToken){
+            st.textContent=tsMsg.sending;
+            var cbody={name:inp.value};
+            if(tsToken)cbody.turnstile_token=tsToken;
+            fetch('/v1/public/'+slug+'/gift-registry/'+it.id+'/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cbody)})
+              .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+              .then(function(res){ st.textContent=res.ok?'Terima kasih! Pilihan Anda tercatat.':(res.j.error||'Gagal mencatat. Coba lagi.'); tsReset('public_gift_claim'); if(res.ok)loadRegistry(); })
+              .catch(function(){ st.textContent='Gagal mencatat. Periksa koneksi Anda.'; tsReset('public_gift_claim'); });
+          });
         });
         d.appendChild(form);
       }
       list.appendChild(d);
     });
+    tsSyncSubmit('public_gift_claim');
   }).catch(function(){});
 }
 loadRegistry();

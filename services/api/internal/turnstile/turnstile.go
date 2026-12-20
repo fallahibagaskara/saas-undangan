@@ -6,7 +6,8 @@
 //   - periksa `success`, `hostname` (harus termasuk hostname yang
 //     diharapkan dari KONFIGURASI server — tidak pernah dari klaim
 //     client), dan `action` (harus persis konteks endpoint, mis.
-//     "otp_request" / "register" / "public_rsvp" / "public_wish" —
+//     "otp_request" / "register" / "public_rsvp" / "public_wish" /
+//     "public_gift_claim" —
 //     token untuk action lain ditolak). Untuk RSVP/ucapan publik
 //     widget dirender di iframe origin platform sehingga hostname
 //     siteverify selalu host platform (internal/public/turnstile.go);

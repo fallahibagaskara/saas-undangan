@@ -232,7 +232,7 @@ func runAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		// Hanya mungkin di luar production (config.Load menolak
 		// production tanpa kunci): gerbang anti-bot B-2 mati —
 		// jangan pernah senyap soal ini.
-		logger.Warn("Turnstile NONAKTIF (TURNSTILE_SITE_KEY/SECRET_KEY kosong) — OTP request, register, RSVP & ucapan publik tanpa gerbang anti-bot; hanya untuk development lokal")
+		logger.Warn("Turnstile NONAKTIF (TURNSTILE_SITE_KEY/SECRET_KEY kosong) — OTP request, register, RSVP, ucapan & klaim gift-registry publik tanpa gerbang anti-bot; hanya untuk development lokal")
 	}
 	deps := httpapi.Deps{OTP: otpSvc, Mail: buildMailer(cfg, logger), Audit: auditW, SystemPool: systemPool}
 

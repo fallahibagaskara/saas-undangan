@@ -94,7 +94,3 @@ wajar, video 0/1/3) + reservasi server sebelum presigned diterbitkan.
   manual (publish menolak section video tanpa poster).
 - **Cloudflare for SaaS / subdomain per undangan** — sprint ini memakai
   path `/i/:slug`; subdomain dinamis menyusul sprint domain.
-- **Turnstile pada klaim gift-registry** — di luar scope B-2 yang
-  sudah tuntas (OTP + register + RSVP + ucapan publik ber-Turnstile
-  sejak 2026-12-19); klaim saat ini hanya limiter per-(undangan, IP)
-  + moderasi ucapan untuk ucapan. Lihat `docs/backlog.md` §0f.

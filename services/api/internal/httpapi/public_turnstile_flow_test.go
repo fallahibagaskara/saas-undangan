@@ -1,6 +1,6 @@
 package httpapi
 
-// Test alur gerbang Turnstile RSVP + ucapan publik (sisa backlog B-2)
+// Test alur gerbang Turnstile RSVP + ucapan + klaim gift-registry publik
 // ujung-ke-ujung: router asli + PostgreSQL scratch + server siteverify
 // PALSU. Membuktikan: token sah lolos RSVP+ucapan; tanpa token 403 dan
 // tidak tercatat; action salah (termasuk token action satunya)
@@ -102,6 +102,7 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		actions := map[string]string{
 			"sah-rsvp":     public.TurnstileActionRSVP,
 			"sah-wish":     public.TurnstileActionWish,
+			"sah-gift":     public.TurnstileActionGiftClaim,
 			"sah-register": "register",
 		}
 		switch tok := r.PostForm.Get("response"); {
@@ -111,6 +112,9 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		case tok == "hostname-salah":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"success": true, "hostname": "situs-lain.example", "action": public.TurnstileActionRSVP})
+		case tok == "hostname-salah-gift":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true, "hostname": "situs-lain.example", "action": public.TurnstileActionGiftClaim})
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"success": false, "error-codes": []string{"invalid-input-response"}})
@@ -197,6 +201,20 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		},
 	})
 	expect(t, st, 200, "update data", body)
+	// Dua barang gift-registry: satu untuk klaim ber-Turnstile, satu
+	// untuk klaim mode nonaktif di akhir.
+	var giftItems []string
+	for _, nm := range []string{"Air Fryer 4L", "Set Piring Keramik"} {
+		st, body = user1.do("POST", "/v1/invitations/"+invID+"/gift-registry", map[string]any{"name": nm})
+		expect(t, st, 200, "buat item registry "+nm, body)
+		var it struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &it); err != nil || it.ID == "" {
+			t.Fatalf("respons item registry tidak valid: %v (%s)", err, body)
+		}
+		giftItems = append(giftItems, it.ID)
+	}
 	st, body = user1.do("POST", "/v1/invitations/"+invID+"/publish", map[string]any{})
 	expect(t, st, 200, "publish", body)
 
@@ -217,6 +235,7 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		"fetch('/v1/public/turnstile-config')",
 		`data-turnstile-slot="public_rsvp"`,
 		`data-turnstile-slot="public_wish"`,
+		`data-turnstile-slot="public_gift_claim"`,
 		"ev.origin!==tsState.origin",
 		"saas-turnstile-reset",
 		"turnstile_token",
@@ -247,7 +266,8 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(body, &cfgOut); err != nil || !cfgOut.Enabled ||
 		cfgOut.PlatformOrigin != "https://app.platform.id" ||
 		cfgOut.Widgets[public.TurnstileActionRSVP] != "https://app.platform.id"+public.TurnstileWidgetPath+"?action=public_rsvp" ||
-		cfgOut.Widgets[public.TurnstileActionWish] != "https://app.platform.id"+public.TurnstileWidgetPath+"?action=public_wish" {
+		cfgOut.Widgets[public.TurnstileActionWish] != "https://app.platform.id"+public.TurnstileWidgetPath+"?action=public_wish" ||
+		cfgOut.Widgets[public.TurnstileActionGiftClaim] != "https://app.platform.id"+public.TurnstileWidgetPath+"?action=public_gift_claim" {
 		t.Fatalf("konfigurasi Turnstile publik salah: %v (%s)", err, body)
 	}
 
@@ -316,6 +336,33 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		t.Fatalf("ucapan token sah harus tercatat 1 baris, dapat %d", n)
 	}
 
+	// --- Klaim gift-registry: pola yang sama, action
+	// public_gift_claim. Penolakan tidak boleh menandai barang. ---
+	claimURL := "/v1/public/" + slug + "/gift-registry/" + giftItems[0] + "/claim"
+	for name, payload := range map[string]map[string]any{
+		"tanpa token":    {"name": "Tamu Tanpa Token"},
+		"action salah":   {"name": "Tamu Action Salah", "turnstile_token": "sah-rsvp"},
+		"hostname salah": {"name": "Tamu Host Salah", "turnstile_token": "hostname-salah-gift"},
+	} {
+		st, body = anon.do("POST", claimURL, payload)
+		expect(t, st, 403, "klaim gift "+name, body)
+		assertNoSecret("klaim gift "+name, body)
+	}
+	st, body = anon.do("GET", "/v1/public/"+slug+"/gift-registry", nil)
+	expect(t, st, 200, "registry publik setelah klaim ditolak", body)
+	if strings.Contains(string(body), `"claimed":true`) {
+		t.Fatalf("barang tertandai diklaim padahal Turnstile menolak: %s", body)
+	}
+	st, body = anon.do("POST", claimURL, map[string]any{
+		"name": "Tamu Sah", "turnstile_token": "sah-gift",
+	})
+	expect(t, st, 200, "klaim gift token sah", body)
+	// Klaim kedua dengan token sah tetap 409 (sudah diklaim).
+	st, body = anon.do("POST", claimURL, map[string]any{
+		"name": "Tamu Lain", "turnstile_token": "sah-gift",
+	})
+	expect(t, st, 409, "klaim gift ganda token sah", body)
+
 	// --- Siteverify 500 & timeout: fail-closed 503, tidak tercatat. ---
 	for _, m := range []string{"500", "timeout"} {
 		mode.Store(m)
@@ -329,6 +376,11 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		})
 		expect(t, st, 503, "ucapan siteverify "+m, body)
 		assertNoSecret("ucapan siteverify "+m, body)
+		st, body = anon.do("POST", "/v1/public/"+slug+"/gift-registry/"+giftItems[1]+"/claim", map[string]any{
+			"name": "Tamu Gangguan " + m, "turnstile_token": "sah-gift",
+		})
+		expect(t, st, 503, "klaim gift siteverify "+m, body)
+		assertNoSecret("klaim gift siteverify "+m, body)
 	}
 	mode.Store("ok")
 	if n := countRows("rsvps"); n != 1 {
@@ -362,4 +414,10 @@ func TestPublicTurnstileFlowEndToEnd(t *testing.T) {
 		"name": "Tamu Mode Dev", "message": "Selamat!",
 	})
 	expect(t, st, 201, "ucapan mode nonaktif tanpa token", body)
+	// Barang kedua belum terklaim (gangguan 503 di atas tidak
+	// mencatat) dan mode nonaktif mengklaimnya tanpa token.
+	st, body = anonOff.do("POST", "/v1/public/"+slug+"/gift-registry/"+giftItems[1]+"/claim", map[string]any{
+		"name": "Tamu Mode Dev",
+	})
+	expect(t, st, 200, "klaim gift mode nonaktif tanpa token", body)
 }

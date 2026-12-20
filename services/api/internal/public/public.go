@@ -9,12 +9,12 @@
 //     Referrer-Policy: no-referrer agar URL bertoken tidak bocor ke cache
 //     atau referer.
 //   - Tanpa token: snapshot boleh di-cache edge 5 menit.
-//   - RSVP/ucapan publik dilindungi limiter per-(undangan, IP) di
-//     memori DAN gerbang Turnstile backlog B-2 (action public_rsvp /
-//     public_wish, fail-closed 403/503 persis pola OTP/register) bila
-//     verifier terkonfigurasi — widget dirender di iframe origin
-//     platform, lihat turnstile.go di paket ini. Klaim gift-registry
-//     hanya dilindungi limiter (sisa jujur di docs/backlog.md).
+//   - RSVP/ucapan/klaim gift-registry publik dilindungi limiter
+//     per-(undangan, IP) di memori DAN gerbang Turnstile backlog B-2
+//     (action public_rsvp / public_wish / public_gift_claim,
+//     fail-closed 403/503 persis pola OTP/register) bila verifier
+//     terkonfigurasi — widget dirender di iframe origin platform,
+//     lihat turnstile.go di paket ini.
 //   - Ucapan publik SELALU masuk Review (is_hidden=true).
 package public
 
@@ -42,7 +42,7 @@ type Handler struct {
 	Invitations *invitations.Service
 	Logger      *slog.Logger
 	// Turnstile adalah gerbang anti-bot backlog B-2 untuk POST RSVP +
-	// ucapan publik. Nil = nonaktif eksplisit (hanya development/test
+	// ucapan + klaim gift-registry publik. Nil = nonaktif eksplisit (hanya development/test
 	// tanpa kunci — config.Load menolak production tanpa kunci, dan
 	// httpapi.New merakit verifier dari config bila aktif).
 	Turnstile *turnstile.Verifier
@@ -428,10 +428,16 @@ func (h *Handler) claimRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name string `json:"name"`
+		Name           string `json:"name"`
+		TurnstileToken string `json:"turnstile_token,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body bukan JSON valid"})
+		return
+	}
+	// Gerbang Turnstile (fail-closed) sebelum klaim dicatat — pola
+	// yang sama persis dengan RSVP/ucapan.
+	if !h.verifyTurnstile(w, r, in.TurnstileToken, TurnstileActionGiftClaim) {
 		return
 	}
 	if err := h.Invitations.ClaimRegistryPublic(r.Context(), inv, itemID, in.Name); err != nil {
