@@ -20,9 +20,14 @@
 	import Settings from './routes/Settings.svelte';
 	import Admin from './routes/Admin.svelte';
 	import NotFound from './routes/NotFound.svelte';
+	import Usher from './routes/Usher.svelte';
 
 	// Halaman publik (auth) — tidak butuh sesi.
 	const AUTH_PAGES = ['/masuk', '/masuk-otp', '/daftar', '/lupa-password', '/reset-password', '/verifikasi-email'];
+	// Halaman usher juga publik (login slug+PIN, tanpa akun owner), tapi
+	// owner yang sedang login TIDAK dialihkan darinya — ia boleh membuka
+	// /usher untuk menguji PIN acaranya sendiri.
+	const PUBLIC_PAGES = [...AUTH_PAGES, '/usher'];
 
 	// Router History API internal (lib/router.ts + lib/Router.svelte) —
 	// URL bersih tanpa '#'. Halaman terproteksi dibungkus ShellPage; guard
@@ -34,6 +39,7 @@
 		'/lupa-password': ForgotPassword,
 		'/reset-password': ResetPassword,
 		'/verifikasi-email': VerifyEmail,
+		'/usher': Usher,
 		'/': wrap({ component: ShellPage, props: { page: Home } }),
 		'/paket': wrap({ component: ShellPage, props: { page: Packages } }),
 		'/acara': wrap({ component: ShellPage, props: { page: Events } }),
@@ -63,7 +69,7 @@
 		if (!ready) return;
 		const loc = $location;
 		const authed = isAuthed();
-		if (!authed && !AUTH_PAGES.includes(loc)) {
+		if (!authed && !PUBLIC_PAGES.includes(loc)) {
 			push('/masuk');
 		} else if (authed && AUTH_PAGES.includes(loc)) {
 			push('/');

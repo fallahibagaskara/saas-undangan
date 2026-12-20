@@ -116,8 +116,8 @@ terverifikasi — bukan catatan pinggiran.
   tamu (≥128-bit, hash SHA-256, regenerate mencabut token lama), check-in
   idempoten lewat sesi owner (pindaian kedua mengembalikan waktu pertama),
   gate fitur paket (T1 ditolak 403), IDOR 404 seragam, daftar kehadiran +
-  hitungan. Keputusan auth: **sesi owner saja** — PIN acara khusus usher
-  adalah gelombang 2 bersama Usher App.
+  hitungan. Keputusan auth saat itu: **sesi owner saja** — PIN acara
+  khusus usher gelombang 2 (selesai 2026-12-20, lihat §0g).
 - **Yang masih menunggu provider nyata (lihat
   `docs/wa-blast-activation.md`):** pilihan BSP (riset Raka), persetujuan
   4 template Meta, implementasi `wa.Provider` BSP, webhook inbound STOP.
@@ -221,6 +221,45 @@ terverifikasi — bukan catatan pinggiran.
   siteverify 500/timeout 503 tidak tercatat, mode nonaktif dev tetap
   jalan tanpa token. Dengan ini tidak ada lagi POST publik tanpa
   autentikasi yang hanya ber-limiter.
+
+## 0g. Selesai PIN usher QR check-in (2026-12-20)
+
+- **PIN usher (gelombang 2, migrasi 00023)** — SELESAI: owner membuat/
+  mengganti/menonaktifkan PIN acara per undangan dari panel Check-in
+  (gate paket `qr_checkin` sama seperti token QR); usher/panitia masuk
+  di halaman publik `/usher?slug=<slug>` dengan slug + PIN, tanpa akun
+  owner. Keputusan desain:
+  - PIN dibuat server, 8 karakter dari alfabet 31 simbol tanpa karakter
+    ambigu (0/O/1/I/L), tampil sekali sebagai `XXXX-XXXX`, tersimpan
+    hanya hash argon2id. PIN numerik 6 digit ditolak (ruang 1e6 terlalu
+    kecil untuk slug publik); 31^8 ≈ 8,5e11 dipasangkan lockout DB
+    5 gagal → kunci 15 menit per undangan (akurat lintas IP/proses,
+    sukses mereset penghitung) + limiter IP kelas auth di
+    `POST /v1/usher/login`.
+  - Sesi usher opaque 256-bit (Bearer, SHA-256 di DB) umur 12 jam,
+    terikat `pin_version`: ganti/nonaktifkan PIN menggugurkan semua
+    sesi lama seketika. Endpoint usher tidak menerima ID undangan —
+    undangan diturunkan dari sesi, IDOR lintas undangan mustahil
+    struktural; token usher ditolak di semua endpoint owner dan cookie
+    owner tidak membuka endpoint usher.
+  - Check-in/daftar kehadiran usher bermuara ke jalur tenant owner yang
+    sama setelah sesi tervalidasi; tabel `guests` tidak diberi policy
+    worker baru, RLS tidak dilonggarkan. Kegagalan login seragam 401
+    (slug tidak ada/PIN belum dibuat/salah/terkunci/paket/suspended)
+    dengan verifikasi argon2id dummy anti-oracle timing.
+  - Terbukti flow test `internal/httpapi/usher_flow_test.go` (DB scratch
+    `saas_undangan_usher`): buat PIN → login → check-in idempoten →
+    isolasi QR undangan lain 404 → ganti PIN membunuh sesi+PIN lama →
+    lockout 5 gagal + reset setelah sukses + ganti PIN membuka kunci →
+    nonaktifkan membunuh sesi+login → gate T1 403 → limiter IP 429;
+    migrasi down-to-22 → up-23 bersih; unit PIN/Bearer; suite Go penuh
+    + `go vet`; dashboard `npm run check` 0 error + `npm run build`.
+  - Sisa jujur: lockout per-undangan bisa dipakai penyerang untuk
+    mengunci login usher sah 15 menit (mitigasi: owner ganti PIN,
+    lockout langsung reset; status owner menampilkan `locked_until`);
+    belum ada pemindai kamera QR di halaman usher (tempel token/tautan
+    seperti panel owner — pemindai barcode fisik tetap bekerja sebagai
+    keyboard); aplikasi Usher native tetap gelombang berikutnya.
 
 ## 1. Gerbang pra-launch (WAJIB sebelum customer pertama)
 

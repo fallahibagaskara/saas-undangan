@@ -43,6 +43,9 @@ import type {
 	ThemeDTO,
 	TotpVerifySetupOutput,
 	UserDTO,
+	UsherLoginDTO,
+	UsherPINCreatedDTO,
+	UsherPINStatusDTO,
 	VariantDataOverride,
 	WishDTO
 } from './types';
@@ -373,5 +376,40 @@ export const api = {
 	checkinGuest: (id: string, qr_token: string) =>
 		post<CheckinResultDTO>(`/v1/invitations/${encodeURIComponent(id)}/checkin`, { qr_token }),
 	listCheckins: (id: string) =>
-		request<CheckinListDTO>(`/v1/invitations/${encodeURIComponent(id)}/checkins`)
+		request<CheckinListDTO>(`/v1/invitations/${encodeURIComponent(id)}/checkins`),
+
+	// ---- PIN usher (owner kelola; usher login tanpa akun) ----
+	getUsherPIN: (id: string) =>
+		request<UsherPINStatusDTO>(`/v1/invitations/${encodeURIComponent(id)}/usher-pin`),
+	createUsherPIN: (id: string) =>
+		post<UsherPINCreatedDTO>(`/v1/invitations/${encodeURIComponent(id)}/usher-pin`, {}),
+	disableUsherPIN: (id: string) =>
+		request<UsherPINStatusDTO>(`/v1/invitations/${encodeURIComponent(id)}/usher-pin`, {
+			method: 'DELETE'
+		}),
+	// Sesi usher adalah Bearer token terbatas (12 jam, satu undangan),
+	// BUKAN cookie sesi owner — halaman /usher menyimpannya di
+	// sessionStorage (mati saat tab ditutup), tidak pernah localStorage.
+	usherLogin: (slug: string, pin: string) =>
+		post<UsherLoginDTO>('/v1/usher/login', { slug, pin }),
+	usherMe: (token: string) =>
+		request<UsherLoginDTO>('/v1/usher/me', {
+			headers: { Authorization: `Bearer ${token}` }
+		}),
+	usherCheckin: (token: string, qr_token: string) =>
+		request<CheckinResultDTO>('/v1/usher/checkin', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${token}` },
+			body: JSON.stringify({ qr_token })
+		}),
+	usherCheckins: (token: string) =>
+		request<CheckinListDTO>('/v1/usher/checkins', {
+			headers: { Authorization: `Bearer ${token}` }
+		}),
+	usherLogout: (token: string) =>
+		request<{ ok: boolean }>('/v1/usher/logout', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${token}` },
+			body: JSON.stringify({})
+		})
 };

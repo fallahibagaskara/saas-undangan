@@ -41,7 +41,7 @@ app/
 | Peran DB | Tiga peran terpisah: `saas_migrate` / `saas_api` / `saas_worker` |
 | Pembayaran | Duitku POP — selesai (lihat `docs/duitku-activation.md`) |
 | WA Blast | Backend selesai — kuota, antrean River, circuit breaker, STOP, suspensi otomatis (provider BSP + template Meta menyusul, lihat `docs/wa-blast-activation.md`) |
-| QR check-in | Dasar selesai — token QR per tamu, check-in idempoten via sesi owner (PIN usher = gelombang 2) |
+| QR check-in | Selesai — token QR per tamu, check-in idempoten via sesi owner atau PIN usher per undangan (halaman `/usher`, migrasi 00023) |
 | Media | Cloudflare R2 (sprint berikutnya) |
 | Halaman undangan | Render statis saat publish oleh renderer Go `html/template` (sprint berikutnya) |
 | Panel Admin | API selesai 2026-12-08 — daftar/detail user, buka suspensi WA, audit log, statistik, refund/aktivasi manual empat mata; 2FA TOTP wajib (secret terenkripsi, sesi admin 8 jam). Frontend admin menyusul. |

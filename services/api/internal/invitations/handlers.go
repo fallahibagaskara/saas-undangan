@@ -3,6 +3,7 @@ package invitations
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -212,6 +213,62 @@ func RegisterRoutes(api huma.API, svc *Service) {
 		Summary:     "Daftar kehadiran (tamu yang sudah check-in) + hitungan",
 		Tags:        []string{"invitations"},
 	}, h.listCheckins)
+	huma.Register(api, huma.Operation{
+		OperationID: "getUsherPINStatus",
+		Method:      "GET",
+		Path:        "/v1/invitations/{id}/usher-pin",
+		Summary:     "Status PIN usher undangan (tanpa PIN mentah)",
+		Tags:        []string{"invitations"},
+	}, h.getUsherPIN)
+	huma.Register(api, huma.Operation{
+		OperationID: "createUsherPIN",
+		Method:      "POST",
+		Path:        "/v1/invitations/{id}/usher-pin",
+		Summary:     "Buat/ganti PIN usher (PIN mentah hanya sekali; sesi usher lama gugur; butuh paket QR check-in)",
+		Tags:        []string{"invitations"},
+	}, h.createUsherPIN)
+	huma.Register(api, huma.Operation{
+		OperationID: "disableUsherPIN",
+		Method:      "DELETE",
+		Path:        "/v1/invitations/{id}/usher-pin",
+		Summary:     "Nonaktifkan PIN usher + cabut semua sesi usher",
+		Tags:        []string{"invitations"},
+	}, h.disableUsherPIN)
+	huma.Register(api, huma.Operation{
+		OperationID: "usherLogin",
+		Method:      "POST",
+		Path:        "/v1/usher/login",
+		Summary:     "Login usher dengan slug undangan + PIN acara (sesi terbatas 12 jam)",
+		Tags:        []string{"usher"},
+	}, h.usherLogin)
+	huma.Register(api, huma.Operation{
+		OperationID: "usherMe",
+		Method:      "GET",
+		Path:        "/v1/usher/me",
+		Summary:     "Undangan terikat sesi usher (Bearer)",
+		Tags:        []string{"usher"},
+	}, h.usherMe)
+	huma.Register(api, huma.Operation{
+		OperationID: "usherCheckin",
+		Method:      "POST",
+		Path:        "/v1/usher/checkin",
+		Summary:     "Check-in tamu lewat sesi usher (Bearer; undangan dari sesi; idempoten)",
+		Tags:        []string{"usher"},
+	}, h.usherCheckin)
+	huma.Register(api, huma.Operation{
+		OperationID: "usherCheckins",
+		Method:      "GET",
+		Path:        "/v1/usher/checkins",
+		Summary:     "Daftar kehadiran + hitungan lewat sesi usher (Bearer)",
+		Tags:        []string{"usher"},
+	}, h.usherCheckins)
+	huma.Register(api, huma.Operation{
+		OperationID: "usherLogout",
+		Method:      "POST",
+		Path:        "/v1/usher/logout",
+		Summary:     "Cabut sesi usher sendiri (Bearer; idempoten)",
+		Tags:        []string{"usher"},
+	}, h.usherLogout)
 	huma.Register(api, huma.Operation{
 		OperationID: "createGiftRegistryItem",
 		Method:      "POST",
@@ -1257,6 +1314,10 @@ func (h *handlers) listCheckins(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, h.errStatus(err)
 	}
+	return toCheckinsOutput(list), nil
+}
+
+func toCheckinsOutput(list *CheckinList) *checkinsOutput {
 	out := &checkinsOutput{}
 	out.Body.Items = make([]struct {
 		ID          string  `json:"id"`
@@ -1277,6 +1338,164 @@ func (h *handlers) listCheckins(ctx context.Context, in *struct {
 	}
 	out.Body.TotalGuests = list.Total
 	out.Body.CheckedIn = list.CheckedIn
+	return out
+}
+
+func toCheckinOutput(res *CheckInResult) *checkinOutput {
+	out := &checkinOutput{}
+	out.Body.GuestID = res.GuestID
+	out.Body.Name = res.Name
+	out.Body.CheckedInAt = res.CheckedInAt
+	out.Body.AlreadyCheckedIn = res.AlreadyCheckedIn
+	return out
+}
+
+// --- PIN usher (gelombang 2, migrasi 00023) ---
+
+type usherPINStatusOutput struct {
+	Body UsherPINStatus `json:"body"`
+}
+
+type usherPINCreatedOutput struct {
+	Body UsherPINCreated `json:"body"`
+}
+
+func (h *handlers) getUsherPIN(ctx context.Context, in *idInput) (*usherPINStatusOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	st, err := h.svc.GetUsherPINStatus(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &usherPINStatusOutput{Body: *st}, nil
+}
+
+func (h *handlers) createUsherPIN(ctx context.Context, in *idInput) (*usherPINCreatedOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	created, err := h.svc.CreateUsherPIN(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &usherPINCreatedOutput{Body: *created}, nil
+}
+
+func (h *handlers) disableUsherPIN(ctx context.Context, in *idInput) (*usherPINStatusOutput, error) {
+	userID, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(in.ID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("id tidak valid")
+	}
+	st, err := h.svc.DisableUsherPIN(ctx, userID, id)
+	if err != nil {
+		return nil, h.errStatus(err)
+	}
+	return &usherPINStatusOutput{Body: *st}, nil
+}
+
+// usherBearer mengambil token sesi usher dari header Authorization.
+// Sesi owner (cookie) SENGAJA tidak diterima di endpoint usher, dan
+// sebaliknya token usher tidak membuka endpoint owner mana pun.
+func usherBearer(header string) string {
+	const prefix = "Bearer "
+	if len(header) > len(prefix) && strings.EqualFold(header[:len(prefix)], prefix) {
+		return strings.TrimSpace(header[len(prefix):])
+	}
+	return ""
+}
+
+func (h *handlers) usherErr(err error) error {
+	if errors.Is(err, ErrUsherLoginInvalid) || errors.Is(err, ErrUsherSessionInvalid) {
+		return huma.Error401Unauthorized(err.Error())
+	}
+	return h.errStatus(err)
+}
+
+type usherLoginInput struct {
+	Body struct {
+		Slug string `json:"slug" required:"true" minLength:"1" maxLength:"64"`
+		PIN  string `json:"pin" required:"true" minLength:"1" maxLength:"32"`
+	} `json:"body"`
+}
+
+type usherLoginOutput struct {
+	Body UsherLoginResult `json:"body"`
+}
+
+func (h *handlers) usherLogin(ctx context.Context, in *usherLoginInput) (*usherLoginOutput, error) {
+	res, err := h.svc.UsherLogin(ctx, in.Body.Slug, in.Body.PIN)
+	if err != nil {
+		return nil, h.usherErr(err)
+	}
+	return &usherLoginOutput{Body: *res}, nil
+}
+
+type usherAuthInput struct {
+	Authorization string `header:"Authorization"`
+}
+
+func (h *handlers) usherMe(ctx context.Context, in *usherAuthInput) (*usherLoginOutput, error) {
+	res, err := h.svc.UsherMe(ctx, usherBearer(in.Authorization))
+	if err != nil {
+		return nil, h.usherErr(err)
+	}
+	return &usherLoginOutput{Body: *res}, nil
+}
+
+type usherCheckinInput struct {
+	Authorization string `header:"Authorization"`
+	Body          struct {
+		QRToken string `json:"qr_token" required:"true" minLength:"1" maxLength:"512"`
+	} `json:"body"`
+}
+
+func (h *handlers) usherCheckin(ctx context.Context, in *usherCheckinInput) (*checkinOutput, error) {
+	res, err := h.svc.UsherCheckIn(ctx, usherBearer(in.Authorization), in.Body.QRToken)
+	if err != nil {
+		return nil, h.usherErr(err)
+	}
+	return toCheckinOutput(res), nil
+}
+
+func (h *handlers) usherCheckins(ctx context.Context, in *struct {
+	Authorization string `header:"Authorization"`
+	Limit         int    `query:"limit" default:"200" maximum:"500"`
+	Offset        int    `query:"offset" default:"0"`
+}) (*checkinsOutput, error) {
+	list, err := h.svc.UsherListCheckins(ctx, usherBearer(in.Authorization), in.Limit, in.Offset)
+	if err != nil {
+		return nil, h.usherErr(err)
+	}
+	return toCheckinsOutput(list), nil
+}
+
+type usherLogoutOutput struct {
+	Body struct {
+		OK bool `json:"ok"`
+	} `json:"body"`
+}
+
+func (h *handlers) usherLogout(ctx context.Context, in *usherAuthInput) (*usherLogoutOutput, error) {
+	if err := h.svc.UsherLogout(ctx, usherBearer(in.Authorization)); err != nil {
+		return nil, h.usherErr(err)
+	}
+	out := &usherLogoutOutput{}
+	out.Body.OK = true
 	return out, nil
 }
 

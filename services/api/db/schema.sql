@@ -523,3 +523,24 @@ ALTER TABLE invitation_variants ADD COLUMN data_override jsonb NOT NULL DEFAULT 
 
 CREATE INDEX otp_codes_created_idx ON otp_codes (created_at);
 
+CREATE TABLE usher_pins (
+    invitation_id   uuid PRIMARY KEY REFERENCES invitations (id) ON DELETE CASCADE,
+    pin_hash        text NOT NULL, -- argon2id PHC; PIN mentah tidak pernah disimpan
+    version         int NOT NULL DEFAULT 1, -- naik tiap PIN diganti; sesi lama gugur
+    failed_attempts int NOT NULL DEFAULT 0,
+    locked_until    timestamptz, -- NULL = tidak terkunci
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE usher_sessions (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    invitation_id uuid NOT NULL REFERENCES invitations (id) ON DELETE CASCADE,
+    token_hash    text NOT NULL UNIQUE, -- SHA-256 hex token opaque; token mentah tidak disimpan
+    pin_version   int NOT NULL, -- harus sama dengan usher_pins.version agar sesi sah
+    expires_at    timestamptz NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX usher_sessions_invitation_idx ON usher_sessions (invitation_id);
+CREATE INDEX usher_sessions_expires_idx ON usher_sessions (expires_at);
+

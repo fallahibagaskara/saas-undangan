@@ -6,13 +6,11 @@ package invitations
 // (16 byte crypto/rand), disimpan hanya sebagai hash SHA-256; token mentah
 // HANYA dikembalikan sekali saat generate.
 //
-// Keputusan auth usher (dicatat eksplisit, sesuai brief sprint): check-in
-// HANYA lewat sesi owner yang login di dashboard — penerima tamu memakai
-// perangkat/sesi owner (atau akun support). PIN acara khusus usher (penerima
-// tamu yang bukan owner) adalah pekerjaan gelombang 2 bersama Usher App
-// (PRD-v2 §6.1); tidak dibuat di sprint ini agar tidak ada kredensial kedua
-// yang dikelola setengah-setengah dan tidak ada jalur anonim yang bisa
-// menandai kehadiran orang lain.
+// Auth check-in ada dua jalur: sesi owner di dashboard, dan sesi usher
+// terbatas dari PIN acara per undangan (gelombang 2, usher.go) untuk
+// penerima tamu yang bukan owner. Keduanya bermuara ke checkInAs yang
+// sama dalam konteks tenant owner; jalur usher hanya masuk setelah sesi
+// usher tervalidasi dan undangannya diturunkan dari sesi itu.
 
 import (
 	"context"
@@ -154,6 +152,12 @@ func (s *Service) GetQRInfo(ctx context.Context, userID, invitationID, guestID u
 // Token salah / tamu undangan lain -> 404 seragam (tidak membocorkan
 // keberadaan token).
 func (s *Service) CheckIn(ctx context.Context, userID, invitationID uuid.UUID, rawToken string) (*CheckInResult, error) {
+	return s.checkInAs(ctx, userID, invitationID, rawToken, "owner")
+}
+
+// checkInAs adalah inti check-in bersama jalur owner dan usher; via
+// hanya untuk audit ("owner" | "usher").
+func (s *Service) checkInAs(ctx context.Context, userID, invitationID uuid.UUID, rawToken, via string) (*CheckInResult, error) {
 	token := extractQRToken(rawToken)
 	if !qrTokenRe.MatchString(token) {
 		return nil, fmt.Errorf("token QR tidak ditemukan")
@@ -206,7 +210,7 @@ func (s *Service) CheckIn(ctx context.Context, userID, invitationID uuid.UUID, r
 		return nil, err
 	}
 	if !result.AlreadyCheckedIn {
-		s.audit(ctx, &userID, "guest.checked_in", "guest", result.GuestID, map[string]any{"invitation_id": invitationID.String()})
+		s.audit(ctx, &userID, "guest.checked_in", "guest", result.GuestID, map[string]any{"invitation_id": invitationID.String(), "via": via})
 	}
 	return result, nil
 }

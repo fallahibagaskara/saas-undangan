@@ -34,3 +34,23 @@ func TestVerifyPasswordGarbage(t *testing.T) {
 		}
 	}
 }
+
+func TestHashPIN(t *testing.T) {
+	// PIN usher 8 karakter: di bawah minimum password, tapi sah untuk PIN.
+	enc, err := HashPIN("ABCD2345")
+	if err != nil {
+		t.Fatalf("HashPIN: %v", err)
+	}
+	if !strings.HasPrefix(enc, "$argon2id$v=19$") || strings.Contains(enc, "ABCD2345") {
+		t.Fatalf("hash PIN tidak sesuai: %s", enc)
+	}
+	if !VerifyPassword(enc, "ABCD2345") {
+		t.Fatal("PIN benar ditolak")
+	}
+	if VerifyPassword(enc, "ABCD2346") {
+		t.Fatal("PIN salah diterima")
+	}
+	if _, err := HashPIN("ABC2345"); err != ErrPINTooShort {
+		t.Fatalf("harap ErrPINTooShort, dapat %v", err)
+	}
+}

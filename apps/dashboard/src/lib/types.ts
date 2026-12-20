@@ -435,3 +435,28 @@ export interface CheckinResultDTO {
 	checked_in_at: string;
 	already_checked_in: boolean;
 }
+
+// ---- PIN usher QR check-in (gelombang 2, migrasi 00023) ----
+
+export interface UsherPINStatusDTO {
+	active: boolean;
+	created_at?: string;
+	updated_at?: string;
+	locked_until?: string;
+	active_sessions: number;
+}
+
+export interface UsherPINCreatedDTO {
+	/** PIN mentah format XXXX-XXXX — hanya tampil sekali saat dibuat. */
+	pin: string;
+	status: UsherPINStatusDTO;
+}
+
+export interface UsherLoginDTO {
+	/** Token sesi usher (Bearer) — kosong pada respons /v1/usher/me. */
+	token?: string;
+	expires_at: string;
+	invitation_id: string;
+	slug: string;
+	title: string;
+}

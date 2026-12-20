@@ -1,6 +1,7 @@
-<!-- QR Check-in — kode QR per tamu, daftar kehadiran, dan check-in manual
-     (tempel token/tautan hasil pindaian — penerima tamu memakai perangkat
-     dan sesi owner, sesuai keputusan backend sprint Blast/QR).
+<!-- QR Check-in — kode QR per tamu, daftar kehadiran, check-in manual
+     (tempel token/tautan hasil pindaian), dan PIN usher (gelombang 2):
+     penerima tamu masuk di /usher dengan slug + PIN acara, tanpa sesi
+     owner. PIN mentah hanya tampil sekali saat dibuat, seperti QR.
      Token QR mentah HANYA tampil sekali saat dibuat (seperti token
      undangan): begitu modal ditutup, QR hanya bisa ditampilkan lagi dengan
      membuat QR baru — token lama langsung tidak berlaku. -->
@@ -13,7 +14,8 @@
 		CreatedGuest,
 		GuestDTO,
 		InvitationDTO,
-		PackageDTO
+		PackageDTO,
+		UsherPINStatusDTO
 	} from '../types';
 
 	interface Props {
@@ -50,6 +52,15 @@
 	let scanError = $state('');
 
 	let copied = $state('');
+
+	// PIN usher (gelombang 2): status + PIN sekali-tampil + tautan /usher.
+	let usherStatus = $state<UsherPINStatusDTO | null>(null);
+	let usherPINOnce = $state('');
+	let usherBusy = $state(false);
+	let usherError = $state('');
+	const usherLink = $derived(
+		invitation ? `${window.location.origin}/usher?slug=${encodeURIComponent(invitation.slug)}` : ''
+	);
 
 	const qrAllowed = $derived(activePackage?.limits.qr_checkin === true);
 	const notCheckedIn = $derived(guests.filter((g) => !checkedIn[g.id]));
@@ -96,6 +107,11 @@
 				})
 			);
 			qrIssued = Object.fromEntries(statuses);
+			try {
+				usherStatus = await api.getUsherPIN(invitationId);
+			} catch {
+				usherStatus = null;
+			}
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat data check-in.';
 		} finally {
@@ -180,6 +196,43 @@
 		}
 	}
 
+	async function createUsherPIN() {
+		if (usherStatus?.active) {
+			const ok = confirm(
+				'Buat PIN usher baru? PIN lama dan semua sesi usher yang sedang masuk langsung tidak berlaku.'
+			);
+			if (!ok) return;
+		}
+		usherBusy = true;
+		usherError = '';
+		try {
+			const res = await api.createUsherPIN(invitationId);
+			usherPINOnce = res.pin;
+			usherStatus = res.status;
+		} catch (err) {
+			usherError = err instanceof ApiError ? err.message : 'Gagal membuat PIN usher.';
+		} finally {
+			usherBusy = false;
+		}
+	}
+
+	async function disableUsherPIN() {
+		const ok = confirm(
+			'Nonaktifkan PIN usher? Semua usher yang sedang masuk langsung keluar dan PIN tidak bisa dipakai lagi.'
+		);
+		if (!ok) return;
+		usherBusy = true;
+		usherError = '';
+		try {
+			usherStatus = await api.disableUsherPIN(invitationId);
+			usherPINOnce = '';
+		} catch (err) {
+			usherError = err instanceof ApiError ? err.message : 'Gagal menonaktifkan PIN usher.';
+		} finally {
+			usherBusy = false;
+		}
+	}
+
 	async function doCheckin(e: SubmitEvent) {
 		e.preventDefault();
 		if (!scanInput.trim()) return;
@@ -232,6 +285,73 @@
 				{notCheckedIn.length} tamu belum check-in. Check-in dicatat lewat pemindaian
 				kode QR di bawah (atau tempel token di kolom “Check-in manual”).
 			</p>
+		</section>
+
+		<!-- PIN usher -->
+		<section class="card" aria-label="PIN usher" style="margin-top: 1rem">
+			<h3>PIN Usher / Panitia</h3>
+			<p class="small muted">
+				Buat PIN acara agar penerima tamu bisa check-in dari perangkatnya sendiri
+				di halaman usher — tanpa akun dan tanpa sesi kamu. Sesi usher berlaku
+				12 jam dan hanya bisa check-in + melihat kehadiran undangan ini.
+			</p>
+			{#if usherError}
+				<div class="alert alert-error" role="alert">{usherError}</div>
+			{/if}
+			{#if usherStatus?.active}
+				<p>
+					<span class="chip chip-green">PIN aktif</span>
+					<span class="small muted">
+						dibuat {formatDateTime(usherStatus.created_at)}
+						{#if usherStatus.updated_at && usherStatus.updated_at !== usherStatus.created_at}
+							· diganti {formatDateTime(usherStatus.updated_at)}
+						{/if}
+						· {usherStatus.active_sessions} sesi usher aktif
+					</span>
+				</p>
+				{#if usherStatus.locked_until}
+					<div class="alert alert-error" role="alert">
+						Login usher sedang terkunci sampai {formatDateTime(usherStatus.locked_until)}
+						karena terlalu banyak PIN salah. Buat PIN baru untuk membuka kunci sekarang.
+					</div>
+				{/if}
+			{:else}
+				<p><span class="chip chip-grey">PIN belum dibuat</span></p>
+			{/if}
+			{#if usherPINOnce}
+				<div class="alert alert-ok token-box" role="status">
+					<p><strong>PIN usher baru: <code class="pin-once">{usherPINOnce}</code></strong></p>
+					<p class="small">
+						PIN hanya ditampilkan <strong>sekali</strong> di sini — salin dan bagikan ke
+						panitia sekarang. Tautan halaman usher:
+					</p>
+					<p class="token-line"><code>{usherLink}</code></p>
+					<button class="btn btn-ghost btn-sm" type="button" onclick={() => copy(usherPINOnce, 'pin-usher')}>
+						{copied === 'pin-usher' ? '✓ PIN tersalin' : 'Salin PIN'}
+					</button>
+					<button class="btn btn-ghost btn-sm" type="button" onclick={() => copy(usherLink, 'tautan-usher')}>
+						{copied === 'tautan-usher' ? '✓ Tautan tersalin' : 'Salin tautan usher'}
+					</button>
+					<button class="btn btn-ghost btn-sm" type="button" onclick={() => (usherPINOnce = '')}>Tutup</button>
+				</div>
+			{:else if usherStatus?.active}
+				<p class="small muted">
+					Halaman usher: <span class="token-line"><code>{usherLink}</code></span>
+					<button class="btn btn-ghost btn-sm" type="button" onclick={() => copy(usherLink, 'tautan-usher')}>
+						{copied === 'tautan-usher' ? '✓ Tersalin' : 'Salin tautan'}
+					</button>
+				</p>
+			{/if}
+			<div class="guest-actions" style="margin-top: 0.6rem">
+				<button class="btn btn-primary btn-sm" type="button" disabled={usherBusy} onclick={createUsherPIN}>
+					{usherBusy ? 'Memproses…' : usherStatus?.active ? 'Buat PIN baru' : 'Buat PIN usher'}
+				</button>
+				{#if usherStatus?.active}
+					<button class="btn btn-danger-ghost btn-sm" type="button" disabled={usherBusy} onclick={disableUsherPIN}>
+						Nonaktifkan PIN
+					</button>
+				{/if}
+			</div>
 		</section>
 
 		<!-- Check-in manual -->
@@ -420,6 +540,10 @@
 	}
 	.token-box {
 		margin-top: 1rem;
+	}
+	.pin-once {
+		font-size: 1.15rem;
+		letter-spacing: 0.08em;
 	}
 	.token-line code {
 		word-break: break-all;

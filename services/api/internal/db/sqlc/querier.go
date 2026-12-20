@@ -44,6 +44,7 @@ type Querier interface {
 	// terkonsumsi tidak cocok -> ErrNoRows -> token ditolak (sekali pakai atomik).
 	ConsumeAccountToken(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	ConsumeOTPCode(ctx context.Context, id uuid.UUID) error
+	CountActiveUsherSessions(ctx context.Context, invitationID uuid.UUID) (int64, error)
 	// ---------- Statistik platform ----------
 	CountAllUsers(ctx context.Context) (int64, error)
 	CountAuditLogsAdmin(ctx context.Context, arg CountAuditLogsAdminParams) (int64, error)
@@ -146,10 +147,13 @@ type Querier interface {
 	// Query auth fondasi: users, sessions, OTP. Ditulis tangan (SQL asli), di-generate sqlc.
 	// Tabel-tabel ini pra-auth (tanpa konteks RLS) — perlindungan ada di jalur kode.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	CreateUsherSession(ctx context.Context, arg CreateUsherSessionParams) (UsherSession, error)
 	// ---------- Versi snapshot ----------
 	CreateVersion(ctx context.Context, arg CreateVersionParams) (InvitationVersion, error)
 	// ---------- Ucapan ----------
 	CreateWish(ctx context.Context, arg CreateWishParams) (Wish, error)
+	// Pembersihan oportunistik sesi kedaluwarsa undangan ini (saat login).
+	DeleteExpiredUsherSessions(ctx context.Context, invitationID uuid.UUID) error
 	DeleteGiftRegistryItem(ctx context.Context, arg DeleteGiftRegistryItemParams) (int64, error)
 	// Tamu yang menunjuk varian ini kembali ke basis lewat FK ON DELETE SET NULL.
 	DeleteInvitationVariant(ctx context.Context, arg DeleteInvitationVariantParams) (int64, error)
@@ -157,6 +161,13 @@ type Querier interface {
 	DeleteSectionsByInvitation(ctx context.Context, invitationID uuid.UUID) error
 	// Hanguskan semua kode lama (setup ulang / disable TOTP).
 	DeleteUserRecoveryCodes(ctx context.Context, userID uuid.UUID) error
+	// Nonaktifkan PIN. Sesi ikut mati: resolusi sesi mewajibkan baris PIN
+	// ada dengan version cocok (dan owner juga menghapus baris sesi).
+	DeleteUsherPin(ctx context.Context, invitationID uuid.UUID) (int64, error)
+	// Logout usher: cabut sesi sendiri.
+	DeleteUsherSessionByTokenHash(ctx context.Context, tokenHash string) (int64, error)
+	// Pencabutan massal saat PIN diganti/dinonaktifkan (jalur owner).
+	DeleteUsherSessionsByInvitation(ctx context.Context, invitationID uuid.UUID) error
 	DeleteVariantSections(ctx context.Context, variantID uuid.UUID) (int64, error)
 	// pending_payment -> expired (melewati batas bayar 24 jam).
 	ExpireOrder(ctx context.Context, id uuid.UUID) (int64, error)
@@ -227,6 +238,14 @@ type Querier interface {
 	GetUserByPhone(ctx context.Context, phoneE164 *string) (User, error)
 	// ---------- Suspensi tenant ----------
 	GetUserWASuspended(ctx context.Context, id uuid.UUID) (*time.Time, error)
+	// Query PIN + sesi usher QR check-in (migrasi 00023, backlog gelombang 2).
+	// Dua jalur akses:
+	//   owner  — pool saas_api + konteks tenant RLS (kelola PIN, cabut sesi).
+	//   usher  — pool saas_worker tanpa konteks tenant (login slug+PIN,
+	//            resolusi sesi); penyaringan undangan/PIN/versi/kedaluwarsa
+	//            ditegakkan lapisan layanan (internal/invitations/usher.go).
+	GetUsherPinByInvitation(ctx context.Context, invitationID uuid.UUID) (UsherPin, error)
+	GetUsherSessionByTokenHash(ctx context.Context, tokenHash string) (UsherSession, error)
 	GetVersion(ctx context.Context, arg GetVersionParams) (InvitationVersion, error)
 	GetWishByID(ctx context.Context, id uuid.UUID) (Wish, error)
 	// Upsert: baris dibuat juga untuk email yang tidak terdaftar, supaya perilaku
@@ -341,12 +360,19 @@ type Querier interface {
 	MarkSessionTwoFA(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkWebhookProcessed(ctx context.Context, id uuid.UUID) error
 	MaxGiftRegistryPosition(ctx context.Context, invitationID uuid.UUID) (int32, error)
+	// Catat satu kegagalan login secara atomik; mencapai ambang -> kunci
+	// selama lock_seconds. Guard pin_hash: kegagalan terhadap PIN lama yang
+	// sudah diganti owner di tengah jalan tidak mengunci PIN baru.
+	RecordUsherPinFailure(ctx context.Context, arg RecordUsherPinFailureParams) (UsherPin, error)
 	// ---------- Eksekusi refund / aktivasi manual ----------
 	// fulfilled/paid -> refunded. Guard status: tidak ada transisi keluar dari
 	// status final lain (expired/cancelled/refunded).
 	RefundOrder(ctx context.Context, id uuid.UUID) (int64, error)
 	ResetLoginFailures(ctx context.Context, emailLower string) error
 	ResetOTPPhoneFailures(ctx context.Context, phoneE164 string) error
+	// Login berhasil: nolkan penghitung kegagalan (guard pin_hash sama
+	// seperti RecordUsherPinFailure agar tidak menyentuh PIN baru).
+	ResetUsherPinFailures(ctx context.Context, arg ResetUsherPinFailuresParams) error
 	RevokeAllUserSessions(ctx context.Context, userID uuid.UUID) error
 	// Kebijakan sesi bersamaan (QA-08): pertahankan N sesi aktif terbaru per user,
 	// cabut sisanya. Dijalankan setiap sesi baru diterbitkan.
@@ -433,6 +459,9 @@ type Querier interface {
 	// INSERT ... ON CONFLICT: kirim ulang dengan nama sama menimpa entri lama
 	// (edit RSVP), bukan menambah baris. guest_id boleh NULL (tamu tanpa token).
 	UpsertRSVP(ctx context.Context, arg UpsertRSVPParams) (Rsvp, error)
+	// Buat/ganti PIN: hash baru, version naik (sesi usher lama langsung
+	// gugur karena pin_version tidak lagi cocok), lockout direset.
+	UpsertUsherPin(ctx context.Context, arg UpsertUsherPinParams) (UsherPin, error)
 	// Sekali pakai atomik: hanya baris yang belum terpakai yang bisa dikonsumsi.
 	UseRecoveryCode(ctx context.Context, id uuid.UUID) (int64, error)
 }

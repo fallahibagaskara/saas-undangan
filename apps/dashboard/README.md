@@ -273,8 +273,6 @@ mengarahkan customer biasa pulang; penegakan sesungguhnya di server).
   - Pencatatan hadiah/e-angpao masuk + Gift Registry (halaman Hadiah hanya
     menampilkan rekening; rekap hadiah tercatat belum ada endpoint).
   - Impor spreadsheet tamu.
-  - Usher App / PIN usher (gelombang 2 — check-in saat ini memakai sesi
-    owner di perangkat yang sama).
 - WA Blast berjalan lewat **stub** sampai template Meta disetujui dan provider
   BSP dipilih (lihat `docs/wa-blast-activation.md` + riset Raka
   `research/wa-provider.md`) — panel sudah menampilkan peringatan ini.

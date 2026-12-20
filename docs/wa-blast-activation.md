@@ -14,8 +14,9 @@ provider nyata (migrasi 00012, flow test
 - 4 kategori template (invitation, rsvp_reminder, event_reminder, qr_code)
   × ID/EN, kuota paket ditegakkan atomik (25/100/200), antrean River per
   pesan, circuit breaker harian, STOP/opt-out, suspensi otomatis tenant.
-- QR check-in dasar: token QR terpisah per tamu, check-in idempoten lewat
-  sesi owner, gate fitur paket (Tingkat 2+).
+- QR check-in: token QR terpisah per tamu, check-in idempoten lewat sesi
+  owner atau sesi usher PIN acara (migrasi 00023, backlog §0g), gate
+  fitur paket (Tingkat 2+).
 
 Provider nyata **sudah ada di kode**: `WA_PROVIDER=meta` =
 WhatsApp Cloud API resmi Meta langsung (tanpa BSP perantara),
@@ -104,8 +105,9 @@ Catatan:
    `POST /v1/wa/opt-out` dan (nanti) webhook inbound Meta.
    Webhook inbound belum dibangun; webhook itu yang akan mencatat
    STOP otomatis dari balasan tamu.
-3. **Check-in hanya lewat sesi owner** (dashboard scanner). PIN acara
-   khusus usher (penerima tamu bukan owner) = gelombang 2 bersama Usher App.
+3. **Check-in lewat sesi owner atau PIN usher** — PIN acara per undangan
+   selesai 2026-12-20 (migrasi 00023, halaman `/usher`, backlog §0g);
+   aplikasi Usher native tetap gelombang berikutnya.
 4. **Tidak ada pengiriman ulang otomatis** di luar retry River
    (maks 3 percobaan per pesan). Pesan yang gagal final tercatat di detail
    blast; owner bisa membuat blast baru untuk penerima yang gagal (kuota

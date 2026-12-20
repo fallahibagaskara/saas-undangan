@@ -343,6 +343,25 @@ type User struct {
 	TotpVerifiedAt  *time.Time `json:"totp_verified_at"`
 }
 
+type UsherPin struct {
+	InvitationID   uuid.UUID  `json:"invitation_id"`
+	PinHash        string     `json:"pin_hash"`
+	Version        int32      `json:"version"`
+	FailedAttempts int32      `json:"failed_attempts"`
+	LockedUntil    *time.Time `json:"locked_until"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type UsherSession struct {
+	ID           uuid.UUID `json:"id"`
+	InvitationID uuid.UUID `json:"invitation_id"`
+	TokenHash    string    `json:"token_hash"`
+	PinVersion   int32     `json:"pin_version"`
+	ExpiresAt    time.Time `json:"expires_at"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type WaBlast struct {
 	ID            uuid.UUID  `json:"id"`
 	InvitationID  uuid.UUID  `json:"invitation_id"`

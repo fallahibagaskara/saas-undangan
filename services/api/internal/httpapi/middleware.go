@@ -198,7 +198,7 @@ func bodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			limit := int64(64 << 10) // 64 KiB default API JSON
-			if strings.HasPrefix(r.URL.Path, "/v1/auth/") {
+			if strings.HasPrefix(r.URL.Path, "/v1/auth/") || strings.HasPrefix(r.URL.Path, "/v1/usher/") {
 				limit = 32 << 10
 			}
 			if strings.HasSuffix(r.URL.Path, "/guests/import") {
@@ -259,7 +259,10 @@ func rateLimitMiddleware(general, authL *ipLimiter) func(http.Handler) http.Hand
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			lim := general
-			if strings.HasPrefix(r.URL.Path, "/v1/auth/") {
+			// Login usher (slug+PIN) adalah permukaan kredensial yang sama
+			// seperti login owner: limiter IP ketat kelas auth, di atas
+			// lockout per-undangan di DB (migrasi 00023).
+			if strings.HasPrefix(r.URL.Path, "/v1/auth/") || r.URL.Path == "/v1/usher/login" {
 				lim = authL
 			}
 			if !lim.allow(clientIP(r)) {
