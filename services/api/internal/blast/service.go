@@ -581,6 +581,49 @@ func (s *Service) SendMessage(ctx context.Context, recipientID uuid.UUID) error 
 	if err != nil {
 		return err
 	}
+
+	// Serialisasi pengiriman per owner (advisory lock sesi): cek circuit
+	// breaker di bawah adalah check-then-send — tanpa lock, dua worker
+	// paralel sama-sama membaca sentToday di bawah cap lalu sama-sama
+	// mengirim, cap harian tenant terlampaui (race ini tertangkap saat
+	// suite flow test pertama kali dijalankan satu DB di CI: blast
+	// breaker selesai 'done', bukan 'partially_failed'). Lock per owner
+	// membuat hitung -> kirim -> tandai atomik terhadap pengiriman owner
+	// yang sama; tenant berbeda tetap paralel. Harga: kirim satu tenant
+	// serial mengikuti latensi provider — dapat diterima (provider WA
+	// sendiri ber-rate-limit; cap adalah gerbang biaya, bukan target
+	// throughput). Cap GLOBAL masih bisa terlampaui sebatas jumlah
+	// tenant yang mengirim bersamaan persis di batas — backstop biaya
+	// kasar, bukan kuota ketat. Antrean "wa" hanya 2 worker (jobs.go)
+	// dan pool default >= 4 koneksi, jadi penunggu lock tidak bisa
+	// menghabiskan pool dan mengunci pemegang lock.
+	lockConn, err := s.SystemPool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer lockConn.Release()
+	if _, err := lockConn.Exec(ctx,
+		"SELECT pg_advisory_lock(hashtextextended($1, 7919))", blast.OwnerID.String()); err != nil {
+		return err
+	}
+	defer func() {
+		// Unlock wajib jalan walau ctx job sudah batal.
+		_, _ = lockConn.Exec(context.Background(),
+			"SELECT pg_advisory_unlock(hashtextextended($1, 7919))", blast.OwnerID.String())
+	}()
+	// Status recipient dicek ulang di dalam lock: job duplikat/retry yang
+	// menunggu lock tidak boleh mengirim ulang recipient yang baru saja
+	// ditandai terminal oleh pemegang lock sebelumnya.
+	rec, err = q.GetBlastRecipient(ctx, recipientID)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil
+		}
+		return err
+	}
+	if rec.Status != "queued" {
+		return nil
+	}
 	if blast.Status == "suspended" {
 		return s.failRecipient(ctx, rec, blast, "blast ditangguhkan")
 	}

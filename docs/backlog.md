@@ -274,9 +274,9 @@ terverifikasi — bukan catatan pinggiran.
 
 | # | Item | Sumber | Catatan |
 |---|------|--------|---------|
-| C-1 | **Snapshot skema OpenAPI sebagai gerbang CI** | security-review-v2 §1.1 & syarat baru #6 | Skema OpenAPI tergenerate huma disimpan sebagai snapshot di repo; CI gagal bila diff skema melemahkan validasi (enum melebar, `required` hilang, maksimum naik, field sensitif berubah) tanpa review eksplisit. Drift skema = drift keamanan karena dashboard men-generate klien dari skema yang sama. |
-| C-2 | **Uji IDOR/isolasi tenant sebagai gerbang CI** | security-review-v2 syarat v1 #2 (tetap berlaku) | Suite uji otomatis dua-tenant (pola uji manual QA fondasi §1.3) dijalankan CI untuk setiap endpoint tenant baru: tanpa konteks = 0 baris, lintas tenant = ditolak RLS, INSERT menyamar = ditolak policy. Endpoint tenant baru tidak boleh merge tanpa kasus uji ini. |
-| C-3 | **Uji regresi keamanan auth di CI** | QA fondasi | `internal/httpapi/flow_test.go` (alur verifikasi email, reset, lockout per akun, batas sesi, rantai audit) dijalankan terhadap PostgreSQL scratch di CI. Saat ini env-gated (`SAAS_TEST_DSN_*`) dan dijalankan manual. |
+| C-1 | **Snapshot skema OpenAPI sebagai gerbang CI** | security-review-v2 §1.1 & syarat baru #6 | **SELESAI 2026-12-21:** spec tergenerate huma dibekukan di `docs/openapi.json` (ternormalisasi deterministik: kunci terurut, angka apa adanya); `TestOpenAPISnapshotMatchesGolden` gagal bila spec berubah tanpa snapshot diperbarui — drift kontrak selalu tampil sebagai diff yang disadari di review. Regenerasi sadar satu perintah dari root repo: `make openapi`, lalu commit diff-nya. Handler snapshot dirakit tanpa DB tetapi dengan layanan Blast terdaftar persis proses API production, agar operasi blast tidak hilang senyap dari kontrak. |
+| C-2 | **Uji IDOR/isolasi tenant sebagai gerbang CI** | security-review-v2 syarat v1 #2 (tetap berlaku) | **SELESAI 2026-12-21:** `internal/httpapi/idor_gate_test.go` dua lapis. (1) `TestIDORGateCoverage` (tanpa DB) menginventarisasi semua operasi dari spec OpenAPI: operasi berparameter path `{…}` atau body berproperti `*_id`/`*_ids` WAJIB berkasus lintas-tenant — endpoint baru tanpa kasus = CI merah menyebut operationId-nya (allowlist beralasan hanya untuk bukan sumber daya tenant; saat ini kosong, endpoint admin pun berkasus 403). (2) `TestIDORGateCrossTenant` (DB scratch) menjalankan serangan tenant B login sah ke sumber daya A untuk 54 operasi wajib + upload media chi + kasus ekstra (daftar B bersih, admin tanpa ID 403, token usher A tidak membuka tamu/endpoint lain, referensi body varian/guest lintas-tenant): penolakan persis 404 seragam (403 gerbang peran admin; 400 upload chi "aset tidak ditemukan"), body tanpa penanda data A, data A utuh sesudahnya. Menambah endpoint ber-ID: tambah satu entri `idorCases()`. Hasil perdana: TIDAK ada IDOR nyata ditemukan. |
+| C-3 | **Uji regresi keamanan auth di CI** | QA fondasi | **SELESAI 2026-12-21:** `.github/workflows/ci.yml` (push/PR ke `main`, concurrency cancel-in-progress, izin `contents: read`) — job API menjalankan `go vet` + suite Go penuh termasuk SEMUA flow test env-gated terhadap service PostgreSQL 16 scratch (trust auth khusus CI, peran runtime dibuat migrasi 00003), job dashboard + landing `npm ci` + svelte-check + build. Run perdana suite satu DB menangkap race nyata circuit breaker blast (check-then-send dua worker paralel melampaui cap harian tenant) — diperbaiki advisory lock per owner di `SendMessage` (cap global masih bisa terlampaui sebatas tenant yang mengirim bersamaan persis di batas). Sisa jujur: hijau CI sungguhan baru terbukti setelah push (token push mungkin butuh izin Workflows); suite tidak idempoten penuh di DB yang sama (hitungan provider blast + anggaran snapshot budget rapuh rerun) — CI selalu DB segar. |
 
 ## 3. Item terkait yang sudah diputuskan / berjalan
 
@@ -309,7 +309,8 @@ terverifikasi — bukan catatan pinggiran.
   fondasi sudah punya query pencabutan yang dibutuhkan.
 
 ---
-*Diperbarui: 20 Des 2026 (Turnstile klaim gift-registry selesai,
+*Diperbarui: 21 Des 2026 (gerbang CI C-1/C-2/C-3 selesai: snapshot
+OpenAPI + gate anti-IDOR + workflow GitHub Actions; sebelumnya 20 Des 2026 Turnstile klaim gift-registry selesai,
 menutup sisa jujur §0f; sebelumnya 19 Des 2026 Turnstile RSVP +
 ucapan publik §0f — B-2 tuntas penuh. Sebelumnya 17 Des 2026: Turnstile B-2 OTP + register +
 circuit breaker biaya OTP global §0e; B-3 provider WA Meta dan B-4

@@ -3,7 +3,7 @@
 
 API_DIR := services/api
 
-.PHONY: dev worker migrate build test lint vet sqlc schema db-up db-down tidy
+.PHONY: dev worker migrate build test lint vet sqlc schema openapi db-up db-down tidy
 
 ## dev: jalankan API (mode api) — butuh .env / env DSN terisi
 dev:
@@ -37,6 +37,11 @@ sqlc:
 ## schema: segarkan db/schema.sql dari migrasi goose (sumber untuk sqlc)
 schema:
 	cd $(API_DIR) && ./scripts/extract-schema.sh
+
+## openapi: regenerasi snapshot kontrak API docs/openapi.json (gerbang CI C-1;
+## jalankan hanya untuk perubahan API yang disengaja, lalu commit diff-nya)
+openapi:
+	cd $(API_DIR) && UPDATE_OPENAPI_SNAPSHOT=1 go test ./internal/httpapi/ -run TestOpenAPISnapshotMatchesGolden -count=1
 
 ## tidy: rapikan go.mod/go.sum
 tidy:

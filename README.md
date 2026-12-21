@@ -87,6 +87,21 @@ curl -X POST localhost:8080/v1/auth/register \
 | `make lint` | `go vet ./...` |
 | `make schema` | generate ulang `db/schema.sql` dari migrasi (untuk sqlc) |
 | `make sqlc` | generate ulang kode query sqlc |
+| `make openapi` | regenerasi snapshot kontrak `docs/openapi.json` (hanya perubahan API disengaja) |
+
+## CI & gerbang keamanan (backlog C-1/C-2/C-3)
+
+`.github/workflows/ci.yml` jalan di push/PR ke `main`: `go vet` + suite Go
+penuh (termasuk flow test terhadap PostgreSQL 16 scratch), svelte-check +
+build dashboard & landing. Dua gerbang khusus di suite API:
+
+- **Snapshot OpenAPI** — spec tergenerate huma dibekukan di
+  `docs/openapi.json`; test gagal bila kontrak berubah tanpa snapshot
+  diperbarui (`make openapi`, commit diff-nya).
+- **Gate anti-IDOR** — setiap operasi berparameter ID (path `{…}` atau
+  `*_id` di body) wajib punya kasus serangan lintas-tenant di
+  `services/api/internal/httpapi/idor_gate_test.go` (`idorCases()`);
+  endpoint baru tanpa kasus membuat CI merah menyebut operationId-nya.
 
 ## Aturan keamanan yang sudah tertanam sejak fondasi
 
